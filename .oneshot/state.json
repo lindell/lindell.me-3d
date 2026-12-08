@@ -1,0 +1,169 @@
+{
+  "project": "lindell_me_3d",
+  "repo_root": "/home/lindell/DevZone/lindell_me_3d",
+  "phase": "phase_1_planned",
+  "style_brief_source": "DESIGN.md#section-2",
+  "audio_style_brief_source": "DESIGN.md#section-8",
+  "modular_contracts": {
+    "retro_workstation_screen_node": {
+      "asset_id": "retro_workstation",
+      "node_name": "ScreenSurface",
+      "dimensions_m": [0.58, 0.44],
+      "uv_layout": "Single upright non-inverted planar UV [0..1] x [0..1] filling the recessed CRT aperture so Three.js CanvasTexture displays text right-side-up with zero stretching or clipping.",
+      "named_nodes": ["PedestalBase", "CRT_MonitorBody", "ScreenSurface", "PowerLED", "MechanicalKeyboard", "KeyboardCable"],
+      "forward_axis_three": "+Z",
+      "origin_rule": "Bottom-center (0, 0, 0) resting flush on Y = 0 (Blender Z = 0)."
+    }
+  },
+  "assets": [
+    {
+      "id": "retro_workstation",
+      "type": "blender_3d",
+      "tier": "hero",
+      "wave2_mandatory": true,
+      "max_w1": 6,
+      "max_w2": 6,
+      "batch_priority": 1,
+      "spec_path": "/home/lindell/DevZone/lindell_me_3d/.oneshot/specs/assets/retro_workstation.md",
+      "source_dir": "/home/lindell/DevZone/lindell_me_3d/assets_src/retro_workstation",
+      "export_path": "/home/lindell/DevZone/lindell_me_3d/public/assets/models/retro_workstation.glb",
+      "review_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/assets/retro_workstation",
+      "concept_refs": [
+        "/home/lindell/DevZone/lindell_me_3d/concepts/hero_subject.png",
+        "/home/lindell/DevZone/lindell_me_3d/concepts/hero_mockup.png"
+      ],
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    },
+    {
+      "id": "vaporwave_palm",
+      "type": "blender_3d",
+      "tier": "standard",
+      "wave2_mandatory": false,
+      "max_w1": 4,
+      "max_w2": 3,
+      "batch_priority": 1,
+      "spec_path": "/home/lindell/DevZone/lindell_me_3d/.oneshot/specs/assets/vaporwave_palm.md",
+      "source_dir": "/home/lindell/DevZone/lindell_me_3d/assets_src/vaporwave_palm",
+      "export_path": "/home/lindell/DevZone/lindell_me_3d/public/assets/models/vaporwave_palm.glb",
+      "review_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/assets/vaporwave_palm",
+      "concept_refs": [
+        "/home/lindell/DevZone/lindell_me_3d/concepts/environment_style.png",
+        "/home/lindell/DevZone/lindell_me_3d/concepts/hero_mockup.png"
+      ],
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    },
+    {
+      "id": "floating_monolith",
+      "type": "blender_3d",
+      "tier": "standard",
+      "wave2_mandatory": false,
+      "max_w1": 4,
+      "max_w2": 3,
+      "batch_priority": 1,
+      "spec_path": "/home/lindell/DevZone/lindell_me_3d/.oneshot/specs/assets/floating_monolith.md",
+      "source_dir": "/home/lindell/DevZone/lindell_me_3d/assets_src/floating_monolith",
+      "export_path": "/home/lindell/DevZone/lindell_me_3d/public/assets/models/floating_monolith.glb",
+      "review_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/assets/floating_monolith",
+      "concept_refs": [
+        "/home/lindell/DevZone/lindell_me_3d/concepts/environment_style.png",
+        "/home/lindell/DevZone/lindell_me_3d/concepts/cv_floating_view.png"
+      ],
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    }
+  ],
+  "assembly_preview": {
+    "status": "pending"
+  },
+  "steps": [
+    {
+      "id": "step_01",
+      "title": "Core 3D Stage, Primary Hero Workstation & Initial Look-Dev",
+      "visual_fidelity_gate": false,
+      "major_visual_step": false,
+      "final_step": false,
+      "max_w1": 4,
+      "max_w2": 3,
+      "spec_path": "/home/lindell/DevZone/lindell_me_3d/.oneshot/specs/steps/step_01.md",
+      "review_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_01",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    },
+    {
+      "id": "step_02",
+      "title": "Pure Visual Fidelity Gate",
+      "visual_fidelity_gate": true,
+      "major_visual_step": false,
+      "final_step": false,
+      "max_w1": 6,
+      "max_w2": 6,
+      "spec_path": "/home/lindell/DevZone/lindell_me_3d/.oneshot/specs/steps/step_02.md",
+      "review_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_02",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    },
+    {
+      "id": "step_03",
+      "title": "Interactive POSIX-Style Terminal & Virtual Filesystem",
+      "visual_fidelity_gate": false,
+      "major_visual_step": false,
+      "final_step": false,
+      "max_w1": 4,
+      "max_w2": 3,
+      "spec_path": "/home/lindell/DevZone/lindell_me_3d/.oneshot/specs/steps/step_03.md",
+      "review_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_03",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    },
+    {
+      "id": "step_04",
+      "title": "Cinematic Swoop-In Intro, 90-Degree Floating Live CV & Orbit Mode",
+      "visual_fidelity_gate": false,
+      "major_visual_step": true,
+      "final_step": false,
+      "max_w1": 4,
+      "max_w2": 3,
+      "spec_path": "/home/lindell/DevZone/lindell_me_3d/.oneshot/specs/steps/step_04.md",
+      "review_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_04",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    },
+    {
+      "id": "step_05",
+      "title": "World Commands, Quick-Command Help Drawer, Mobile & Procedural Audio",
+      "visual_fidelity_gate": false,
+      "major_visual_step": false,
+      "final_step": false,
+      "max_w1": 4,
+      "max_w2": 3,
+      "spec_path": "/home/lindell/DevZone/lindell_me_3d/.oneshot/specs/steps/step_05.md",
+      "review_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_05",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    },
+    {
+      "id": "step_06",
+      "title": "Final Polish, End-to-End Regression & Showcase Verification",
+      "visual_fidelity_gate": false,
+      "major_visual_step": false,
+      "final_step": true,
+      "max_w1": 4,
+      "max_w2": 3,
+      "spec_path": "/home/lindell/DevZone/lindell_me_3d/.oneshot/specs/steps/step_06.md",
+      "review_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_06",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    }
+  ]
+}

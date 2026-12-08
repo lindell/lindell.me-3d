@@ -1,0 +1,267 @@
+# lindell.me — Minimal Low-Resolution Vaporwave 3D Terminal Homepage
+
+## 1. Overview & Vision
+- **Elevator Pitch:** An interactive, low-resolution vaporwave 3D personal homepage for Johan Lindell (`lindell.me`). On load, the camera starts far out on a rolling checkered vaporwave horizon and rapidly swoops straight into a chunky retro CRT workstation hosting a working Linux-like terminal; viewing files and running commands triggers real 3D scene transformations and external actions—most notably rotating the camera 90° left to suspend the live `https://lindell.me` CV floating in mid-air until closed.
+- **Site Archetype:** Interactive 3D Spatial Portfolio / Retro Terminal Workstation
+- **Target Scope:** Far-horizon swoop-in intro -> zoomed-in ~80% CRT interactive Linux terminal (custom TypeScript virtual filesystem + POSIX-style shell rendered onto the 3D CRT mesh) -> 90° left camera pan to a gently levitating live `https://lindell.me` iframe (`CSS3DRenderer`) -> `[LOOK AROUND]` 360° orbit inspection mode -> clickable `[HELP]` quick-command drawer -> 3 vaporwave lighting palettes (`vaporwave`, `midnight`, `sunset`), 3 CRT pixelation presets (`low`, `mid`, `high`), and procedural Web Audio retro soundscape.
+- **Stack:** Vite + TypeScript (`strict: true`) + Three.js (WebGL2 + `CSS3DRenderer`) + Modular HTML/CSS
+- **Target Viewports:** Desktop `1280x720` (16:9) + Responsive Mobile `390x844` (portrait)
+- **Rendering Pipeline:** `3D (Blender -> public/assets/models/*.glb)` + procedural Three.js vaporwave terrain/sky/sun + full-screen low-res pixelation & CRT scanline WebGL post-processing + Three.js `CanvasTexture` terminal + Three.js `CSS3DRenderer` floating live CV + procedural Web Audio API.
+- **Primary Hero Subject:** Chunky low-poly 1980s retro CRT workstation (boxy warm-grey CRT monitor with recessed screen bezel, tiny glowing mint power LED, floppy slot, separate chunky beige mechanical keyboard + coiled cord) resting on a solid stepped matte lavender pedestal (`retro_workstation.glb`).
+
+---
+
+## 2. Visual Direction & Approved Concept Art
+*(Pass this entire Section 2 Style Brief verbatim to every Blender asset and Three.js implementation subagent.)*
+
+- **Art Style:** Minimal low-resolution vaporwave 3D diorama with authentic full-screen pixelation and horizontal CRT scanlines applied across the entire 3D world and CRT terminal screen alike (matching a chunky retro ~270p pixel grid). Clean geometric low-poly silhouettes, flat/lightly beveled forms, zero photorealistic noise or clutter, and generous open horizon breathing room.
+- **Color Palette:**
+  - **Sky Gradient (Default `vaporwave`):** Top zenith `#FF4FA0` -> mid sky `#FF7EB6` -> warm horizon haze `#F8A9C2` (subtle horizontal gradient banding).
+  - **Vaporwave Sun:** Upper disc `#FFE46B` -> lower horizon glow `#FF9B54`.
+  - **Checkered Terrain (Near/Foreground):** Deep dark violet `#230A3B` alternating with vivid magenta-purple `#B832D6` and mid violet `#7C1FA8`.
+  - **Checkered Terrain (Mid/Distant Hills):** Acid lime-green `#7AE582`, retro teal-green `#3B8675`, and dark indigo `#2A194D` transitioning smoothly over distance with a warm sunset tint band along the transition ridge.
+  - **Workstation Hardware:** Warm beige-grey CRT casing `#B8B4AC` (shaded `#9E9A92`), slightly warmer beige mechanical keyboard `#D6D0C4` with muted grey modifier keycaps `#8E8A82`, matte lavender-purple stepped pedestal `#8B6CE0` (shaded `#6E4FC2`), dark recessed bezel shadow `#5E5B56`.
+  - **CRT Terminal Screen:** Deep midnight-violet glass `#0D0618`, bright mint-cyan prompt & cursor `#6CFFCC`, soft pink headers/highlights `#FF7EB6`, crisp off-white/lavender output `#F0E6FF`, soft violet directory labels `#B49BFF`, muted error coral `#FF6E8A`.
+  - **Distant Landmarks:** Dark sunset-violet palm silhouette `#4C2468`, faceted matte lavender-indigo floating octahedron monolith `#6D54A8` / `#4A347E`.
+  - **UI Overlay & Floating CV Frame:** Crisp 1px `#230A3B` hairline borders on subtle translucent pink/violet pills (`rgba(255, 198, 224, 0.28)` idle, `#0D0618` with `#6CFFCC` text on hover/active); floating CV header `#0D0618` with `#F0E6FF` text and luminous `#FF7EB6` / `#8B6CE0` outer frame glow (`box-shadow: 0 0 22px rgba(255, 126, 182, 0.55), 0 0 42px rgba(139, 108, 224, 0.35)`).
+- **Lighting, Shadows & IBL Character:**
+  - Soft warm sunset key directional light from right-rear-above (`#FFD6B8`, intensity `1.8`, casting crisp soft-edged shadows onto the lavender pedestal and keyboard).
+  - Cool magenta-lavender hemisphere fill (`sky: #FF9AC4`, `ground: #3B1B66`, intensity `1.15`) plus subtle cool violet rim light (`#9B7BFF`, intensity `0.65`) separating the warm-grey CRT bevels from the pink sky.
+  - Lightweight procedural `PMREMGenerator` environment map matching the pink/violet sunset sky for subtle matte-plastic sheen on the CRT housing and recessed dark glass reflection.
+  - Soft pink-violet atmospheric horizon fog (`FogExp2` or linear `Fog('#F49AC1', 28, 95)`) gently blending distant checkered hills into the sunset horizon without muddying foreground contrast.
+- **Material, Shader & Post-Processing Look-Dev Strategy:**
+  - `THREE.SRGBColorSpace` with `THREE.ACESFilmicToneMapping` (exposure `1.05`) tuned so pastel pinks and neon mints stay punchy without clipping.
+  - Workstation `.glb` uses clean Principled BSDF matte-satin plastic roughness (`0.55–0.72`) with baked subtle Cycles ambient occlusion in contact crevices (bezel recess, keyboard keycap wells, floppy slot, monitor-to-pedestal seam); `ScreenSurface` receives a live unlit emissive `CanvasTexture` (`NearestFilter`, `generateMipmaps = false`, `SRGBColorSpace`) with subtle baked dark-glass vignette.
+  - Procedural custom GLSL terrain shader: gently undulating rolling low-poly checkered heightfield (`sin`/`cos` multi-octave hills flattened around the central workstation plateau `r < 5.0m` so the pedestal sits flush on `Y = 0`), world-space crisp anti-aliased checker tiles transitioning smoothly by radial/Z distance from foreground `#230A3B`/`#B832D6` purple-magenta to distant `#7AE582`/`#3B8675`/`#2A194D` lime-teal-indigo.
+  - Procedural custom GLSL sky dome + giant sun disc billboard/dome band with subtle horizontal sunset banding.
+  - **Full-Screen Low-Res Pixelation + CRT Scanlines Post-Pass:** Render the WebGL scene into an offscreen low-resolution `WebGLRenderTarget` (`NearestFilter` min/mag) and composite to screen via a fullscreen quad shader that applies crisp nearest-neighbor upscaling, subtle horizontal CRT scanlines (`~10%` darkening every low-res scanline row), and very subtle ordered 4×4 Bayer dithering on smooth gradients. Presets: `low = 320x180`, `mid = 480x270` (default), `high = 640x360` (aspect-matched on mobile/resize). The `CSS3DRenderer` floating CV layer composites cleanly *above* the WebGL canvas without pixelation so recruiters can read `https://lindell.me` razor-sharp.
+- **Typography & UI Overlay Aesthetic:**
+  - **CRT Terminal Font:** Bundled or pixel-crisp local monospace stack (`"JetBrains Mono", "Fira Code", "DejaVu Sans Mono", "Courier New", monospace` rendered with pixel-aligned `fillText` onto the `420x288` offscreen terminal canvas — 40 columns × 16 rows — with crisp bold weight so every glyph stays unmistakably legible through the `480x270` low-res WebGL pass).
+  - **HTML HUD & Drawer Typography:** Crisp system monospace (`ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace`), uppercase `11px`–`12px`, `letter-spacing: 0.08em`, pill-shaped hairline borders (`border-radius: 999px`), zero drop-shadow mud.
+- **Camera, Framing, Negative Space & Proportions:**
+  - Desktop `1280x720` (16:9), `PerspectiveCamera(fov = 42, near = 0.05, far = 200)`.
+  - **Zoomed-In Terminal Resting View (matches `concepts/hero_mockup.png` 1:1):** Centered head-on in front of the CRT monitor so the warm-grey CRT housing + bezel + base occupies **~78–82% of viewport height**, the top edge of the beige mechanical keyboard and coiled cord peek cleanly at the bottom edge of the frame, and generous open bands of pink sunset sky, rolling purple-to-lime checkered hills, distant palm (left), and glowing yellow sun (right) remain clearly visible around the monitor. Top-right HUD pills (`LOOK AROUND`, `HELP`, `AUDIO`) sit cleanly in the upper-right sky safe zone with zero overlap on the CRT bezel.
+  - **Far-Horizon Launch View:** Camera starts far out (`z = 38m`, elevated over the rolling checkered terrain) so the computer is a tiny silhouette near the horizon before rapidly swooping in to the terminal view.
+  - **90° Floating CV View (matches `concepts/cv_floating_view.png` 1:1):** Camera stays at the terminal vantage point and rotates smoothly **90° left** (yaw `+90°` toward `-X`) facing the open checkered hills, floating lavender octahedron (left), and distant palm (right), with the gently tilted floating live `https://lindell.me` frame centered at ~78% viewport height × ~48% viewport width.
+
+### Approved Concept Images
+- **Hero Site Mockup:** [concepts/hero_mockup.png](./concepts/hero_mockup.png) — Establishes the exact zoomed-in ~80% CRT resting composition, vaporwave terminal color palette (`#0D0618` / `#6CFFCC` / `#FF7EB6` / `#F0E6FF`), full-screen pixelation + horizontal scanlines, surrounding sunset sky/sun/checkered hills/palm, peeking keyboard + coiled cable, and top-right pixel-pill HUD (`LOOK AROUND`, `HELP`, `AUDIO`).
+- **Hero Subject Sheet:** [concepts/hero_subject.png](./concepts/hero_subject.png) — Clean 3-view Blender turnaround (front 3/4, front orthographic, rear/side 3/4) establishing exact proportions, recessed bezel, lower-right mint power LED, floppy slot in monitor base, separate chunky beige mechanical keyboard + coiled cord, stepped matte lavender pedestal block, rear CRT taper + ventilation slots, and IEC power port.
+- **Environment Style:** [concepts/environment_style.png](./concepts/environment_style.png) — Establishes the wide rolling purple/magenta-to-lime/teal checkered terrain, horizontal-banded pink sunset sky, giant yellow-peach sun on the right, distant dark-violet palm silhouette, floating lavender octahedron monolith on the far left, and workstation placement in the world (also guides the `[LOOK AROUND]` orbit arrival framing).
+- **90° Floating CV View:** [concepts/cv_floating_view.png](./concepts/cv_floating_view.png) — Establishes the 90°-left rotated camera backdrop (no monitor or sun visible; floating octahedron on the left, palm on the right, checkered hills below) and the gently tilted, glowing-rimmed floating `lindell.me — CV` frame with `OPEN FULL` and `CLOSE · ESC` controls.
+
+---
+
+## 3. Experience Flow & Interactive Features
+- **Arrival Experience:**
+  1. Minimal dark-violet loading overlay (`#0D0618`) with crisp monospace progress bar (`BOOTING LINDELL.ME...`) while `.glb` models load (auto-dismisses immediately once assets + initial frame are ready).
+  2. Scene opens in **Intro Swoop (`INTRO`)** mode: camera starts way out on the checkered horizon (`pos: [0.0, 4.6, 38.0]`, looking at `[0.0, 1.05, 0.0]`) so the computer is barely a silhouette against the sunset, then immediately swoops rapidly straight toward the workstation over **`1.35s`** using a snappy cubic/quartic ease-out curve (`1 - (1 - t)^4`), landing cleanly in the **Terminal (`TERMINAL`)** resting view (~80% CRT height).
+  3. On arrival, the CRT screen already displays the ready welcome banner + initial `ls` output matching `concepts/hero_mockup.png`:
+     ```text
+     LINDELL.ME OS v1.0 // TYPE 'help'
+     johan@lindell:~$ ls
+     about.txt  cv.html  projects/  links/
+     johan@lindell:~$ █
+     ```
+     with a gently blinking mint block cursor (`530ms` cycle) ready for immediate typing—zero boot delay.
+  4. Subtle living ambient motion runs continuously: slow rolling micro-shimmer on the sun horizon glow, gentle vertical hover + slow Y-axis rotation on the distant floating octahedron monolith (`±0.18m`, `0.25 rad/s`), subtle wind sway on the distant palm (`±2°`), and gentle CRT power-LED breathing pulse.
+- **Core Interactions:**
+  - **Interactive Linux Terminal (`TERMINAL` mode):**
+    - Custom TypeScript in-memory **read/write virtual filesystem** + **POSIX-style shell parser** rendered directly to an offscreen `Canvas2D` -> Three.js `CanvasTexture` mapped onto `ScreenSurface`.
+    - Supports cursor line editing (`Left`, `Right`, `Home`, `End`, `Backspace`, `Delete`), `Up`/`Down` command history, `Tab` autocomplete (commands + relative/absolute paths), `Ctrl+C` (cancel current input line), `Ctrl+L` (clear screen), mouse-wheel / `Shift+PageUp`/`Shift+PageDown` scrollback buffer (up to 200 lines), single/double quotes, **pipes (`|`)**, and **output redirection (`>`, `>>`)**.
+    - **Built-in Linux Commands:**
+      - `ls` (supports `-l`, `-a`, `-la`, directory args), `cd` (supports `~`, `..`, `-`, absolute/relative paths), `pwd`, `cat` (supports multiple files & `--raw`), `open` (alias `xdg-open`), `tree`, `grep` (supports `-i`, regex/substring, stdin pipe or file), `find` (supports `-name`), `echo`, `mkdir`, `touch`, `rm` (supports `-r`/`-rf`, protects root `/`), `clear`, `whoami`, `uname` (`-a`), `history`, `help`, `man <cmd>`, `neofetch`.
+    - **Portfolio & 3D-World-Triggering Commands + Action-on-View Files:**
+      - **Action-on-View rule:** Running `cat` OR `open` on special action files triggers their 3D or external action immediately (unless piped into another command like `cat cv.html | grep Google` or invoked with `cat --raw <file>`, in which case plain text is emitted cleanly to stdout!).
+      - `cv` / `cat cv.html` / `open cv.html` -> Transitions to **`CV_VIEW`** mode: smoothly pans camera **90° left** over `0.85s` and levitates the live `https://lindell.me` `<iframe>` floating in 3D space until closed!
+      - `cat about.txt` / `open about.txt` -> Prints Johan Lindell's real bio directly in the terminal (Software Engineer at Google in Stockholm, 15+ years building digital products, WebRTC & video conferencing, MSc Programming & Algorithms at Linköping University).
+      - `projects/multi-gitter.md` -> `cat` prints project summary + GitHub URL in terminal; `open projects/multi-gitter.md` opens `https://github.com/lindell/multi-gitter` in a new tab (`noopener,noreferrer`) and prints confirmation.
+      - `projects/jsbarcode.md` -> `cat` prints project summary + GitHub URL in terminal; `open projects/jsbarcode.md` opens `https://github.com/lindell/JsBarcode` in a new tab and prints confirmation.
+      - `links/github.url`, `links/linkedin.url`, `links/email.url` -> `cat` OR `open` triggers external open (`https://github.com/lindell`, `https://www.linkedin.com/in/johan-lindell/`, `mailto:johan@lindell.me`) and logs `[OPENING] <url>` in the terminal (with clickable fallback link hint if browser popup blocker intervenes).
+      - `look` / `orbit` -> Enters **`ORBIT`** mode (same as clicking `[LOOK AROUND]`).
+      - `palette <vaporwave|midnight|sunset>` (no args prints current & options) -> Smoothly cross-fades sky gradient, sun color, fog, lighting, and checkered terrain palette over `0.7s`:
+        - `vaporwave` (default): pink sunset sky `#FF5EA8`–`#F8A9C2`, yellow sun `#FFE46B`, purple-to-lime checkers.
+        - `midnight`: deep synthwave indigo sky `#12072E`–`#4C1B7A`, neon magenta moon/sun `#FF4FA0`, dark navy-cyan-violet checkers.
+        - `sunset`: warm coral-orange sky `#FF6B4A`–`#FFB36B`, bright gold sun `#FFF08A`, deep plum-amber-magenta checkers.
+      - `crt <low|mid|high>` (no args prints current & options) -> Switches full-screen low-res render target resolution (`low = 320x180`, `mid = 480x270` default, `high = 640x360`).
+      - `reboot` -> Smoothly jumps camera back to the far-horizon launch pose and replays the rapid `1.35s` swoop-in intro!
+      - `neofetch` -> Prints compact vaporwave ASCII art + system info (`OS: LindellOS 1.0`, `Host: RetroCRT-88`, `Location: Stockholm, SE`, `Role: SWE @ Google`, `OSS: multi-gitter, JsBarcode`, `Palette: <active>`, `CRT: <active>`).
+  - **90° Floating Live CV (`CV_VIEW` mode):**
+    - Camera smoothly rotates **90° left** (yaw `+90°` around its own terminal position, `0.85s` cubic ease-in-out).
+    - A Three.js `CSS3DObject` (rendered by `CSS3DRenderer` synchronized to the exact WebGL camera) fades and rises gently into mid-air along the `-X` view axis (`pos: [-2.15, 1.15, 1.48]`, facing `+X` toward the camera with a subtle `±1.5°` gentle floating tilt + `±0.025m` vertical levitation bob).
+    - Contains a styled vaporwave glowing frame: top dark-violet bar (`#0D0618`) with `lindell.me — CV` on the left and `[OPEN FULL]` (`window.open('https://lindell.me', '_blank', 'noopener,noreferrer')`) + `[CLOSE · ESC]` buttons on the right, framing a **live scrollable `<iframe src="https://lindell.me" title="Johan Lindell CV">`**. (Intentionally **no** offline fallback snapshot—`https://lindell.me` is the single live source of truth.)
+    - Clicking outside the CV frame on the vaporwave backdrop, clicking `[CLOSE · ESC]`, or pressing `Esc` smoothly closes the floating CV and rotates 90° right back to `TERMINAL` mode, automatically restoring keyboard focus to the terminal.
+  - **Look-Around Mode (`ORBIT` mode):**
+    - Triggered by clicking `[LOOK AROUND]` HUD pill or running `look`/`orbit`.
+    - Camera smoothly pulls back over `0.85s` to the 3/4 wide establishing orbit view (`pos: [-2.6, 2.2, 4.8]`, `target: [0.0, 0.95, 0.0]`) and enables damped `OrbitControls` so users can inspect the full Blender workstation (including rear CRT vents, coiled cable, stepped lavender pedestal) and rolling checkered world.
+    - Clicking directly on the CRT monitor mesh (raycast hit), clicking the HUD toggle pill (which switches label to `[TERMINAL]`), or pressing `Esc` glides smoothly back (`0.75s`) into `TERMINAL` mode.
+  - **Quick-Command `[HELP]` Drawer:**
+    - Clicking `[HELP]` toggles a sleek, compact retro-mono floating drawer anchored beneath the top-right HUD pills (never obscuring the CRT text center), containing one-click chips: `ls`, `cat cv.html`, `cat about.txt`, `ls projects`, `open github`, `neofetch`, `palette midnight`, `palette vaporwave`, `crt low`, `reboot`.
+    - Clicking any chip closes the drawer (or keeps it compact), visibly injects & executes that command in the terminal (complete with key-click SFX!) so non-technical and mobile visitors experience the full site effortlessly.
+- **State Machine / Modes:**
+  - `LOADING` -> `INTRO` (auto 1.35s swoop-in) -> `TERMINAL` (default active state)
+  - `TERMINAL` <-> `CV_VIEW` (triggered by `cv` / `cat cv.html` / `open cv.html`; exits via `Esc`, `[CLOSE · ESC]`, or backdrop click)
+  - `TERMINAL` <-> `ORBIT` (triggered by `[LOOK AROUND]` or `look`/`orbit`; exits via `Esc`, `[TERMINAL]`, or raycast click on CRT monitor)
+  - `CV_VIEW` -> `ORBIT` (if user clicks `[LOOK AROUND]` while viewing CV, CV cleanly dismisses first and camera glides to orbit view)
+  - Any mode -> `INTRO` (triggered by `reboot` command or `window.__ONESHOT__.reset()`)
+
+---
+
+## 4. Controls, Navigation & Input Devices
+- **Supported Input Modes:**
+  - **Keyboard (Desktop):** Direct typing into terminal (via auto-focused invisible `<input>` so typing starts immediately without needing to click), `Enter` submit, `Tab` autocomplete, `Up`/`Down` history, `Left`/`Right`/`Home`/`End` cursor edit, `Ctrl+C`, `Ctrl+L`, `Shift+PageUp`/`PageDown` scrollback, `Esc` to exit `CV_VIEW`, `ORBIT`, or close `[HELP]` drawer.
+  - **Mouse (Desktop):** Click CRT screen to focus terminal (or return from `ORBIT` mode); mouse wheel over CRT scrolls terminal history; left-drag to orbit & wheel to zoom in `ORBIT` mode; click outside CV card in `CV_VIEW` to close; click HUD pills (`LOOK AROUND` / `TERMINAL`, `HELP`, `AUDIO`) and quick-command drawer chips.
+  - **Touch (Mobile `390x844`):** Tap CRT screen to summon mobile soft keyboard via hidden `<input>`; single-finger drag & pinch-zoom in `ORBIT` mode; 1-tap quick commands via `[HELP]` drawer; scroll & tap links natively inside the floating CV iframe; tap backdrop or `[CLOSE · ESC]` to return.
+
+| Input / Control | Binding / Selector | Behavior & Parameters |
+| :--- | :--- | :--- |
+| Terminal Typing | Global keydown / `#terminal-input` | Captures typing whenever in `TERMINAL` mode and `[HELP]` drawer isn't consuming focus |
+| Scroll Terminal | Wheel over CRT / `Shift+PgUp`/`PgDn` | Scrolls terminal canvas buffer (`3 lines` per tick, auto-snaps to bottom on new keystroke) |
+| Toggle Look Around | `[data-action="orbit"]` / `look` | Glides (`0.85s` cubic ease-in-out) between `TERMINAL` and `ORBIT` (`OrbitControls`: `enableDamping=true`, `dampingFactor=0.06`, `minDistance=2.0`, `maxDistance=14.0`, `minPolarAngle=15°`, `maxPolarAngle=82°`, `enablePan=false`) |
+| Toggle Help Drawer | `[data-action="help"]` | Toggles `#help-drawer` quick-command palette |
+| Toggle Audio | `[data-action="audio"]` | Unlocks `AudioContext` on first click; toggles ambient pad + SFX ON/OFF |
+| Close Floating CV / Drawer / Orbit | `Esc` / `[data-action="close-cv"]` / backdrop click | Dismisses active overlay/mode and smoothly returns (`0.75s–0.85s`) to `TERMINAL` |
+| Open Full CV | `[data-action="open-cv"]` | Opens `https://lindell.me` in a new browser tab |
+| Return to Terminal from Orbit | Raycast click on CRT mesh | Smooth `0.75s` glide back to `TERMINAL` view |
+
+- **Camera Behavior & Named Presets:**
+  - Workstation sits at world origin `(0, 0, 0)` facing `+Z` (CRT screen center at `(0.0, 1.15, 0.08)`, monitor total height with pedestal `~1.62m`).
+  - **`intro_start` (Far Horizon Launch):** `pos: [0.0, 4.6, 38.0]`, `target: [0.0, 1.05, 0.0]`, `fov: 42`
+  - **`terminal` (Default Resting View — ~80% CRT Height):** `pos: [0.0, 1.15, 1.48]`, `target: [0.0, 1.12, 0.0]`, `fov: 42` (on mobile portrait `390x844`, dynamically scales camera Z to `2.35` / `fov: 46` so CRT bezel spans ~88% of narrow screen width with full keyboard & vaporwave surround visible)
+  - **`cv_view` (90° Left Pan):** `pos: [0.0, 1.15, 1.48]`, `target: [-2.15, 1.15, 1.48]`, `fov: 42` (exact 90° yaw rotation left from `terminal`; on mobile `390x844`, floating CV CSS3D scale adapts cleanly to fit 92% width × 72% height)
+  - **`orbit` (Wide 3/4 Look-Around View):** `pos: [-2.6, 2.2, 4.8]`, `target: [0.0, 0.95, 0.0]`, `fov: 42`
+
+---
+
+## 5. Subjects, Interactive Hotspots & Animations
+### 5.1 Primary Hero Subject (`retro_workstation.glb`)
+- **Role & Placement:** Centered at `(0, 0, 0)` resting flush on the flattened central plateau (`Y = 0`), oriented facing `+Z` (`forward_axis_three: "+Z"` exported from Blender `-Y`).
+- **Component Hierarchy & Named Nodes (for Three.js binding):**
+  - `PedestalBase` — stepped matte lavender plinth (`1.30m W × 1.10m D × 0.42m H` main upper deck, `0.26m H` front lower keyboard shelf, matching `concepts/hero_subject.png`).
+  - `CRT_MonitorBody` — boxy warm-grey CRT housing (`0.78m W × 0.68m D × 0.72m H`) sitting cleanly atop its integrated base stand (`0.68m W × 0.56m D × 0.14m H`) with recessed horizontal floppy drive slot on the lower-right front face and tapered rear shell with molded ventilation louvers + recessed IEC power inlet.
+  - `ScreenSurface` — dedicated slightly curved or flat-beveled quad/mesh recessed `0.04m` inside the front bezel (`0.58m W × 0.44m H`, clean `[0..1]` planar UVs oriented upright so `CanvasTexture` renders without flipping/stretching!).
+  - `PowerLED` — small emissive mint indicator dot (`#6CFFCC`) on the lower-right monitor bezel, gently pulsing (`emissiveIntensity: 1.2 ± 0.25`) in Three.js.
+  - `MechanicalKeyboard` — chunky retro beige full-layout keyboard (`0.62m W × 0.22m D × 0.055m H`) resting flush on the front lavender pedestal step, with grouped low-poly keycap rows + subtle coiled cable (`KeyboardCable`) routing cleanly from top-left rear of keyboard into the monitor base.
+- **Animations / Interactive States:**
+  - Subtle procedural CRT screen cursor blink + scroll redraw (`CanvasTexture.needsUpdate = true` only on dirty frames to keep GPU overhead minimal).
+  - Subtle procedural keycap press dip (`-0.004m` micro-bounce on the `MechanicalKeyboard` group or subtle emissive power LED flicker when typing!).
+
+### 5.2 Distant Landmarks & Interactive Entities
+- **`vaporwave_palm.glb`:** Placed on a rolling left-horizon hill (`[-14.5, terrainY, -18.0]`, height `~4.6m`, dark sunset-violet silhouette), gentle procedural wind sway (`rotation.z = sin(t * 0.9) * 0.035`).
+- **`floating_monolith.glb`:** Minimalist low-poly elongated octahedron (`0.75m W × 0.75m D × 2.1m H`) hovering over the left checkered hills (`[-16.0, 4.4, -4.5]`) so it frames the left side of both `environment_style.png` and `cv_floating_view.png`; gentle procedural hover (`y += sin(t * 1.1) * 0.18`) and slow rotation (`rotation.y = t * 0.25`).
+- **Clickable 3D Hit Target:** `CRT_MonitorBody` / `ScreenSurface` acts as a raycast click target in `ORBIT` mode (hover shows `cursor: pointer`, click glides smoothly back to `TERMINAL` mode).
+
+---
+
+## 6. Stage, Environment & Chapter Layout
+- **Step 1 Baseline (Core Stage + Primary Hero Subject):**
+  - Procedural rolling checkered terrain mesh (`160m × 160m`, `96 × 96` grid vertices, flattened smoothly within `r < 5.0m` around `(0,0)` so `Y = 0` under the workstation), procedural sunset sky dome + glowing yellow sun disc (`pos: [18.0, 6.2, -48.0]`), calibrated sunset directional + hemisphere + rim lighting + PMREM IBL, `retro_workstation.glb` placed at `(0, 0, 0)` with placeholder dark-violet terminal texture on `ScreenSurface`, full-screen low-res pixelation + CRT scanline post-pass (`480x270`), and the `terminal` resting camera pose matching `concepts/hero_mockup.png`.
+- **Full Scene Layout:**
+  - Adds `vaporwave_palm.glb` and `floating_monolith.glb` at their approved horizon coordinates, live interactive `CanvasTexture` POSIX terminal + virtual filesystem, rapid `1.35s` far-horizon `INTRO` swoop-in, `CSS3DRenderer` 90° left `CV_VIEW` with live `https://lindell.me` iframe, `[LOOK AROUND]` `OrbitControls`, `[HELP]` quick-command drawer, `palette` and `crt` runtime shaders/targets, and procedural Web Audio soundscape.
+
+---
+
+## 7. HTML/CSS UI Overlay & Responsive Layout
+- **Hero Header / Editorial Copy:**
+  - Intentionally **zero** big marketing headline or hero banner over the 3D scene—the CRT terminal itself (`LINDELL.ME OS v1.0 // TYPE 'help'`) IS the homepage hero, matching `concepts/hero_mockup.png` 1:1.
+- **Control Bar / Interactive Panels:**
+  - **Top-Right Corner Pixel-Pill HUD (`#hud-bar`):**
+    - Three compact retro-monospace pill buttons (`LOOK AROUND` / toggles to `TERMINAL` while in `ORBIT`, `HELP`, `AUDIO` / shows subtle active dot when unmuted).
+    - Positioned at `top: 16px; right: 20px; gap: 8px;`, cleanly outside the CRT silhouette.
+  - **Quick-Command Drawer (`#help-drawer`):**
+    - Toggled by `HELP`. Compact translucent midnight-violet card (`rgba(13, 6, 24, 0.92)`, `1px solid #FF7EB6`, `width: 260px`) anchored directly under `#hud-bar` (`top: 52px; right: 20px`).
+    - Lists clickable command chips with tiny descriptions: `ls`, `cat cv.html` (Float CV), `cat about.txt`, `ls projects/`, `open links/github.url`, `neofetch`, `palette midnight`, `palette sunset`, `palette vaporwave`, `crt low`, `crt mid`, `reboot`.
+  - **Floating CV CSS3D Panel (`#cv-floating-frame`):**
+    - Visible only in `CV_VIEW`. `680px × 580px` logical DOM dimensions scaled into 3D CSS3D units (`scale: 0.00215`) so it occupies ~78% viewport height × ~48% viewport width centered in the 90°-left frame, matching `concepts/cv_floating_view.png`.
+    - Header bar: `#0D0618` background, `lindell.me — CV` left label, `OPEN FULL` and `CLOSE · ESC` right pill buttons.
+    - Body: `<iframe src="https://lindell.me" title="Johan Lindell CV" loading="eager">` with crisp white `#FAFAFA` backing, native vertical scrolling, and clickable links.
+  - **Loading Overlay & WebGL Fallback:**
+    - Minimal `#0D0618` full-screen boot loader fading out smoothly (`300ms`) right before the `INTRO` swoop begins.
+    - Graceful WebGL2-unavailable fallback card displaying a clean monospace message and direct link to `https://lindell.me`.
+- **Safe Zones & Pointer-Events Hygiene:**
+  - Root `#ui-overlay` wrapper uses `pointer-events: none`; only `#hud-bar`, `#help-drawer`, and `#cv-floating-frame` enable `pointer-events: auto`.
+  - When `CV_VIEW` is inactive, the `CSS3DRenderer` container sets `pointer-events: none` and hides `#cv-floating-frame` (`visibility: hidden; opacity: 0`) so it never intercepts clicks or orbit drags.
+- **Mobile (`390x844`) Adaptation:**
+  - Camera adapts automatically on portrait aspect (`aspect < 0.85`): `terminal` camera pulls back to `z = 2.35`, `fov = 46` so the CRT monitor + bezel fills ~88% of viewport width cleanly centered vertically.
+  - `#hud-bar` stays compact at `top: 12px; right: 12px` (`font-size: 10px; padding: 5px 9px`).
+  - Tapping the CRT monitor focuses the hidden `<input id="terminal-input">` (with `autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"`) to bring up the mobile keyboard; `#help-drawer` spans `calc(100vw - 24px)` max `320px` so visitors can tap `cat cv.html` or any command with one thumb.
+  - In `CV_VIEW`, the floating CV panel adapts its CSS3D scale/width (`width: min(92vw, 420px); height: 70vh`) so `https://lindell.me` (which is already mobile-responsive!) renders cleanly without horizontal overflow.
+
+---
+
+## 8. Audio Specification
+- **Audio Style Brief:** Subtle, nostalgic late-80s lo-fi vaporwave ambient soundscape paired with crisp tactile retro-computer micro-SFX—100% procedurally synthesized via Web Audio API (zero external audio file downloads). Starts **muted** on initial load (respecting browser autoplay rules) and unlocks/toggles cleanly via the `[AUDIO]` HUD pill. Ambient bed stays ultra-gentle (`-24 dBFS` RMS floor) so terminal typing and chimes stay crisp and never fatiguing.
+- **SFX / Ambience Table:**
+
+| Sound ID | Trigger Event | Acoustic Character (Procedural Web Audio) | Duration | Peak Tier |
+| :--- | :--- | :--- | :--- | :--- |
+| `ambient_pad` | `[AUDIO]` toggled ON | Warm detuned triangle/sine vaporwave Maj7 chord pad (`Fmaj7` -> `Em7` slow LFO filter sweep `220Hz–680Hz` low-pass) | Looping | `-24 dBFS` |
+| `key_click` | Printable key / backspace in terminal | Short filtered noise burst + woody `1.8kHz–2.4kHz` bandpass mechanical keycap click (slight pitch jitter `±6%`) | `28 ms` | `-14 dBFS` |
+| `cmd_enter` | Command submitted (`Enter`) | Crisp dual-tone retro terminal confirmation chirp (`520Hz -> 780Hz` sine/square) | `70 ms` | `-12 dBFS` |
+| `cmd_error` | Unknown command / invalid path | Soft muted low retro buzz (`190Hz -> 145Hz` filtered triangle) | `110 ms` | `-14 dBFS` |
+| `cam_whoosh` | `INTRO` swoop, 90° `CV_VIEW` pan, `ORBIT` glide | Airy low-pass swept pink-noise + soft sub-sine shimmer | `450 ms` | `-16 dBFS` |
+| `ui_tick` | Hover/click on HUD pills & help chips | Ultra-short crisp `1.2kHz` sine tick | `20 ms` | `-16 dBFS` |
+
+---
+
+## 9. Blender Asset & Export Pipeline
+- **Mode:** `3D (.glb)` exported to `public/assets/models/<asset_id>.glb`
+- **Coordinate & Pivot Rules:**
+  - `1` Blender unit = `1.0` meter in Three.js; origin at bottom-center `(0, 0, 0)` resting flush on `Z = 0` (Three.js `Y = 0`), except `floating_monolith.glb` which has its origin at geometric center `(0, 0, 0)` for clean hover/spin animation.
+  - Under glTF `export_yup=True`, Blender `(x, y, z)` exports to Three.js `(x, z, -y)`. **Model front-facing subjects along Blender `-Y`** so they export facing **Three.js `+Z`** directly toward the default `+Z` camera.
+- **Materials, Textures & Web Budget:**
+  - IEC sRGB -> linear Principled BSDF materials; clean matte-plastic & matte-stone PBR values (`roughness: 0.55–0.85`, `metallic: 0.0`).
+  - Optional baked subtle Cycles AO/albedo textures at `512×512` or `1024×1024` (power-of-two PNG/WebP packed in `.glb`); total combined `.glb` payload across all 3 models under `1.5 MB`.
+  - Clean flat/hard-edged low-poly shading with crisp small chamfers (`0.008m–0.015m` bevels) so edges catch warm sunset rim highlights even after low-res pixelation.
+- **Modular Asset Families / Shared Interface Specs:**
+  - `retro_workstation.glb` is authored as a single cohesive multi-node `.glb` so the CRT monitor, base stand, mechanical keyboard, coiled cable, and stepped lavender pedestal mate with zero gaps or Z-fighting.
+  - **Strict Screen Node Contract:** `ScreenSurface` MUST be a separate named mesh object inside `retro_workstation.glb` with clean non-inverted planar `[0..1]` UV mapping filling the recessed bezel aperture (`aspect ~ 4:3`, `0.58m × 0.44m`) so Three.js can swap its material cleanly to the live terminal `CanvasTexture`.
+- **Asset Catalog Summary:**
+
+| Asset ID | Type | Export Path | Dimensions (m, W × D × H) | Tri Budget (Soft / Hard) | Animations / States |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `retro_workstation` | `blender_3d` | `public/assets/models/retro_workstation.glb` | `1.30 × 1.10 × 1.56` | `3,500 / 8,000` | Static geometry; named nodes `ScreenSurface`, `PowerLED`, `CRT_MonitorBody`, `MechanicalKeyboard` animated/driven in Three.js |
+| `vaporwave_palm` | `blender_3d` | `public/assets/models/vaporwave_palm.glb` | `2.40 × 2.40 × 4.60` | `600 / 1,500` | Static geometry; subtle procedural wind sway in Three.js |
+| `floating_monolith` | `blender_3d` | `public/assets/models/floating_monolith.glb` | `0.75 × 0.75 × 2.10` | `120 / 400` | Static faceted octahedron; procedural hover + Y-spin in Three.js |
+
+---
+
+## 10. Three.js Architecture & Coding Standards
+- **Stack:** Vite + TypeScript (`strict: true`) + `three` (`@types/three`) + `three/examples/jsm/renderers/CSS3DRenderer.js` + `three/examples/jsm/controls/OrbitControls.js` + `three/examples/jsm/loaders/GLTFLoader.js` + clean modular CSS.
+- **Project Layout:**
+  - `index.html`
+  - `src/main.ts`
+  - `src/scene/` (`VaporwaveScene.ts`, `TerrainShader.ts`, `SkySunShader.ts`, `PixelCrtPass.ts`, `CameraRig.ts`, `FloatingCvView.ts`, `Palettes.ts`)
+  - `src/terminal/` (`VirtualFs.ts`, `ShellParser.ts`, `ShellCommands.ts`, `TerminalRenderer.ts`, `PortfolioContent.ts`)
+  - `src/interaction/` (`InputController.ts`, `RaycastController.ts`)
+  - `src/ui/` (`HudOverlay.ts`, `HelpDrawer.ts`)
+  - `src/audio/` (`VaporwaveAudio.ts`)
+  - `src/styles/` (`main.css`)
+  - `src/debug/oneshotBridge.ts`
+  - `public/assets/models/`
+  - `tests/` (unit tests for `VirtualFs`, `ShellParser`, pipes/redirects, action-on-view triggers, and headless verification harness)
+- **Rendering Standards:**
+  - `SRGBColorSpace`, `ACESFilmicToneMapping` (exposure `1.05`), procedural `PMREMGenerator` IBL, `PCFSoftShadowMap` with tight directional shadow frustum (`±4m` around workstation), `Math.min(devicePixelRatio, 2)` on the final composite pass, `import.meta.env.BASE_URL` for all asset paths, and complete GPU disposal (`geometry`, `material`, `texture`, `renderTarget`, `renderer`) on teardown/reset.
+  - Low-res `WebGLRenderTarget` recreated cleanly on window resize and `crt <low|mid|high>` changes with zero leaked render targets.
+- **Verification Bridge (`window.__ONESHOT__`):**
+  - Exposes:
+    - `ready: boolean`
+    - `setDeterministic(enabled: boolean): void` (freezes cursor blink phase & ambient animation clock to fixed deterministic time unless stepped)
+    - `step(dtSeconds: number): void` (advances camera transitions, swoop intro, floating CV bob, monolith hover, and cursor blink deterministically)
+    - `render(): void`
+    - `getState(): { mode: 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT'; palette: string; crtPreset: string; cwd: string; audioEnabled: boolean; helpOpen: boolean; cvVisible: boolean; lastCommand: string }`
+    - `getMetrics(): { fps: number; drawCalls: number; triangles: number; renderWidth: number; renderHeight: number }`
+    - `getViews(): string[]` (`['intro_start', 'terminal', 'cv_view', 'orbit']`)
+    - `setView(name: string): void` (immediately jumps camera & mode cleanly to named view for visual QA)
+    - `setCamera(pos: [number, number, number], target: [number, number, number]): void`
+    - `runCommand(cmd: string): string` (helper for automated terminal & trigger verification)
+    - `reset(): void` (resets FS, palette, CRT preset, and replays `INTRO` -> `TERMINAL`)
+
+---
+
+## 11. Explicit Out of Scope
+- Real Linux kernel / WebAssembly VM (e.g., `v86`, BusyBox WASM, or networked SSH backend) — shell is a fast, deterministic in-memory TypeScript POSIX-like environment.
+- Offline/bundled static HTML fallback copy of `lindell.me` — the floating CV always loads the live `https://lindell.me` URL directly in its floating 3D `<iframe>`.
+- Backend APIs, persistent database/localStorage user accounts, contact form submission endpoints, or analytics trackers.
+- External CDN font/icon dependencies that fail offline (all terminal/HUD styling uses clean local/system monospace stacks; only the live `https://lindell.me` iframe loads external content).
+- Multi-user networking, WebXR/VR headsets, or physics ragdolls.
