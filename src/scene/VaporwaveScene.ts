@@ -21,6 +21,7 @@ import { TERMINAL_COLS, TerminalRenderer } from '../terminal/TerminalRenderer';
 import { InputController } from '../interaction/InputController';
 import { RaycastController } from '../interaction/RaycastController';
 import { isPaletteName, PaletteController } from './Palettes';
+import { prefersReducedMotion } from './motionPreference';
 import { VaporwaveAudio } from '../audio/VaporwaveAudio';
 
 export { CAMERA_PRESETS, type CameraPreset, type SceneMode, type ViewName };
@@ -786,6 +787,7 @@ export class VaporwaveScene {
   private updateAmbient(elapsed: number): void {
     const dt = Math.max(0, elapsed - this.lastAmbientElapsed);
     this.lastAmbientElapsed = elapsed;
+    const reduced = prefersReducedMotion();
 
     if (dt > 0) {
       this.keyboardDipOffset *= Math.exp(-dt * 28);
@@ -796,32 +798,37 @@ export class VaporwaveScene {
     }
 
     if (this.keyboardRoot) {
-      this.keyboardRoot.position.y = this.keyboardRestY - this.keyboardDipOffset;
+      this.keyboardRoot.position.y = reduced
+        ? this.keyboardRestY
+        : this.keyboardRestY - this.keyboardDipOffset;
     }
 
-    this.skySun.update(elapsed);
+    this.skySun.update(reduced ? 0 : elapsed);
     this.terminalRenderer.update(elapsed);
 
     // Sync all idle oscillators to exact integer harmonics of a 3.0s loop (2*PI / 3.0)
     const loopOmega = (2 * Math.PI) / 3.0;
+    const animTime = reduced ? 0 : elapsed;
 
     if (this.powerLedMaterial) {
       this.powerLedMaterial.emissiveIntensity =
-        1.45 + Math.sin(elapsed * loopOmega * 2.0) * 0.35 + this.ledKeyPulse;
+        1.45 + Math.sin(animTime * loopOmega * 2.0) * 0.35 + (reduced ? 0 : this.ledKeyPulse);
     }
     if (this.powerLedHaloMaterial) {
       this.powerLedHaloMaterial.opacity = Math.min(
         1.0,
-        0.85 + Math.sin(elapsed * loopOmega * 2.0) * 0.15 + this.ledKeyPulse * 0.25
+        0.85 + Math.sin(animTime * loopOmega * 2.0) * 0.15 + (reduced ? 0 : this.ledKeyPulse * 0.25)
       );
     }
     for (let i = 0; i < this.palmRoots.length; i++) {
-      this.palmRoots[i].rotation.z = Math.sin(elapsed * loopOmega + i * 0.9) * 0.055;
+      this.palmRoots[i].rotation.z = reduced ? 0 : Math.sin(animTime * loopOmega + i * 0.9) * 0.055;
     }
     for (const entry of this.monolithEntries) {
-      entry.root.position.y = entry.baseY + Math.sin(elapsed * loopOmega + entry.phase) * 0.28;
+      entry.root.position.y = reduced
+        ? entry.baseY
+        : entry.baseY + Math.sin(animTime * loopOmega + entry.phase) * 0.28;
       // 4-fold symmetric octahedron completes an exact pi-radian (half-turn) rotation in 3.0s
-      entry.root.rotation.y = entry.phase + elapsed * (Math.PI / 3.0);
+      entry.root.rotation.y = entry.phase + animTime * (Math.PI / 3.0);
     }
   }
 

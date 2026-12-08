@@ -73,6 +73,7 @@ export class InputController {
       document.body.appendChild(this.inputEl);
     }
 
+    this.inputEl.tabIndex = -1;
     this.inputEl.setAttribute('aria-label', 'Terminal command input');
     this.inputEl.setAttribute('autocomplete', 'off');
     this.inputEl.setAttribute('autocapitalize', 'off');

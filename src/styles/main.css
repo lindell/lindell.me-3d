@@ -100,12 +100,19 @@ body {
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
-.hud-pill:hover,
-.hud-pill:focus-visible {
+.hud-pill:hover {
   outline: none;
   background: var(--bg-void);
   color: var(--mint);
   border-color: var(--violet-border);
+}
+
+.hud-pill:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+  background: var(--bg-void);
+  color: var(--mint);
+  border-color: var(--mint);
 }
 
 .hud-pill[aria-pressed="true"] {
@@ -218,9 +225,13 @@ body {
 
 .help-chip:hover,
 .help-chip:focus-visible {
-  outline: none;
   background: rgba(108, 255, 204, 0.14);
   border-color: var(--mint);
+}
+
+.help-chip:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
 }
 
 .help-chip:hover .help-chip-cmd,
@@ -332,6 +343,22 @@ body {
   text-decoration: none;
   font-size: 12px;
   letter-spacing: 0.08em;
+}
+
+.fallback-card a:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-pill,
+  .help-chip,
+  #loading-overlay,
+  .loading-fill,
+  #cv-floating-frame,
+  .cv-btn {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @media (max-width: 600px) {
@@ -450,10 +477,14 @@ body {
 
 .cv-btn:hover,
 .cv-btn:focus-visible {
-  outline: none;
   color: var(--mint);
   border-color: var(--mint);
   background: rgba(108, 255, 204, 0.12);
+}
+
+.cv-btn:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
 }
 
 .cv-body {

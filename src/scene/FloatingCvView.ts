@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 import { CAMERA_PRESETS } from './CameraRig';
+import { prefersReducedMotion } from './motionPreference';
 
 export const LIVE_CV_URL = 'https://lindell.me';
 
@@ -64,6 +65,7 @@ export class FloatingCvView {
     this.frameElement = document.createElement('div');
     this.frameElement.id = 'cv-floating-frame';
     this.frameElement.setAttribute('role', 'dialog');
+    this.frameElement.setAttribute('aria-modal', 'true');
     this.frameElement.setAttribute('aria-label', 'Johan Lindell Live CV');
 
     const inner = document.createElement('div');
@@ -83,12 +85,14 @@ export class FloatingCvView {
     this.openFullBtn.type = 'button';
     this.openFullBtn.className = 'cv-btn';
     this.openFullBtn.dataset.action = 'open-cv';
+    this.openFullBtn.setAttribute('aria-label', 'Open full CV in new tab');
     this.openFullBtn.textContent = 'OPEN FULL';
 
     this.closeBtn = document.createElement('button');
     this.closeBtn.type = 'button';
     this.closeBtn.className = 'cv-btn';
     this.closeBtn.dataset.action = 'close-cv';
+    this.closeBtn.setAttribute('aria-label', 'Close CV and return to terminal');
     this.closeBtn.textContent = 'CLOSE · ESC';
 
     actions.append(this.openFullBtn, this.closeBtn);
@@ -163,7 +167,7 @@ export class FloatingCvView {
   public setVisible(nextVisible: boolean, immediate = false): void {
     if (this.disposed) return;
     this.visible = nextVisible;
-    if (immediate) {
+    if (immediate || prefersReducedMotion()) {
       this.revealProgress = nextVisible ? 1 : 0;
     }
     this.syncVisibilityDom();
@@ -176,6 +180,7 @@ export class FloatingCvView {
     this.rootElement.setAttribute('aria-hidden', String(!this.visible));
     this.frameElement.style.visibility = active ? 'visible' : 'hidden';
     this.frameElement.style.pointerEvents = this.visible ? 'auto' : 'none';
+    this.frameElement.setAttribute('aria-hidden', String(!active));
     this.frameElement.style.opacity = this.revealProgress.toFixed(3);
   }
 
@@ -203,12 +208,16 @@ export class FloatingCvView {
     this.elapsedSeconds = elapsedSeconds;
 
     const target = this.visible ? 1 : 0;
-    const speed = this.visible ? 3.2 : 4.5;
-    if (dtSeconds > 0) {
-      if (this.revealProgress < target) {
-        this.revealProgress = Math.min(1, this.revealProgress + dtSeconds * speed);
-      } else if (this.revealProgress > target) {
-        this.revealProgress = Math.max(0, this.revealProgress - dtSeconds * speed);
+    if (prefersReducedMotion()) {
+      this.revealProgress = target;
+    } else {
+      const speed = this.visible ? 3.2 : 4.5;
+      if (dtSeconds > 0) {
+        if (this.revealProgress < target) {
+          this.revealProgress = Math.min(1, this.revealProgress + dtSeconds * speed);
+        } else if (this.revealProgress > target) {
+          this.revealProgress = Math.max(0, this.revealProgress - dtSeconds * speed);
+        }
       }
     }
 
@@ -217,9 +226,10 @@ export class FloatingCvView {
   }
 
   private updateTransform(): void {
+    const reduced = prefersReducedMotion();
     const loopOmega = (2 * Math.PI) / 3.0;
-    const bobY = Math.sin(this.elapsedSeconds * loopOmega) * 0.025;
-    const riseOffset = (1 - this.revealProgress) * -0.1;
+    const bobY = reduced ? 0 : Math.sin(this.elapsedSeconds * loopOmega) * 0.025;
+    const riseOffset = reduced ? 0 : (1 - this.revealProgress) * -0.1;
 
     this.cssObject.position.set(
       this.anchorPos.x,
@@ -228,9 +238,15 @@ export class FloatingCvView {
     );
 
     // Subtle floating perspective tilt matching concepts/cv_floating_view.png + gentle breathing oscillation
-    const yawTilt = THREE.MathUtils.degToRad(2.2 + Math.sin(this.elapsedSeconds * loopOmega * 0.5) * 0.4);
-    const pitchTilt = THREE.MathUtils.degToRad(-0.45 + Math.cos(this.elapsedSeconds * loopOmega * 0.5) * 0.3);
-    const rollTilt = THREE.MathUtils.degToRad(0.35 + Math.sin(this.elapsedSeconds * loopOmega) * 0.25);
+    const yawTilt = THREE.MathUtils.degToRad(
+      reduced ? 2.2 : 2.2 + Math.sin(this.elapsedSeconds * loopOmega * 0.5) * 0.4
+    );
+    const pitchTilt = THREE.MathUtils.degToRad(
+      reduced ? -0.45 : -0.45 + Math.cos(this.elapsedSeconds * loopOmega * 0.5) * 0.3
+    );
+    const rollTilt = THREE.MathUtils.degToRad(
+      reduced ? 0.35 : 0.35 + Math.sin(this.elapsedSeconds * loopOmega) * 0.25
+    );
 
     this.tiltEuler.set(pitchTilt, yawTilt, rollTilt, 'YXZ');
     this.tiltQuat.setFromEuler(this.tiltEuler);

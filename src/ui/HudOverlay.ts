@@ -37,6 +37,7 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
     if (orbitBtn) {
       orbitBtn.textContent = isOrbit ? 'TERMINAL' : 'LOOK AROUND';
       orbitBtn.setAttribute('aria-pressed', String(isOrbit));
+      orbitBtn.setAttribute('aria-label', isOrbit ? 'Return to terminal view' : 'Look around 3D scene');
     }
     if (helpBtn) {
       helpBtn.setAttribute('aria-pressed', String(state.helpOpen));
@@ -44,6 +45,7 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
     }
     if (audioBtn) {
       audioBtn.setAttribute('aria-pressed', String(state.audioEnabled));
+      audioBtn.setAttribute('aria-label', state.audioEnabled ? 'Mute audio' : 'Enable audio');
     }
     helpDrawer?.setOpen(state.helpOpen);
   };

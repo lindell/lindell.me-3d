@@ -1,0 +1,35 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_06/iter_1",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_06/iter_1/showcase_motion.mp4",
+      "label": "showcase_motion",
+      "encoded": true,
+      "source_frames": 60,
+      "loop_count": 1,
+      "encoded_frames": 60,
+      "source_fps": 20.0,
+      "playback_speed": 0.667,
+      "realtime_duration_sec": 3.0,
+      "duration_sec": 4.5,
+      "size_bytes": 571289,
+      "sha256": "0434f3b8687f307d828699ea9590b7f3a68277cd5c3a12fe1ba03beb47b2c1ef",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 0.057557,
+      "max_frame_diff": 0.196269,
+      "min_frame_diff": 1.5e-05,
+      "static_frame_pairs": 6,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": null,
+      "loop_seam_ratio": null,
+      "warnings": [],
+      "description": "Full signature journey: 1.35s far-horizon INTRO swoop-in -> TERMINAL typing -> 90-deg left pan to floating live https://lindell.me CV -> LOOK AROUND orbit",
+      "loop": false
+    }
+  ],
+  "warnings": []
+}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { prefersReducedMotion } from './motionPreference';
 
 export type SceneMode = 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT';
 export type ViewName = 'intro_start' | 'terminal' | 'cv_view' | 'orbit';
@@ -176,8 +177,13 @@ export class CameraRig {
 
   /**
    * Jumps to `intro_start` and begins the rapid 1.35s quartic ease-out swoop-in to `terminal`.
+   * Respects `prefers-reduced-motion: reduce` by snapping directly to `terminal`.
    */
   public startIntroSwoop(): void {
+    if (prefersReducedMotion()) {
+      this.snapToView('terminal');
+      return;
+    }
     this.snapToView('intro_start');
     this.transition = {
       fromPos: this.camera.position.clone(),
@@ -193,8 +199,13 @@ export class CameraRig {
 
   /**
    * Smoothly transitions the camera into `TERMINAL`, `CV_VIEW`, or `ORBIT`.
+   * Respects `prefers-reduced-motion: reduce` by snapping directly to `targetView`.
    */
   public transitionTo(targetView: 'terminal' | 'cv_view' | 'orbit', durationSeconds: number): void {
+    if (prefersReducedMotion()) {
+      this.snapToView(targetView);
+      return;
+    }
     this.customCameraActive = false;
     this.orbitControls.enabled = false;
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { prefersReducedMotion } from './motionPreference';
 
 export type PaletteName = 'vaporwave' | 'midnight' | 'sunset';
 
@@ -333,7 +334,7 @@ export class PaletteController {
   public setPalette(name: PaletteName, immediate = false): void {
     this.activeName = name;
     const nextTarget = resolvePalette(PALETTE_SPECS[name]);
-    if (immediate) {
+    if (immediate || prefersReducedMotion()) {
       this.fromState = cloneResolvedState(nextTarget);
       this.toState = cloneResolvedState(nextTarget);
       this.currentState = cloneResolvedState(nextTarget);

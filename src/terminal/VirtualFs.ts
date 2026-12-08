@@ -123,10 +123,14 @@ export class VirtualFs {
 
   /**
    * Resolves relative, absolute, `~`, `.`, and `..` paths into canonical normalized paths.
+   * Returns `""` for empty/whitespace paths so file commands reject empty paths.
    */
   public resolvePath(rawPath: string): string {
     let input = rawPath.trim();
-    if (!input || input === '~') {
+    if (!input) {
+      return '';
+    }
+    if (input === '~') {
       return HOME_DIR;
     }
     if (input.startsWith('~/')) {
@@ -151,6 +155,9 @@ export class VirtualFs {
 
   private splitParent(absPath: string): { parentPath: string; baseName: string } {
     const clean = this.resolvePath(absPath);
+    if (!clean) {
+      return { parentPath: '', baseName: '' };
+    }
     if (clean === '/') {
       return { parentPath: '/', baseName: '' };
     }
@@ -162,6 +169,7 @@ export class VirtualFs {
 
   public stat(rawPath: string): FsNode | null {
     const abs = this.resolvePath(rawPath);
+    if (!abs) return null;
     if (abs === '/') return this.root;
     const parts = abs.split('/').filter(Boolean);
     let curr: FsNode = this.root;
@@ -225,6 +233,9 @@ export class VirtualFs {
 
   public writeFile(rawPath: string, content: string, append = false): FsResult<FsFileNode> {
     const abs = this.resolvePath(rawPath);
+    if (!abs) {
+      return { ok: false, error: `${rawPath}: No such file or directory` };
+    }
     if (abs === '/') {
       return { ok: false, error: `${rawPath}: Is a directory` };
     }
@@ -268,6 +279,9 @@ export class VirtualFs {
 
   public touch(rawPath: string): FsResult<FsFileNode> {
     const abs = this.resolvePath(rawPath);
+    if (!abs) {
+      return { ok: false, error: `cannot touch '${rawPath}': No such file or directory` };
+    }
     const existing = this.stat(abs);
     if (existing) {
       existing.modifiedAt = Date.now();
@@ -281,6 +295,12 @@ export class VirtualFs {
 
   public mkdir(rawPath: string, recursive = false): FsResult<FsDirNode> {
     const abs = this.resolvePath(rawPath);
+    if (!abs) {
+      return {
+        ok: false,
+        error: `mkdir: cannot create directory '${rawPath}': No such file or directory`,
+      };
+    }
     if (abs === '/') {
       return recursive
         ? { ok: true, value: this.root }
@@ -349,6 +369,9 @@ export class VirtualFs {
   public rm(rawPath: string, options: RmOptions = {}): FsResult {
     const trimmed = rawPath.trim();
     const abs = this.resolvePath(trimmed);
+    if (!abs) {
+      return { ok: false, error: `rm: cannot remove '${rawPath}': No such file or directory` };
+    }
 
     if (abs === '/' || trimmed === '/') {
       return { ok: false, error: `rm: refusing to remove '/'` };

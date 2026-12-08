@@ -18,4 +18,4 @@
 | `step_03` | Interactive POSIX-Style Terminal & Virtual Filesystem | Routine (`4/3`) | passed | 2 | 1 | Custom TS VFS, POSIX shell (pipes/redirects), full commands, CanvasTexture terminal, 4/4 tests green |
 | `step_04` | Cinematic Swoop-In Intro, 90° Floating Live CV & Orbit Mode | `MAJOR_VISUAL_STEP` | passed | 2 | 2 | 5/5 MATCH W2 Brutal Art Director; rapid swoop-in, live CSS3DRenderer lindell.me CV, OrbitControls, 5/5 tests |
 | `step_05` | World Commands, Quick-Command Help Drawer, Mobile & Audio | Routine (`4/3`) | passed | 2 | 1 | `palette` & `crt` live controls, `[HELP]` drawer, `390x844` mobile, procedural Web Audio, 6/6 tests |
-| `step_06` | Final Polish, End-to-End Regression & Showcase Verification | Final Step (W2 Brutal) | pending | - | - | Full desktop + mobile + MP4 showcase capture, complete end-to-end verification |
+| `step_06` | Final Polish, End-to-End Regression & Showcase Verification | Final Step (W2 Brutal) | passed | 1 | 1 | 5/5 MATCH W2 Brutal Art Director; a11y/reduced-motion/focus polish, 7/7 E2E tests, clean dist/ |
