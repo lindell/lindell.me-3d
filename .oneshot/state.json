@@ -8,9 +8,19 @@
     "retro_workstation_screen_node": {
       "asset_id": "retro_workstation",
       "node_name": "ScreenSurface",
-      "dimensions_m": [0.58, 0.44],
+      "dimensions_m": [
+        0.58,
+        0.44
+      ],
       "uv_layout": "Single upright non-inverted planar UV [0..1] x [0..1] filling the recessed CRT aperture so Three.js CanvasTexture displays text right-side-up with zero stretching or clipping.",
-      "named_nodes": ["PedestalBase", "CRT_MonitorBody", "ScreenSurface", "PowerLED", "MechanicalKeyboard", "KeyboardCable"],
+      "named_nodes": [
+        "PedestalBase",
+        "CRT_MonitorBody",
+        "ScreenSurface",
+        "PowerLED",
+        "MechanicalKeyboard",
+        "KeyboardCable"
+      ],
       "forward_axis_three": "+Z",
       "origin_rule": "Bottom-center (0, 0, 0) resting flush on Y = 0 (Blender Z = 0)."
     }
@@ -72,8 +82,8 @@
         "/home/lindell/DevZone/lindell_me_3d/concepts/environment_style.png",
         "/home/lindell/DevZone/lindell_me_3d/concepts/cv_floating_view.png"
       ],
-      "status": "pending",
-      "w1_iters": 0,
+      "status": "passed",
+      "w1_iters": 1,
       "w2_iters": 0
     }
   ],

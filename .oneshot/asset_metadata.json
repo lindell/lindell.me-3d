@@ -1,1 +1,82 @@
-{}
+{
+  "floating_monolith": {
+    "export_path": "public/assets/models/floating_monolith.glb",
+    "glb_bytes": 2896,
+    "forward_axis_three": "+Z",
+    "bounds_yup": {
+      "min": [
+        -0.375,
+        -1.05,
+        -0.375
+      ],
+      "max": [
+        0.375,
+        1.05,
+        0.375
+      ],
+      "size": [
+        0.75,
+        2.1,
+        0.75
+      ]
+    },
+    "total_triangles": 8,
+    "named_nodes": [
+      "FloatingMonolith"
+    ],
+    "materials": [
+      {
+        "name": "Mat_Monolith_Upper",
+        "baseColorFactor_linear": [
+          0.19462,
+          0.12214,
+          0.47932,
+          1.0
+        ],
+        "baseColor_srgb_hex": "#7A62B8",
+        "roughnessFactor": 0.45,
+        "metallicFactor": 0.08,
+        "doubleSided": false,
+        "alphaMode": "OPAQUE",
+        "emissiveFactor_linear": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "emissive_srgb_hex": null,
+        "emissiveStrength": 0.0,
+        "baseColorTexture": null,
+        "metallicRoughnessTexture": null,
+        "normalTexture": null,
+        "emissiveTexture": null
+      },
+      {
+        "name": "Mat_Monolith_Lower",
+        "baseColorFactor_linear": [
+          0.08866,
+          0.04817,
+          0.28315,
+          1.0
+        ],
+        "baseColor_srgb_hex": "#543E91",
+        "roughnessFactor": 0.45,
+        "metallicFactor": 0.08,
+        "doubleSided": false,
+        "alphaMode": "OPAQUE",
+        "emissiveFactor_linear": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "emissive_srgb_hex": null,
+        "emissiveStrength": 0.0,
+        "baseColorTexture": null,
+        "metallicRoughnessTexture": null,
+        "normalTexture": null,
+        "emissiveTexture": null
+      }
+    ],
+    "animations": [],
+    "warnings": []
+  }
+}
