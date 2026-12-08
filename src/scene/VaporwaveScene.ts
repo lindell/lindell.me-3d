@@ -20,6 +20,8 @@ import {
 import { TERMINAL_COLS, TerminalRenderer } from '../terminal/TerminalRenderer';
 import { InputController } from '../interaction/InputController';
 import { RaycastController } from '../interaction/RaycastController';
+import { isPaletteName, PaletteController } from './Palettes';
+import { VaporwaveAudio } from '../audio/VaporwaveAudio';
 
 export { CAMERA_PRESETS, type CameraPreset, type SceneMode, type ViewName };
 
@@ -80,6 +82,8 @@ export class VaporwaveScene {
   private readonly pixelPass: PixelCrtPass;
   private readonly skySun: SkySunController;
   private readonly terrain: TerrainController;
+  private readonly paletteController: PaletteController;
+  private readonly audio: VaporwaveAudio;
   private readonly virtualFs: VirtualFs;
   private readonly terminalRenderer: TerminalRenderer;
   private readonly inputController: InputController;
@@ -192,6 +196,20 @@ export class VaporwaveScene {
     this.terrain = createVaporwaveTerrain();
     this.scene.add(this.terrain.mesh);
 
+    this.paletteController = new PaletteController(
+      {
+        applySky: (colors) => this.skySun.applyPalette(colors),
+        applyTerrain: (colors) => this.terrain.applyPalette(colors),
+        scene: this.scene,
+        hemiLight: this.hemiLight,
+        keyLight: this.keyLight,
+        rimLight: this.rimLight,
+      },
+      'vaporwave'
+    );
+
+    this.audio = new VaporwaveAudio();
+
     this.virtualFs = new VirtualFs();
     this.terminalRenderer = new TerminalRenderer();
     this.pixelPass = new PixelCrtPass(this.renderer, width, height);
@@ -230,14 +248,21 @@ export class VaporwaveScene {
         this.terminalRenderer.renderIfDirty();
         this.render();
       },
-      onKeystrokeFeedback: () => {
-        this.triggerKeyFeedback();
+      onKeystrokeFeedback: (isSubmit?: boolean) => {
+        this.triggerKeyFeedback(isSubmit);
       },
     });
 
     this.handleResizeBound = () => this.onResize();
     this.handleEscapeKeyBound = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || this.disposed) return;
+      if (this.helpOpen) {
+        e.preventDefault();
+        this.setHelpOpen(false);
+        this.inputController.focus();
+        this.stateChangeListener?.();
+        return;
+      }
       const mode = this.cameraRig.getMode();
       if (mode === 'CV_VIEW') {
         e.preventDefault();
@@ -245,10 +270,6 @@ export class VaporwaveScene {
       } else if (mode === 'ORBIT') {
         e.preventDefault();
         this.returnToTerminal();
-      } else if (this.helpOpen) {
-        e.preventDefault();
-        this.setHelpOpen(false);
-        this.stateChangeListener?.();
       }
     };
     this.handleContextLostBound = (e: Event) => {
@@ -572,15 +593,27 @@ export class VaporwaveScene {
     this.stateChangeListener = listener;
   }
 
-  public triggerKeyFeedback(): void {
+  public triggerKeyFeedback(isSubmit = false): void {
     this.keyboardDipOffset = 0.004;
     this.ledKeyPulse = 0.55;
+    if (!isSubmit) {
+      this.audio.playKeyClick();
+    }
+  }
+
+  public playUiTick(): void {
+    this.audio.playUiTick();
+  }
+
+  public focusTerminal(): void {
+    this.inputController.focus();
   }
 
   public openCvView(): void {
     this.raycastController.resetCursor();
     this.cameraRig.transitionTo('cv_view', 0.85);
     this.floatingCvView.setVisible(true, false);
+    this.audio.playCamWhoosh();
     this.stateChangeListener?.();
   }
 
@@ -588,6 +621,7 @@ export class VaporwaveScene {
     if (this.cameraRig.getMode() !== 'CV_VIEW' && !this.floatingCvView.isVisible()) return;
     this.floatingCvView.setVisible(false, false);
     this.cameraRig.transitionTo('terminal', 0.85);
+    this.audio.playCamWhoosh();
     this.inputController.focus();
     this.stateChangeListener?.();
   }
@@ -597,6 +631,7 @@ export class VaporwaveScene {
       this.floatingCvView.setVisible(false, false);
     }
     this.cameraRig.transitionTo('orbit', 0.85);
+    this.audio.playCamWhoosh();
     this.stateChangeListener?.();
   }
 
@@ -607,6 +642,7 @@ export class VaporwaveScene {
       this.floatingCvView.setVisible(false, false);
     }
     this.cameraRig.transitionTo('terminal', wasCv ? 0.85 : 0.75);
+    this.audio.playCamWhoosh();
     this.inputController.focus();
     this.stateChangeListener?.();
   }
@@ -623,6 +659,7 @@ export class VaporwaveScene {
     this.floatingCvView.setVisible(false, true);
     this.raycastController.resetCursor();
     this.cameraRig.startIntroSwoop();
+    this.audio.playCamWhoosh();
     this.render();
     this.stateChangeListener?.();
   }
@@ -653,6 +690,15 @@ export class VaporwaveScene {
       this.enterOrbitMode();
     } else if (event.type === 'mode_change' && event.mode === 'TERMINAL') {
       this.returnToTerminal();
+    } else if (event.type === 'palette' && event.palette && isPaletteName(event.palette)) {
+      this.palette = event.palette;
+      this.paletteController.setPalette(event.palette, false);
+    } else if (event.type === 'crt' && event.preset) {
+      const width = Math.max(1, this.container.clientWidth || window.innerWidth);
+      const height = Math.max(1, this.container.clientHeight || window.innerHeight);
+      if (event.preset === 'low' || event.preset === 'mid' || event.preset === 'high') {
+        this.pixelPass.setPreset(event.preset, width, height);
+      }
     } else if (event.type === 'reboot') {
       this.startRebootSwoop();
     } else if (event.type === 'open_url') {
@@ -690,6 +736,13 @@ export class VaporwaveScene {
       if (!result.cleared && result.lines.length > 0) {
         this.terminalRenderer.appendLines(result.lines);
       }
+      if (result.hadError) {
+        this.audio.playCmdError();
+      } else {
+        this.audio.playCmdEnter();
+      }
+    } else {
+      this.audio.playKeyClick();
     }
 
     this.terminalRenderer.setPromptPrefix(this.getPromptPrefix());
@@ -697,6 +750,29 @@ export class VaporwaveScene {
     this.terminalRenderer.renderIfDirty();
     this.render();
     return resultPlainText;
+  }
+
+  public executeHelpChipCommand(cmd: string): string {
+    this.helpOpen = false;
+    const mode = this.cameraRig.getMode();
+    const trimmed = cmd.trim();
+    const opensCvOrReboot =
+      trimmed === 'cat cv.html' ||
+      trimmed === 'open cv.html' ||
+      trimmed === 'cv' ||
+      trimmed === 'reboot';
+
+    if ((mode === 'ORBIT' || mode === 'CV_VIEW') && !opensCvOrReboot) {
+      this.returnToTerminal();
+    }
+
+    this.triggerKeyFeedback(true);
+    const out = this.runCommand(cmd);
+    if (this.cameraRig.getMode() === 'TERMINAL') {
+      this.inputController.focus();
+    }
+    this.stateChangeListener?.();
+    return out;
   }
 
   public runCommand(cmd: string): string {
@@ -768,6 +844,7 @@ export class VaporwaveScene {
         const clampedDt = Math.min(rawDt, 0.1);
         this.elapsedSeconds += clampedDt;
         this.cameraRig.update(clampedDt);
+        this.paletteController.update(clampedDt);
         this.floatingCvView.update(clampedDt, this.elapsedSeconds);
         this.updateAmbient(this.elapsedSeconds);
         this.render();
@@ -796,6 +873,7 @@ export class VaporwaveScene {
     const dt = Math.max(0, dtSeconds);
     this.elapsedSeconds += dt;
     this.cameraRig.update(dt);
+    this.paletteController.update(dt);
     this.floatingCvView.update(dt, this.elapsedSeconds);
     this.updateAmbient(this.elapsedSeconds);
     this.render();
@@ -833,7 +911,7 @@ export class VaporwaveScene {
   }
 
   public setAudioEnabled(enabled: boolean): void {
-    this.audioEnabled = enabled;
+    this.audioEnabled = this.audio.setEnabled(enabled);
   }
 
   public setHelpOpen(open: boolean): void {
@@ -848,6 +926,12 @@ export class VaporwaveScene {
     if (this.keyboardRoot) {
       this.keyboardRoot.position.y = this.keyboardRestY;
     }
+    this.palette = 'vaporwave';
+    this.paletteController.setPalette('vaporwave', true);
+    const width = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.container.clientHeight || window.innerHeight);
+    this.pixelPass.setPreset('mid', width, height);
+
     this.virtualFs.reset();
     this.lastCommand = 'ls';
     this.inputController.reset();
@@ -966,6 +1050,7 @@ export class VaporwaveScene {
     this.floatingCvView.dispose();
     this.cameraRig.dispose();
     this.inputController.dispose();
+    this.audio.dispose();
     this.skySun.dispose();
     this.terrain.dispose();
     this.terminalRenderer.dispose();

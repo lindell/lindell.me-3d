@@ -182,9 +182,9 @@ export class FloatingCvView {
   private applyResponsiveScale(viewportWidth: number, viewportHeight: number): void {
     const aspect = viewportWidth / Math.max(1, viewportHeight);
     if (aspect < 0.85) {
-      this.frameElement.style.width = '360px';
-      this.frameElement.style.height = '540px';
-      this.cssObject.scale.setScalar(0.00178);
+      this.frameElement.style.width = 'min(92vw, 420px)';
+      this.frameElement.style.height = '70vh';
+      this.cssObject.scale.setScalar(0.00188);
     } else {
       this.frameElement.style.width = '580px';
       this.frameElement.style.height = '560px';

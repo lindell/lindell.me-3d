@@ -1,9 +1,19 @@
 import * as THREE from 'three';
 
+export interface SkySunPaletteColors {
+  skyZenith: THREE.Color;
+  skyMid: THREE.Color;
+  skyHorizon: THREE.Color;
+  sunTop: THREE.Color;
+  sunBottom: THREE.Color;
+  sunGlow: THREE.Color;
+}
+
 export interface SkySunController {
   mesh: THREE.Mesh;
   update(elapsedSeconds: number): void;
   setSunDirection(dir: THREE.Vector3): void;
+  applyPalette(colors: SkySunPaletteColors): void;
   dispose(): void;
 }
 
@@ -112,6 +122,14 @@ export function createSkySunDome(): SkySunController {
     },
     setSunDirection(dir: THREE.Vector3) {
       uniforms.uSunDir.value.copy(dir).normalize();
+    },
+    applyPalette(colors: SkySunPaletteColors) {
+      uniforms.uSkyZenith.value.copy(colors.skyZenith);
+      uniforms.uSkyMid.value.copy(colors.skyMid);
+      uniforms.uSkyHorizon.value.copy(colors.skyHorizon);
+      uniforms.uSunTop.value.copy(colors.sunTop);
+      uniforms.uSunBottom.value.copy(colors.sunBottom);
+      uniforms.uSunGlow.value.copy(colors.sunGlow);
     },
     dispose() {
       geometry.dispose();

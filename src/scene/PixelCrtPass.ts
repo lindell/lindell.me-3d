@@ -77,7 +77,8 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
  */
 export class PixelCrtPass {
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly renderTarget: THREE.WebGLRenderTarget;
+  private readonly supportsHalfFloat: boolean;
+  private renderTarget: THREE.WebGLRenderTarget;
   private readonly quadScene: THREE.Scene;
   private readonly quadCamera: THREE.OrthographicCamera;
   private readonly quadGeo: THREE.PlaneGeometry;
@@ -93,20 +94,12 @@ export class PixelCrtPass {
     // Aggregate draw calls and triangles across the 3D scene pass and composite quad pass
     this.renderer.info.autoReset = false;
 
-    const supportsHalfFloat =
+    this.supportsHalfFloat =
       renderer.extensions.has('EXT_color_buffer_half_float') ||
       renderer.extensions.has('EXT_color_buffer_float');
 
     this.computeTargetSize(viewportWidth, viewportHeight);
-
-    this.renderTarget = new THREE.WebGLRenderTarget(this.renderWidth, this.renderHeight, {
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-      generateMipmaps: false,
-      depthBuffer: true,
-      type: supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
-      colorSpace: THREE.NoColorSpace,
-    });
+    this.renderTarget = this.createRenderTarget(this.renderWidth, this.renderHeight);
 
     this.quadScene = new THREE.Scene();
     this.quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -127,6 +120,17 @@ export class PixelCrtPass {
     this.quadMesh = new THREE.Mesh(this.quadGeo, this.quadMat);
     this.quadMesh.frustumCulled = false;
     this.quadScene.add(this.quadMesh);
+  }
+
+  private createRenderTarget(width: number, height: number): THREE.WebGLRenderTarget {
+    return new THREE.WebGLRenderTarget(width, height, {
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      generateMipmaps: false,
+      depthBuffer: true,
+      type: this.supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      colorSpace: THREE.NoColorSpace,
+    });
   }
 
   private computeTargetSize(viewportWidth: number, viewportHeight: number): void {
@@ -151,8 +155,12 @@ export class PixelCrtPass {
     const prevH = this.renderHeight;
     this.computeTargetSize(viewportWidth, viewportHeight);
     if (this.renderWidth !== prevW || this.renderHeight !== prevH) {
-      this.renderTarget.setSize(this.renderWidth, this.renderHeight);
+      const oldTarget = this.renderTarget;
+      const nextTarget = this.createRenderTarget(this.renderWidth, this.renderHeight);
+      this.renderTarget = nextTarget;
+      this.quadMat.uniforms.tDiffuse.value = nextTarget.texture;
       this.quadMat.uniforms.uResolution.value.set(this.renderWidth, this.renderHeight);
+      oldTarget.dispose();
     }
   }
 

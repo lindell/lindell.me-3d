@@ -12,7 +12,7 @@ export interface InputControllerOptions {
   onClearScreen: () => void;
   onScroll: (deltaLines: number) => void;
   onPrintCandidates: (lines: StyledLine[]) => void;
-  onKeystrokeFeedback: () => void;
+  onKeystrokeFeedback: (isSubmit?: boolean) => void;
 }
 
 function longestCommonPrefix(items: string[]): string {
@@ -49,10 +49,16 @@ export class InputController {
   private disposed = false;
 
   private readonly onCanvasClickBound: () => void;
+  private readonly onTouchStartBound: (e: TouchEvent) => void;
+  private readonly onTouchEndBound: (e: TouchEvent) => void;
   private readonly onWheelBound: (e: WheelEvent) => void;
   private readonly onWindowKeyDownBound: (e: KeyboardEvent) => void;
   private readonly onInputKeyDownBound: (e: KeyboardEvent) => void;
   private readonly onInputEventBound: () => void;
+
+  private touchStartX = 0;
+  private touchStartY = 0;
+  private touchTracking = false;
 
   constructor(opts: InputControllerOptions) {
     this.opts = opts;
@@ -76,6 +82,30 @@ export class InputController {
 
     this.onCanvasClickBound = () => {
       if (this.opts.isTerminalActive()) {
+        this.focus();
+      }
+    };
+
+    this.onTouchStartBound = (e: TouchEvent) => {
+      if (!this.opts.isTerminalActive() || e.touches.length !== 1) {
+        this.touchTracking = false;
+        return;
+      }
+      this.touchTracking = true;
+      this.touchStartX = e.touches[0].clientX;
+      this.touchStartY = e.touches[0].clientY;
+    };
+
+    this.onTouchEndBound = (e: TouchEvent) => {
+      if (!this.touchTracking || !this.opts.isTerminalActive()) {
+        this.touchTracking = false;
+        return;
+      }
+      this.touchTracking = false;
+      const touch = e.changedTouches[0];
+      if (!touch) return;
+      const dist = Math.hypot(touch.clientX - this.touchStartX, touch.clientY - this.touchStartY);
+      if (dist <= 12) {
         this.focus();
       }
     };
@@ -122,6 +152,8 @@ export class InputController {
     };
 
     this.opts.canvasEl.addEventListener('click', this.onCanvasClickBound);
+    this.opts.canvasEl.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
+    this.opts.canvasEl.addEventListener('touchend', this.onTouchEndBound, { passive: true });
     this.opts.canvasEl.addEventListener('wheel', this.onWheelBound, { passive: false });
     window.addEventListener('keydown', this.onWindowKeyDownBound);
     this.inputEl.addEventListener('keydown', this.onInputKeyDownBound);
@@ -220,7 +252,7 @@ export class InputController {
         this.inputEl.value = '';
         this.pushHistory(submitted);
         this.opts.onSubmit(submitted);
-        this.opts.onKeystrokeFeedback();
+        this.opts.onKeystrokeFeedback(true);
         return true;
       }
 
@@ -413,6 +445,8 @@ export class InputController {
     if (this.disposed) return;
     this.disposed = true;
     this.opts.canvasEl.removeEventListener('click', this.onCanvasClickBound);
+    this.opts.canvasEl.removeEventListener('touchstart', this.onTouchStartBound);
+    this.opts.canvasEl.removeEventListener('touchend', this.onTouchEndBound);
     this.opts.canvasEl.removeEventListener('wheel', this.onWheelBound);
     window.removeEventListener('keydown', this.onWindowKeyDownBound);
     this.inputEl.removeEventListener('keydown', this.onInputKeyDownBound);

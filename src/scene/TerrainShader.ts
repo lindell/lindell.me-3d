@@ -1,7 +1,19 @@
 import * as THREE from 'three';
 
+export interface TerrainPaletteColors {
+  nearDark: THREE.Color;
+  nearLightA: THREE.Color;
+  nearLightB: THREE.Color;
+  midTint: THREE.Color;
+  midDarkTint: THREE.Color;
+  farDark: THREE.Color;
+  farLightA: THREE.Color;
+  farLightB: THREE.Color;
+}
+
 export interface TerrainController {
   mesh: THREE.Mesh;
+  applyPalette(colors: TerrainPaletteColors): void;
   dispose(): void;
 }
 
@@ -199,6 +211,16 @@ export function createVaporwaveTerrain(): TerrainController {
 
   return {
     mesh,
+    applyPalette(colors: TerrainPaletteColors) {
+      uniforms.uNearDark.value.copy(colors.nearDark);
+      uniforms.uNearLightA.value.copy(colors.nearLightA);
+      uniforms.uNearLightB.value.copy(colors.nearLightB);
+      uniforms.uMidTint.value.copy(colors.midTint);
+      uniforms.uMidDarkTint.value.copy(colors.midDarkTint);
+      uniforms.uFarDark.value.copy(colors.farDark);
+      uniforms.uFarLightA.value.copy(colors.farLightA);
+      uniforms.uFarLightB.value.copy(colors.farLightB);
+    },
     dispose() {
       geometry.dispose();
       material.dispose();

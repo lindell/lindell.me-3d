@@ -1,0 +1,35 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_05/iter_1",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_05/iter_1/palette_transition.mp4",
+      "label": "palette_transition",
+      "encoded": true,
+      "source_frames": 40,
+      "loop_count": 1,
+      "encoded_frames": 40,
+      "source_fps": 20.0,
+      "playback_speed": 0.444,
+      "realtime_duration_sec": 2.0,
+      "duration_sec": 4.5,
+      "size_bytes": 210802,
+      "sha256": "775defeb3bb2a445f12fbbb2231173e77b0551aecfec6f1363e907d86ad8f01c",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 0.010886,
+      "max_frame_diff": 0.039145,
+      "min_frame_diff": 5e-06,
+      "static_frame_pairs": 11,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": null,
+      "loop_seam_ratio": null,
+      "warnings": [],
+      "description": "Smooth 0.7s cross-fades: vaporwave -> midnight -> sunset across sky, sun, fog, lighting, and terrain checkers",
+      "loop": false
+    }
+  ],
+  "warnings": []
+}
