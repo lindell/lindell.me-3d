@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ASSET_ID = "retro_workstation"
 BLEND_PATH = Path(__file__).resolve().parent / f"{ASSET_ID}.blend"
 EXPORT_PATH = REPO_ROOT / "public" / "assets" / "models" / f"{ASSET_ID}.glb"
-REVIEW_DIR = REPO_ROOT / ".oneshot" / "reviews" / "assets" / ASSET_ID / "iter_1"
+REVIEW_DIR = REPO_ROOT / ".oneshot" / "reviews" / "assets" / ASSET_ID / "rev_step_02" / "iter_1"
 
 SKILL_SCRIPTS = Path("/home/lindell/.gemini/config/skills/oneshot-three/scripts")
 if str(SKILL_SCRIPTS) not in sys.path:
@@ -209,7 +209,8 @@ def _build_pedestal_base(
 ) -> bpy.types.Object:
     """Build single manifold stepped PedestalBase resting flush on Z = 0."""
     bm_a = bmesh.new()
-    _add_box_to_bm(bm_a, -0.65, 0.65, -0.17, 0.55, 0.0, 0.42, mat_idx=0, bevel_offset=0.0)
+    # Rear upper deck: 1.30m W x 0.70m D x 0.42m H (front step at Y = -0.155 / Three.js Z = +0.155)
+    _add_box_to_bm(bm_a, -0.65, 0.65, -0.155, 0.545, 0.0, 0.42, mat_idx=0, bevel_offset=0.0)
     mesh_a = bpy.data.meshes.new("_tmp_ped_a")
     bm_a.to_mesh(mesh_a)
     bm_a.free()
@@ -217,7 +218,8 @@ def _build_pedestal_base(
     col.objects.link(obj_a)
 
     bm_b = bmesh.new()
-    _add_box_to_bm(bm_b, -0.59, 0.59, -0.55, -0.15, 0.0, 0.26, mat_idx=0, bevel_offset=0.0)
+    # Front lower keyboard shelf: shallower 0.085m drop (Z = 0.335), tighter front overhang (Y = -0.455)
+    _add_box_to_bm(bm_b, -0.59, 0.59, -0.455, -0.140, 0.0, 0.335, mat_idx=0, bevel_offset=0.0)
     mesh_b = bpy.data.meshes.new("_tmp_ped_b")
     bm_b.to_mesh(mesh_b)
     bm_b.free()
@@ -277,29 +279,18 @@ def _build_crt_monitor_body(
     mat_recess: bpy.types.Material,
     mat_metal: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build chunky 1980s CRT_MonitorBody with floppy slot, recessed bezel, rear tube, louvers & IEC socket."""
+    """Build chunky 1980s CRT_MonitorBody (~0.84m W x 0.76m H) with floppy slot, recessed 4:3 bezel, rear tube & IEC socket."""
     bm = bmesh.new()
 
-    # 1. Desktop Base / Foot + Groove + Main Base + Swivel Neck (Z = 0.42 to 0.562)
-    # Lower foot slab (flush on Z=0.42, crisp un-slivered 0.006m top bevel)
-    _add_box_to_bm(
-        bm, -0.33, 0.33, -0.08, 0.44, 0.420, 0.446,
-        mat_idx=0, bevel_offset=0.006, skip_bottom_bevel=True, max_strip_len=0.12,
-    )
-    # Recessed shadow groove collar
-    _add_box_to_bm(
-        bm, -0.315, 0.315, -0.065, 0.425, 0.444, 0.464,
-        mat_idx=1, bevel_offset=0.0, max_strip_len=0.22,
-    )
-    # Main desktop unit + 3.5" floppy drive slot
+    # 1. Unified Desktop Base + Swivel Neck (Z = 0.420 to 0.542; no full-width dark horizontal gap)
     _build_desktop_unit_with_floppy(bm, mat_body_idx=0, mat_shaded_idx=1, mat_dark_idx=2, mat_recess_idx=3)
-    # Swivel/neck collar supporting CRT cabinet
+    # Inset swivel/neck collar supporting CRT cabinet (subtle shadow line under monitor head)
     _add_box_to_bm(
-        bm, -0.28, 0.28, -0.05, 0.39, 0.540, 0.564,
+        bm, -0.30, 0.30, -0.055, 0.38, 0.520, 0.544,
         mat_idx=1, bevel_offset=0.0, max_strip_len=0.24,
     )
 
-    # 2. Front CRT Monitor Cabinet with Deeply Recessed Inner Screen Bezel
+    # 2. Front CRT Monitor Cabinet (0.84m W x 0.64m H, Z = 0.540..1.180) with 4:3 Recessed Inner Screen Bezel
     _build_crt_front_cabinet(bm, mat_body_idx=0, mat_shaded_idx=1, mat_bezel_dark_idx=2)
 
     # 3. Tapered Rear CRT Tube Housing + Top Louvers + IEC 3-prong Power Inlet
@@ -321,20 +312,20 @@ def _build_desktop_unit_with_floppy(
     mat_dark_idx: int,
     mat_recess_idx: int,
 ) -> None:
-    """Build main desktop unit (0.68m x 0.54m) with clean recessed 3.5-inch floppy slot + eject button."""
+    """Build unified desktop base (0.72m W x 0.52m D x 0.102m H, flush on Z=0.420) with 3.5-inch floppy slot."""
     _add_box_to_bm(
-        bm, -0.34, 0.34, -0.09, 0.45, 0.460, 0.542,
-        mat_idx=mat_body_idx, bevel_offset=0.006, max_strip_len=0.12,
+        bm, -0.36, 0.36, -0.085, 0.435, 0.420, 0.522,
+        mat_idx=mat_body_idx, bevel_offset=0.005, skip_bottom_bevel=True, max_strip_len=0.12,
     )
 
-    fx0, fx1 = 0.090, 0.285
-    fz0, fz1 = 0.484, 0.518
-    fy_in = -0.082
-    fy_out = -0.093
+    fx0, fx1 = 0.105, 0.295
+    fz0, fz1 = 0.456, 0.490
+    fy_in = -0.077
+    fy_out = -0.088
 
-    sx0, sx1 = 0.112, 0.254
-    sz0, sz1 = 0.498, 0.508
-    slot_depth_y = -0.084
+    sx0, sx1 = 0.125, 0.268
+    sz0, sz1 = 0.470, 0.480
+    slot_depth_y = -0.079
 
     v_out = [
         bm.verts.new((fx0, fy_out, fz0)),
@@ -371,7 +362,7 @@ def _build_desktop_unit_with_floppy(
     bm.faces.new([v_slot_b[0], v_slot_b[1], v_slot_b[2], v_slot_b[3]]).material_index = mat_recess_idx
 
     # Tiny eject button notch below-right of floppy slot
-    _add_box_to_bm(bm, 0.258, 0.276, -0.095, -0.088, 0.488, 0.498, mat_idx=mat_dark_idx)
+    _add_box_to_bm(bm, 0.270, 0.288, -0.090, -0.083, 0.460, 0.470, mat_idx=mat_dark_idx)
 
 
 def _make_subdivided_rect_ring(
@@ -424,9 +415,9 @@ def _build_crt_front_cabinet(
     mat_shaded_idx: int,
     mat_bezel_dark_idx: int,
 ) -> None:
-    """Build boxy front CRT cabinet with subdivided chamfer rings & 2-tier 0.045m recessed bezel."""
-    ox0, ox1 = -0.390, 0.390
-    oz0, oz1 = 0.560, 1.260
+    """Build boxy 4:3 front CRT cabinet (0.84m W x 0.64m H) with subdivided chamfer rings & 2-tier 0.045m recessed bezel."""
+    ox0, ox1 = -0.420, 0.420
+    oz0, oz1 = 0.540, 1.180
     oy_front = -0.130
     oy_back = 0.110
     ch = 0.008
@@ -436,10 +427,10 @@ def _build_crt_front_cabinet(
     r_back = _make_subdivided_rect_ring(bm, ox0, ox1, oz0, oz1, oy_back - ch)
     r_front_side = _make_subdivided_rect_ring(bm, ox0, ox1, oz0, oz1, oy_front + ch)
     r_front_ch = _make_subdivided_rect_ring(bm, ox0 + ch, ox1 - ch, oz0 + ch, oz1 - ch, oy_front)
-    r_ap_outer = _make_subdivided_rect_ring(bm, -0.330, 0.330, 0.675, 1.195, oy_front)
-    r_bez_mid = _make_subdivided_rect_ring(bm, -0.298, 0.298, 0.707, 1.163, oy_front + 0.032)
-    r_bez_in = _make_subdivided_rect_ring(bm, -0.290, 0.290, 0.715, 1.155, oy_front + 0.045)
-    r_screen_back = _make_subdivided_rect_ring(bm, -0.290, 0.290, 0.715, 1.155, oy_front + 0.056)
+    r_ap_outer = _make_subdivided_rect_ring(bm, -0.352, 0.352, 0.614, 1.132, oy_front)
+    r_bez_mid = _make_subdivided_rect_ring(bm, -0.318, 0.318, 0.642, 1.106, oy_front + 0.032)
+    r_bez_in = _make_subdivided_rect_ring(bm, -0.310, 0.310, 0.650, 1.100, oy_front + 0.045)
+    r_screen_back = _make_subdivided_rect_ring(bm, -0.310, 0.310, 0.650, 1.100, oy_front + 0.056)
 
     _bridge_loops(bm, r_back_ch, r_back, mat_body_idx)
     _bridge_loops(bm, r_back, r_front_side, mat_body_idx)
@@ -465,9 +456,9 @@ def _build_crt_rear_housing(
     mat_metal_idx: int,
 ) -> None:
     """Build tapered rear CRT tube housing with parallel top-rear louvers and lower IEC power socket."""
-    y0, x0, z0_bot, z0_top = 0.095, 0.360, 0.600, 1.230
-    y1, x1, z1_bot, z1_top = 0.340, 0.285, 0.678, 1.050
-    y2, x2, z2_bot, z2_top = 0.445, 0.265, 0.708, 1.020
+    y0, x0, z0_bot, z0_top = 0.095, 0.385, 0.575, 1.150
+    y1, x1, z1_bot, z1_top = 0.340, 0.305, 0.640, 0.990
+    y2, x2, z2_bot, z2_top = 0.440, 0.285, 0.665, 0.960
 
     s1 = [
         bm.verts.new((-x1, y1, z1_bot)),
@@ -561,10 +552,10 @@ def _build_crt_rear_housing(
             bm.faces.new([vb_row[i + 1], vb_r_in, vb_l_in, vb_row[i]]).material_index = mat_bezel_dark_idx
 
     # Lower Rear Panel Box + IEC 3-Prong Power Inlet
-    _add_box_to_bm(bm, 0.035, 0.165, 0.265, 0.365, 0.615, 0.690, mat_idx=mat_shaded_idx, bevel_offset=0.002)
+    _add_box_to_bm(bm, 0.035, 0.165, 0.260, 0.360, 0.578, 0.652, mat_idx=mat_shaded_idx, bevel_offset=0.002)
     ix0, ix1 = 0.055, 0.145
-    iz0, iz1 = 0.630, 0.675
-    iy_f, iy_b = 0.367, 0.352
+    iz0, iz1 = 0.592, 0.637
+    iy_f, iy_b = 0.362, 0.347
     v_f = [
         bm.verts.new((ix0, iy_f, iz0)),
         bm.verts.new((ix1, iy_f, iz0)),
@@ -584,10 +575,10 @@ def _build_crt_rear_housing(
         bm.verts.new((ix0 - 0.008, iy_f, iz1 + 0.006)),
     ]
     v_lip_anc = [
-        bm.verts.new((ix0 - 0.008, 0.355, iz0 - 0.006)),
-        bm.verts.new((ix1 + 0.008, 0.355, iz0 - 0.006)),
-        bm.verts.new((ix1 + 0.008, 0.355, iz1 + 0.006)),
-        bm.verts.new((ix0 - 0.008, 0.355, iz1 + 0.006)),
+        bm.verts.new((ix0 - 0.008, 0.350, iz0 - 0.006)),
+        bm.verts.new((ix1 + 0.008, 0.350, iz0 - 0.006)),
+        bm.verts.new((ix1 + 0.008, 0.350, iz1 + 0.006)),
+        bm.verts.new((ix0 - 0.008, 0.350, iz1 + 0.006)),
     ]
     for i in range(4):
         j = (i + 1) % 4
@@ -597,21 +588,21 @@ def _build_crt_rear_housing(
     bm.faces.new([v_b[0], v_b[1], v_b[2], v_b[3]]).material_index = mat_recess_idx
     bm.faces.new([v_lip_anc[3], v_lip_anc[2], v_lip_anc[1], v_lip_anc[0]]).material_index = mat_bezel_dark_idx
 
-    for px, pz in ((0.080, 0.645), (0.120, 0.645), (0.100, 0.660)):
-        _add_box_to_bm(bm, px - 0.003, px + 0.003, 0.350, 0.364, pz - 0.005, pz + 0.005, mat_idx=mat_metal_idx)
+    for px, pz in ((0.080, 0.607), (0.120, 0.607), (0.100, 0.622)):
+        _add_box_to_bm(bm, px - 0.003, px + 0.003, 0.345, 0.359, pz - 0.005, pz + 0.005, mat_idx=mat_metal_idx)
 
 
 def _build_screen_surface(
     col: bpy.types.Collection,
     mat_screen: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build ScreenSurface facing -Y (Three.js +Z) with exact upright [0..1] planar UVs."""
+    """Build ScreenSurface (0.62m W x 0.45m H, ~4:3) facing -Y (Three.js +Z) with exact upright [0..1] planar UVs."""
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
 
     nx, nz = 10, 8
-    x_min, x_max = -0.290, 0.290
-    z_min, z_max = 0.715, 1.155
+    x_min, x_max = -0.310, 0.310
+    z_min, z_max = 0.650, 1.100
     y_edge = -0.085
     bulge = 0.012
 
@@ -673,8 +664,8 @@ def _verify_screen_surface_uvs(screen_obj: bpy.types.Object) -> None:
             uv = uv_layer.data[loop_idx].uv
             u_vals.append(uv.x)
             v_vals.append(uv.y)
-            expected_u = (vert.co.x - (-0.290)) / 0.580
-            expected_v = (vert.co.z - 0.715) / 0.440
+            expected_u = (vert.co.x - (-0.310)) / 0.620
+            expected_v = (vert.co.z - 0.650) / 0.450
             assert abs(uv.x - expected_u) < 1e-4, f"UV.x mismatch at {vert.co}: {uv.x} != {expected_u}"
             assert abs(uv.y - expected_v) < 1e-4, f"UV.y mismatch at {vert.co}: {uv.y} != {expected_v}"
 
@@ -686,11 +677,11 @@ def _build_power_led(
     col: bpy.types.Collection,
     mat_led: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build small emissive mint-cyan PowerLED inset into lower-right CRT bezel."""
+    """Build enlarged (~0.020m diameter) emissive mint-cyan PowerLED inset into lower-right CRT bezel."""
     bm = bmesh.new()
-    cx, cz = 0.295, 0.618
-    r = 0.0065
-    y_back, y_front = -0.125, -0.1325
+    cx, cz = 0.340, 0.577
+    r = 0.0102
+    y_back, y_front = -0.125, -0.1335
     sides = 8
 
     ring_b = []
@@ -700,7 +691,7 @@ def _build_power_led(
         dx = r * math.cos(ang)
         dz = r * math.sin(ang)
         ring_b.append(bm.verts.new((cx + dx, y_back, cz + dz)))
-        ring_f.append(bm.verts.new((cx + dx * 0.85, y_front, cz + dz * 0.85)))
+        ring_f.append(bm.verts.new((cx + dx * 0.90, y_front, cz + dz * 0.90)))
 
     for i in range(sides):
         j = (i + 1) % sides
@@ -772,14 +763,16 @@ def _build_mechanical_keyboard(
     mat_led_lit: bpy.types.Material,
     mat_led_off: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build tilted beige MechanicalKeyboard with sculpted keycap clusters & 3 status LEDs."""
+    """Build tilted beige MechanicalKeyboard resting flush on Z=0.335 shelf (Three.js Z=0.170..0.395)."""
     bm = bmesh.new()
 
     x0, x1 = -0.320, 0.320
-    y0, y1 = -0.470, -0.240
-    z_base = 0.260
-    z_top_f = 0.284
-    z_top_b = 0.308
+    y0, y1 = -0.395, -0.170
+    z_base = 0.335
+    z_top_f = 0.359
+    z_top_b = 0.383
+    z_deck_f = 0.356
+    z_deck_b = 0.380
 
     coords = [
         (x0, y0, z_base),
@@ -818,20 +811,26 @@ def _build_mechanical_keyboard(
 
     u = 0.0253
     gap = 0.0026
-    row_h = 0.020
+    row_h = 0.019
     main_x0 = -0.296
+
+    def add_key(cx: float, cy: float, w: float, d: float, mat_idx: int, key_h: float = 0.011) -> None:
+        _add_keycap_to_bm(
+            bm, cx, cy, w, d, mat_idx,
+            y_front=y0, y_back=y1, z_deck_front=z_deck_f, z_deck_back=z_deck_b, key_h=key_h,
+        )
 
     def add_row(x_start: float, cy: float, specs: list[tuple[float, int]]) -> None:
         cur_x = x_start
         for units, mat_idx in specs:
             kw = units * u - gap
             if mat_idx >= 0:
-                _add_keycap_to_bm(bm, cur_x + (units * u) * 0.5, cy, kw, row_h, mat_idx)
+                add_key(cur_x + (units * u) * 0.5, cy, kw, row_h, mat_idx)
             cur_x += units * u
 
     add_row(
         main_x0,
-        -0.272,
+        -0.200,
         [
             (1.0, 2),
             (0.65, -1),
@@ -842,41 +841,33 @@ def _build_mechanical_keyboard(
             (1.0, 1), (1.0, 1), (1.0, 1), (1.0, 1),
         ],
     )
-    add_row(main_x0, -0.310, [(1.0, 2)] + [(1.0, 1)] * 12 + [(2.0, 2)])
-    add_row(main_x0, -0.335, [(1.5, 2)] + [(1.0, 1)] * 12 + [(1.5, 2)])
-    add_row(main_x0, -0.360, [(1.75, 2)] + [(1.0, 1)] * 11 + [(2.25, 2)])
-    add_row(main_x0, -0.385, [(2.25, 2)] + [(1.0, 1)] * 10 + [(2.75, 2)])
+    add_row(main_x0, -0.236, [(1.0, 2)] + [(1.0, 1)] * 12 + [(2.0, 2)])
+    add_row(main_x0, -0.260, [(1.5, 2)] + [(1.0, 1)] * 12 + [(1.5, 2)])
+    add_row(main_x0, -0.284, [(1.75, 2)] + [(1.0, 1)] * 11 + [(2.25, 2)])
+    add_row(main_x0, -0.308, [(2.25, 2)] + [(1.0, 1)] * 10 + [(2.75, 2)])
     add_row(
         main_x0,
-        -0.410,
+        -0.332,
         [(1.5, 2), (1.25, 2), (1.25, 2), (6.25, 1), (1.25, 2), (1.25, 2), (2.25, 2)],
     )
 
     nav_x0 = 0.098
-    add_row(nav_x0, -0.310, [(1.0, 2), (1.0, 2), (1.0, 2)])
-    add_row(nav_x0, -0.335, [(1.0, 2), (1.0, 2), (1.0, 2)])
-    add_row(nav_x0, -0.385, [(1.0, -1), (1.0, 2), (1.0, -1)])
-    add_row(nav_x0, -0.410, [(1.0, 2), (1.0, 2), (1.0, 2)])
+    add_row(nav_x0, -0.236, [(1.0, 2), (1.0, 2), (1.0, 2)])
+    add_row(nav_x0, -0.260, [(1.0, 2), (1.0, 2), (1.0, 2)])
+    add_row(nav_x0, -0.308, [(1.0, -1), (1.0, 2), (1.0, -1)])
+    add_row(nav_x0, -0.332, [(1.0, 2), (1.0, 2), (1.0, 2)])
 
     num_x0 = 0.194
-    add_row(num_x0, -0.310, [(1.0, 2), (1.0, 2), (1.0, 2), (1.0, 2)])
-    add_row(num_x0, -0.335, [(1.0, 1), (1.0, 1), (1.0, 1), (1.0, 2)])
-    add_row(num_x0, -0.360, [(1.0, 1), (1.0, 1), (1.0, 1), (1.0, 2)])
-    add_row(num_x0, -0.385, [(1.0, 1), (1.0, 1), (1.0, 1), (1.0, 2)])
-    add_row(num_x0, -0.410, [(2.0, 1), (1.0, 1), (1.0, 2)])
+    add_row(num_x0, -0.236, [(1.0, 2), (1.0, 2), (1.0, 2), (1.0, 2)])
+    add_row(num_x0, -0.260, [(1.0, 1), (1.0, 1), (1.0, 1), (1.0, 2)])
+    add_row(num_x0, -0.284, [(1.0, 1), (1.0, 1), (1.0, 1), (1.0, 2)])
+    add_row(num_x0, -0.308, [(1.0, 1), (1.0, 1), (1.0, 1), (1.0, 2)])
+    add_row(num_x0, -0.332, [(2.0, 1), (1.0, 1), (1.0, 2)])
 
     # 3 tiny status LED rectangles in top-right corner above numpad
-    _add_keycap_to_bm(bm, 0.245, -0.272, 0.088, 0.015, mat_idx=4, key_h=0.003)
+    add_key(0.245, -0.200, 0.088, 0.015, mat_idx=4, key_h=0.003)
     for idx, lx in enumerate((0.220, 0.245, 0.270)):
-        _add_keycap_to_bm(
-            bm,
-            lx,
-            -0.272,
-            0.013,
-            0.006,
-            mat_idx=(3 if idx == 0 else 4),
-            key_h=0.0048,
-        )
+        add_key(lx, -0.200, 0.013, 0.006, mat_idx=(3 if idx == 0 else 4), key_h=0.0048)
 
     return _create_mesh_object(
         "MechanicalKeyboard",
@@ -914,25 +905,24 @@ def _build_keyboard_cable(
     col: bpy.types.Collection,
     mat_cable: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build low-poly coiled KeyboardCable connecting MechanicalKeyboard rear-left to CRT_MonitorBody lower-left."""
-    tube_r = 0.0045
-    coil_r = 0.0115
+    """Build coiled KeyboardCable exiting desktop unit left side, coiling horizontally across upper deck, and dropping smoothly to keyboard."""
+    tube_r = 0.0044
+    coil_r = 0.0110
     coil_z = 0.420 + coil_r + tube_r
-    coil_y = -0.130
-    coil_x_start = -0.215
-    coil_x_end = -0.345
+    coil_y = -0.118
+    coil_x_start = -0.340
+    coil_x_end = -0.185
 
+    # Exit left side of desktop unit (-0.360), wrap smoothly onto upper deck in front of desktop base
     lead_in_ctrl = [
-        Vector((-0.240, -0.255, 0.292)),  # embedded inside keyboard rear-left
-        Vector((-0.242, -0.222, 0.285)),  # smooth exit onto shelf
-        Vector((-0.236, -0.195, 0.295)),  # relaxed curve toward step
-        Vector((-0.226, -0.184, 0.360)),  # rising cleanly over step
-        Vector((-0.220, -0.162, 0.426)),  # clearing upper deck lip
+        Vector((-0.340, -0.020, 0.464)),  # embedded inside desktop unit left side
+        Vector((-0.378, -0.036, 0.456)),  # clean side exit
+        Vector((-0.378, -0.092, 0.432)),  # curve forward around front-left corner onto deck
         Vector((coil_x_start, coil_y, coil_z - coil_r)),
     ]
     pts = _sample_spline(lead_in_ctrl, samples_per_seg=3)
 
-    turns = 8
+    turns = 9
     segs_per_turn = 6
     total_coil_steps = turns * segs_per_turn
     for step in range(1, total_coil_steps + 1):
@@ -944,12 +934,13 @@ def _build_keyboard_cable(
         pts.append(Vector((x, y, z)))
 
     end_pt = pts[-1]
+    # Smoothly glide forward across upper deck, clear the 0.085m step edge (Y=-0.155), and enter keyboard rear (Y=-0.170)
     lead_out_ctrl = [
         end_pt,
-        Vector((-0.366, -0.105, 0.432)),
-        Vector((-0.376, -0.045, 0.450)),
-        Vector((-0.368, 0.015, 0.476)),
-        Vector((-0.320, 0.025, 0.482)),  # embedded inside monitor base left side
+        Vector((-0.172, -0.132, 0.4245)),
+        Vector((-0.170, -0.158, 0.420)),
+        Vector((-0.175, -0.168, 0.392)),
+        Vector((-0.182, -0.186, 0.362)),  # embedded inside keyboard rear-left
     ]
     pts.extend(_sample_spline(lead_out_ctrl, samples_per_seg=3)[1:])
 
@@ -1075,6 +1066,30 @@ def build() -> dict[str, object]:
     )
 
     warnings_list: list[str] = []
+    crt_verts_world = [monitor.matrix_world @ v.co for v in monitor.data.vertices]
+    crt_xs = [v.x for v in crt_verts_world]
+    crt_ys = [v.y for v in crt_verts_world]
+    crt_zs = [v.z for v in crt_verts_world]
+    crt_bounds_three = {
+        "min": [round(min(crt_xs), 4), round(min(crt_zs), 4), round(-max(crt_ys), 4)],
+        "max": [round(max(crt_xs), 4), round(max(crt_zs), 4), round(-min(crt_ys), 4)],
+        "size": [
+            round(max(crt_xs) - min(crt_xs), 4),
+            round(max(crt_zs) - min(crt_zs), 4),
+            round(max(crt_ys) - min(crt_ys), 4),
+        ],
+    }
+
+    scr_verts_world = [screen.matrix_world @ v.co for v in screen.data.vertices]
+    scr_xs = [v.x for v in scr_verts_world]
+    scr_ys = [v.y for v in scr_verts_world]
+    scr_zs = [v.z for v in scr_verts_world]
+    screen_center_three = [
+        round(0.5 * (min(scr_xs) + max(scr_xs)), 4),
+        round(0.5 * (min(scr_zs) + max(scr_zs)), 4),
+        round(-min(scr_ys), 4),
+    ]
+
     manifest = inspect_glb.write_export_manifest(
         str(EXPORT_PATH),
         str(REVIEW_DIR / "export_manifest.json"),
@@ -1082,6 +1097,14 @@ def build() -> dict[str, object]:
             "asset_id": ASSET_ID,
             "forward_axis_three": "+Z",
             "screen_surface_uv_verified": True,
+            "screen_center_three": screen_center_three,
+            "screen_size_m": [round(max(scr_xs) - min(scr_xs), 4), round(max(scr_zs) - min(scr_zs), 4)],
+            "crt_monitor_body_bounds_three": crt_bounds_three,
+            "recommended_terminal_camera_three": {
+                "pos": [0.0, 0.875, 1.72],
+                "target": [0.0, 0.875, 0.0],
+                "fov": 42,
+            },
             "warnings": warnings_list,
         },
     )

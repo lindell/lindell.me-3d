@@ -21,20 +21,26 @@ export const CAMERA_PRESETS: Record<ViewName, CameraPreset> = {
     fov: 42,
   },
   terminal: {
-    pos: [0.0, 0.9, 1.64],
-    target: [0.0, 0.75, 0.0],
+    pos: [0.0, 0.91, 1.52],
+    target: [0.0, 0.822, 0.0],
     fov: 42,
   },
   cv_view: {
-    pos: [0.0, 0.9, 1.64],
-    target: [-2.15, 0.9, 1.64],
-    fov: 42,
+    pos: [-0.85, 1.08, 1.55],
+    target: [-2.3, 1.15, -0.45],
+    fov: 44,
   },
   orbit: {
-    pos: [-2.6, 2.2, 4.8],
-    target: [0.0, 0.95, 0.0],
-    fov: 42,
+    pos: [-0.25, 1.68, 5.45],
+    target: [-1.22, 0.96, 0.0],
+    fov: 50,
   },
+};
+
+const MOBILE_TERMINAL_PRESET: CameraPreset = {
+  pos: [0.0, 1.24, 3.0],
+  target: [0.0, 0.68, 0.0],
+  fov: 46,
 };
 
 export interface SceneStateSnapshot {
@@ -93,11 +99,13 @@ export class VaporwaveScene {
 
   private screenMaterial: THREE.MeshBasicMaterial | null = null;
   private powerLedMaterial: THREE.MeshStandardMaterial | null = null;
-  private palmRoot: THREE.Object3D | null = null;
-  private monolithRoot: THREE.Object3D | null = null;
-  private monolithBaseY = 4.4;
+  private powerLedHaloMaterial: THREE.MeshBasicMaterial | null = null;
+  private readonly palmRoots: THREE.Object3D[] = [];
+  private readonly monolithEntries: Array<{ root: THREE.Object3D; baseY: number; phase: number }> = [];
 
   private mode: SceneMode = 'LOADING';
+  private activeView: ViewName = 'terminal';
+  private customCameraActive = false;
   private deterministic = false;
   private elapsedSeconds = 0;
   private lastRafTimeMs = 0;
@@ -134,14 +142,14 @@ export class VaporwaveScene {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog('#F49AC1', 26, 92);
+    this.scene.fog = new THREE.Fog('#F77FB2', 44, 92);
 
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.05, 200);
     this.applyCameraPreset('terminal');
 
     this.envTarget = this.buildSunsetEnvironment();
     this.scene.environment = this.envTarget.texture;
-    this.scene.environmentIntensity = 0.25;
+    this.scene.environmentIntensity = 0.24;
 
     this.setupLights();
 
@@ -189,9 +197,9 @@ export class VaporwaveScene {
         varying vec3 vDir;
         void main() {
           float y = vDir.y;
-          vec3 skyTop = vec3(1.0, 0.14, 0.44);
-          vec3 skyHorizon = vec3(0.95, 0.45, 0.60);
-          vec3 groundCol = vec3(0.10, 0.03, 0.22);
+          vec3 skyTop = vec3(0.96, 0.88, 0.86);
+          vec3 skyHorizon = vec3(0.98, 0.90, 0.88);
+          vec3 groundCol = vec3(0.45, 0.30, 0.68);
           vec3 col = y >= 0.0
             ? mix(skyHorizon, skyTop, smoothstep(0.0, 0.65, y))
             : mix(skyHorizon, groundCol, smoothstep(0.0, -0.35, y));
@@ -213,11 +221,11 @@ export class VaporwaveScene {
   }
 
   private setupLights(): void {
-    this.hemiLight = new THREE.HemisphereLight('#FFF0F6', '#3B1B66', 0.78);
+    this.hemiLight = new THREE.HemisphereLight('#FFDCEB', '#8E63C8', 1.02);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight('#FFF6EB', 1.85);
-    this.keyLight.position.set(6.5, 9.5, 5.5);
+    this.keyLight = new THREE.DirectionalLight('#FFE2C8', 1.92);
+    this.keyLight.position.set(5.5, 9.2, 6.2);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 1.0;
@@ -230,9 +238,97 @@ export class VaporwaveScene {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight('#9B7BFF', 0.62);
-    this.rimLight.position.set(-6.0, 5.0, -7.0);
+    this.rimLight = new THREE.DirectionalLight('#9B7BFF', 0.58);
+    this.rimLight.position.set(-6.0, 5.5, -6.5);
     this.scene.add(this.rimLight);
+  }
+
+  private applyWorkstationMaterialTuning(mat: THREE.Material): void {
+    if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+    switch (mat.name) {
+      case 'Mat_CRT_Body':
+        mat.color.set('#C6C1B8');
+        break;
+      case 'Mat_CRT_Shaded':
+        mat.color.set('#ABA69E');
+        break;
+      case 'Mat_Pedestal':
+        mat.color.set('#9580E8');
+        break;
+      case 'Mat_KeycapLight':
+        mat.color.set('#E4DFD4');
+        break;
+      case 'Mat_KeycapMod':
+        mat.color.set('#8C877E');
+        break;
+      default:
+        break;
+    }
+  }
+
+  private attachPowerLedHalo(workstation: THREE.Object3D): void {
+    const haloCanvas = document.createElement('canvas');
+    haloCanvas.width = 32;
+    haloCanvas.height = 32;
+    const ctx = haloCanvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 16);
+      grad.addColorStop(0, 'rgba(72, 255, 178, 0.95)');
+      grad.addColorStop(0.4, 'rgba(0, 232, 138, 0.55)');
+      grad.addColorStop(1, 'rgba(0, 232, 138, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 32, 32);
+    }
+
+    const haloTex = new THREE.CanvasTexture(haloCanvas);
+    haloTex.colorSpace = THREE.SRGBColorSpace;
+
+    this.powerLedHaloMaterial = new THREE.MeshBasicMaterial({
+      map: haloTex,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+
+    const haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.044, 0.044), this.powerLedHaloMaterial);
+    haloMesh.name = 'PowerLED_Halo';
+    haloMesh.position.set(0.34, 0.577, 0.1355);
+    haloMesh.castShadow = false;
+    haloMesh.receiveShadow = false;
+    workstation.add(haloMesh);
+  }
+
+  private attachKeyboardKeywellRecess(workstation: THREE.Object3D): void {
+    const deckSlope = 0.1101;
+    const tiltX = -Math.PI / 2 + Math.atan(deckSlope);
+    // Exact top surface of Mat_KeyboardBody at z=0.2262 is y=0.3772; place recess +0.0016m above it
+    const deckYAt = (z: number): number => 0.3772 - deckSlope * (z - 0.2262) + 0.0016;
+
+    const keywellMat = new THREE.MeshStandardMaterial({
+      color: '#4A4640',
+      roughness: 0.85,
+      metalness: 0.0,
+    });
+
+    // Main/nav/numpad keywell recess under rows 2..5 (leaving top-right LED strip unobstructed)
+    const mainWell = new THREE.Mesh(new THREE.PlaneGeometry(0.592, 0.12), keywellMat);
+    mainWell.name = 'KeywellRecess_Main';
+    mainWell.position.set(-0.0005, deckYAt(0.282), 0.282);
+    mainWell.rotation.x = tiltX;
+    mainWell.castShadow = false;
+    mainWell.receiveShadow = true;
+    workstation.add(mainWell);
+
+    // Back function/number row keywell recess (stops left of the LED block at x = 0.201)
+    const backWell = new THREE.Mesh(new THREE.PlaneGeometry(0.471, 0.025), keywellMat);
+    backWell.name = 'KeywellRecess_Back';
+    backWell.position.set(-0.0605, deckYAt(0.2015), 0.2015);
+    backWell.rotation.x = tiltX;
+    backWell.castShadow = false;
+    backWell.receiveShadow = true;
+    workstation.add(backWell);
   }
 
   /**
@@ -279,6 +375,10 @@ export class VaporwaveScene {
         } else if (oldMat) {
           oldMat.dispose();
         }
+        this.terminalBanner.texture.anisotropy = Math.min(
+          4,
+          this.renderer.capabilities.getMaxAnisotropy()
+        );
         this.screenMaterial = new THREE.MeshBasicMaterial({
           map: this.terminalBanner.texture,
         });
@@ -289,52 +389,79 @@ export class VaporwaveScene {
       obj.castShadow = true;
       obj.receiveShadow = true;
 
+      if (Array.isArray(obj.material)) {
+        for (const m of obj.material) {
+          this.applyWorkstationMaterialTuning(m);
+        }
+      } else if (obj.material) {
+        this.applyWorkstationMaterialTuning(obj.material);
+      }
+
       if (obj.name === 'PowerLED' && obj.material instanceof THREE.MeshStandardMaterial) {
         this.powerLedMaterial = obj.material;
-        this.powerLedMaterial.color.set('#6CFFCC');
-        this.powerLedMaterial.emissive.set('#6CFFCC');
-        this.powerLedMaterial.emissiveIntensity = 2.8;
+        this.powerLedMaterial.color.set('#021A0D');
+        this.powerLedMaterial.emissive.set('#00FF98');
+        this.powerLedMaterial.emissiveIntensity = 1.45;
+        this.powerLedMaterial.roughness = 0.2;
+        this.powerLedMaterial.toneMapped = false;
       }
     });
+    this.attachPowerLedHalo(workstation);
+    this.attachKeyboardKeywellRecess(workstation);
     this.scene.add(workstation);
     this.loadedModels.push(workstation);
 
-    // 2. Distant Left-Horizon Palm seated flush at terrain height (min.y === 0)
-    const palm = palmGltf.scene;
-    palm.name = 'VaporwavePalm';
-    const palmX = -17.5;
-    const palmZ = -32.0;
-    const palmY = getTerrainHeight(palmX, palmZ);
-    palm.position.set(palmX, palmY, palmZ);
-    palm.rotation.y = 0.35;
-    palm.traverse((obj) => {
+    // 2. Single Hero Palm on left rolling green-teal ridge (framed in terminal, orbit, cv_view, intro_start)
+    const palmMain = palmGltf.scene;
+    palmMain.name = 'VaporwavePalm_Main';
+    const palmMainX = -22.5;
+    const palmMainZ = -40.0;
+    palmMain.position.set(palmMainX, getTerrainHeight(palmMainX, palmMainZ), palmMainZ);
+    palmMain.scale.setScalar(0.85);
+    palmMain.rotation.y = 0.35;
+    palmMain.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
       }
     });
-    this.scene.add(palm);
-    this.loadedModels.push(palm);
-    this.palmRoot = palm;
+    this.scene.add(palmMain);
+    this.loadedModels.push(palmMain);
+    this.palmRoots.push(palmMain);
 
-    // 3. Floating Left-Horizon Octahedron Monolith clear of terrain (min.y === -1.05)
-    const monolith = monolithGltf.scene;
-    monolith.name = 'FloatingMonolith';
-    const monoX = -16.0;
-    const monoZ = -4.5;
-    this.monolithBaseY = Math.max(4.4, getTerrainHeight(monoX, monoZ) + 2.4);
-    monolith.position.set(monoX, this.monolithBaseY, monoZ);
-    monolith.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.castShadow = false;
-        obj.receiveShadow = false;
+    // 3. Single Floating Octahedron Monolith (framed in orbit, cv_view, intro_start; off-screen in terminal)
+    const monolithMain = monolithGltf.scene;
+    monolithMain.name = 'FloatingMonolith_Main';
+    const monoX = -8.4;
+    const monoZ = -3.2;
+    const monoY = Math.max(3.75, getTerrainHeight(monoX, monoZ) + 2.22);
+    monolithMain.position.set(monoX, monoY, monoZ);
+    monolithMain.scale.setScalar(0.8);
+    monolithMain.rotation.y = 0.45;
+    monolithMain.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+        if (m.name === 'Mat_Monolith_Upper') {
+          m.color.set('#7A60B8');
+          m.roughness = 0.56;
+        } else if (m.name === 'Mat_Monolith_Lower') {
+          m.color.set('#5C4298');
+          m.roughness = 0.52;
+          m.emissive.set('#221445');
+          m.emissiveIntensity = 0.28;
+        }
       }
     });
-    this.scene.add(monolith);
-    this.loadedModels.push(monolith);
-    this.monolithRoot = monolith;
+    this.scene.add(monolithMain);
+    this.loadedModels.push(monolithMain);
+    this.monolithEntries.push({ root: monolithMain, baseY: monoY, phase: 0.0 });
 
     this.mode = 'TERMINAL';
+    this.applyCameraPreset('terminal');
     this.updateAmbient(0);
     this.render();
     this.startLoop();
@@ -344,15 +471,22 @@ export class VaporwaveScene {
     this.skySun.update(elapsed);
     this.terminalBanner.update(elapsed);
 
+    // Sync all idle oscillators to exact integer harmonics of a 3.0s loop (2*PI / 3.0)
+    const loopOmega = (2 * Math.PI) / 3.0;
+
     if (this.powerLedMaterial) {
-      this.powerLedMaterial.emissiveIntensity = 2.8 + Math.sin(elapsed * 2.4) * 0.45;
+      this.powerLedMaterial.emissiveIntensity = 1.45 + Math.sin(elapsed * loopOmega * 2.0) * 0.35;
     }
-    if (this.palmRoot) {
-      this.palmRoot.rotation.z = Math.sin(elapsed * 0.9) * 0.035;
+    if (this.powerLedHaloMaterial) {
+      this.powerLedHaloMaterial.opacity = 0.85 + Math.sin(elapsed * loopOmega * 2.0) * 0.15;
     }
-    if (this.monolithRoot) {
-      this.monolithRoot.position.y = this.monolithBaseY + Math.sin(elapsed * 1.1) * 0.18;
-      this.monolithRoot.rotation.y = elapsed * 0.25;
+    for (let i = 0; i < this.palmRoots.length; i++) {
+      this.palmRoots[i].rotation.z = Math.sin(elapsed * loopOmega + i * 0.9) * 0.055;
+    }
+    for (const entry of this.monolithEntries) {
+      entry.root.position.y = entry.baseY + Math.sin(elapsed * loopOmega + entry.phase) * 0.28;
+      // 4-fold symmetric octahedron completes an exact pi-radian (half-turn) rotation in 3.0s
+      entry.root.rotation.y = entry.phase + elapsed * (Math.PI / 3.0);
     }
   }
 
@@ -414,7 +548,10 @@ export class VaporwaveScene {
   }
 
   public applyCameraPreset(viewName: ViewName): void {
-    const preset = CAMERA_PRESETS[viewName];
+    this.activeView = viewName;
+    this.customCameraActive = false;
+    const isPortraitTerminal = viewName === 'terminal' && this.camera.aspect < 0.85;
+    const preset = isPortraitTerminal ? MOBILE_TERMINAL_PRESET : CAMERA_PRESETS[viewName];
     this.camera.fov = preset.fov;
     this.camera.position.set(preset.pos[0], preset.pos[1], preset.pos[2]);
     this.cameraTarget.set(preset.target[0], preset.target[1], preset.target[2]);
@@ -442,6 +579,7 @@ export class VaporwaveScene {
   }
 
   public setCamera(pos: [number, number, number], target: [number, number, number]): void {
+    this.customCameraActive = true;
     this.camera.position.set(pos[0], pos[1], pos[2]);
     this.cameraTarget.set(target[0], target[1], target[2]);
     this.camera.lookAt(this.cameraTarget);
@@ -518,7 +656,11 @@ export class VaporwaveScene {
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
 
     this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    if (!this.customCameraActive) {
+      this.applyCameraPreset(this.activeView);
+    } else {
+      this.camera.updateProjectionMatrix();
+    }
 
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height);
@@ -535,13 +677,19 @@ export class VaporwaveScene {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLostBound);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestoredBound);
 
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    const disposedMats = new Set<THREE.Material>();
     for (const model of this.loadedModels) {
       model.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
-          obj.geometry.dispose();
+          if (!disposedGeos.has(obj.geometry)) {
+            disposedGeos.add(obj.geometry);
+            obj.geometry.dispose();
+          }
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           for (const mat of mats) {
-            if (!mat) continue;
+            if (!mat || disposedMats.has(mat)) continue;
+            disposedMats.add(mat);
             for (const value of Object.values(mat)) {
               if (value instanceof THREE.Texture) {
                 value.dispose();

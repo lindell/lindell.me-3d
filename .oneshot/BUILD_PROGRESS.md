@@ -14,7 +14,7 @@
 | Step | Title | Tags | Status | Wave 1 Iters | Wave 2 Iters | Notes |
 | :--- | :--- | :--- | :--- | :---: | :---: | :--- |
 | `step_01` | Core 3D Stage, Primary Hero Workstation & Initial Look-Dev | Mandatory Step 1 | passed | 2 | 2 | Vite+TS+Three.js bootstrap, terrain, sky/sun, workstation+landmarks, pixel/CRT post-pass, 33 drawCalls, 0 leaks |
-| `step_02` | Pure Visual Fidelity Gate | `VISUAL_FIDELITY_GATE` | pending | - | - | Brutal Art Director Mode (`6/6`), zero new features, Blender `[ASSET_REVISION]` allowed |
+| `step_02` | Pure Visual Fidelity Gate | `VISUAL_FIDELITY_GATE` | passed | 4 | 5 | 5/5 MATCH Brutal Art Director Mode; 4 Blender asset revisions (workstation, monolith, palm x2); 0 findings |
 | `step_03` | Interactive POSIX-Style Terminal & Virtual Filesystem | Routine (`4/3`) | pending | - | - | Custom TS VFS, POSIX shell parser (pipes/redirects), built-in commands, CanvasTexture terminal, unit tests |
 | `step_04` | Cinematic Swoop-In Intro, 90° Floating Live CV & Orbit Mode | `MAJOR_VISUAL_STEP` | pending | - | - | Rapid far-horizon swoop-in, `CSS3DRenderer` floating `https://lindell.me` CV, `OrbitControls`, raycast return |
 | `step_05` | World Commands, Quick-Command Help Drawer, Mobile & Audio | Routine (`4/3`) | pending | - | - | `palette` & `crt` runtime controls, `[HELP]` drawer, `390x844` mobile layout, procedural Web Audio |

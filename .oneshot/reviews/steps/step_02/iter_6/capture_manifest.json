@@ -1,0 +1,72 @@
+{
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 2,
+    "mobile": true
+  },
+  "title": "Johan Lindell — lindell.me",
+  "hasBridge": true,
+  "ready": true,
+  "webglInfo": {
+    "hasCanvas": true,
+    "width": 780,
+    "height": 1688,
+    "renderer": null,
+    "contextLost": false,
+    "cssWidth": 390,
+    "cssHeight": 844
+  },
+  "metrics": {
+    "fps": 47,
+    "drawCalls": 33,
+    "triangles": 46356,
+    "geometries": 25,
+    "textures": 5,
+    "programs": 7,
+    "renderWidth": 324,
+    "renderHeight": 701,
+    "cameraPosition": [
+      0,
+      1.62,
+      3.65
+    ],
+    "cameraTarget": [
+      0,
+      0.45,
+      0
+    ],
+    "loadedAssets": [
+      "retro_workstation",
+      "vaporwave_palm",
+      "floating_monolith"
+    ],
+    "activeAnimations": [
+      "power_led_pulse",
+      "palm_sway",
+      "monolith_hover",
+      "cursor_blink"
+    ]
+  },
+  "state": {
+    "mode": "TERMINAL",
+    "palette": "vaporwave",
+    "crtPreset": "mid",
+    "cwd": "/home/johan",
+    "audioEnabled": false,
+    "helpOpen": false,
+    "cvVisible": false,
+    "lastCommand": "ls"
+  },
+  "views": [
+    "intro_start",
+    "terminal",
+    "cv_view",
+    "orbit"
+  ],
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "consoleMessages": [],
+  "pageErrors": [],
+  "networkFailures": []
+}

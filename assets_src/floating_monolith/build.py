@@ -33,12 +33,12 @@ REVIEW_DIR = Path(
     )
 )
 
-# Canonical dimensions (meters): 0.75m W x 0.75m D x 2.10m H
-# Geometric center at (0, 0, 0); upper pyramid ~54% (1.134m), lower ~46% (0.966m).
-HALF_W = 0.375
-Z_TOP = 1.050
-Z_BOT = -1.050
-Z_EQ = -0.084  # Z_TOP - 0.54 * 2.10 = 1.050 - 1.134 = -0.084
+# Canonical revised dimensions (meters): 0.96m W x 0.96m D x 2.00m H (~1:2.08 aspect)
+# Symmetric upper & lower pyramids; geometric center at (0, 0, 0).
+HALF_W = 0.48
+Z_TOP = 1.00
+Z_BOT = -1.00
+Z_EQ = 0.00
 
 
 def _make_material(name: str, hex_color: str, roughness: float = 0.45, metallic: float = 0.08) -> bpy.types.Material:
@@ -66,8 +66,8 @@ def build_asset() -> dict:
     obj = bpy.data.objects.new("FloatingMonolith", mesh)
     asset_col.objects.link(obj)
 
-    mat_upper = _make_material("Mat_Monolith_Upper", "#7A62B8", roughness=0.45, metallic=0.08)
-    mat_lower = _make_material("Mat_Monolith_Lower", "#543E91", roughness=0.45, metallic=0.08)
+    mat_upper = _make_material("Mat_Monolith_Upper", "#7A62B8", roughness=0.42, metallic=0.08)
+    mat_lower = _make_material("Mat_Monolith_Lower", "#4A347E", roughness=0.42, metallic=0.08)
     obj.data.materials.append(mat_upper)
     obj.data.materials.append(mat_lower)
 

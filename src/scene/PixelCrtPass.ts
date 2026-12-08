@@ -134,6 +134,14 @@ export class PixelCrtPass {
     const safeH = Math.max(1, viewportHeight);
     const aspect = safeW / safeH;
     const baseH = PRESET_HEIGHT[this.preset];
+    if (aspect < 1.0) {
+      // On narrow portrait viewports (e.g. 390x844), keep horizontal width >= 324px
+      // at default mid preset so ScreenSurface terminal glyphs stay razor-sharp.
+      const minPortraitW = Math.round(baseH * 1.2);
+      this.renderWidth = Math.max(1, minPortraitW);
+      this.renderHeight = Math.max(1, Math.round(minPortraitW / aspect));
+      return;
+    }
     this.renderHeight = baseH;
     this.renderWidth = Math.max(1, Math.round(baseH * aspect));
   }

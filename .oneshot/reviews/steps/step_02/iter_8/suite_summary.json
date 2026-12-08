@@ -1,0 +1,56 @@
+{
+  "log_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_02/iter_8",
+  "all_passed": true,
+  "passed_count": 3,
+  "failed_count": 0,
+  "flagged_logs": [],
+  "tests": [
+    {
+      "target": "MAIN",
+      "log_file": "smoke.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 8,
+      "tail_lines": [
+        "[smoke] Frame stats: mean=121.68 variance=4173.85 is_blank=false",
+        "[smoke] Lifecycle reset GPU check: geometries 23->23, textures 5->5",
+        "SMOKE_PASS: Three.js site booted cleanly with active WebGL2 rendering and zero errors."
+      ]
+    },
+    {
+      "target": "tests/test_boot.mjs",
+      "log_file": "test_boot.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_BOOT_OK {\"drawCalls\":36,\"triangles\":46978,\"geometries\":25,\"textures\":5}"
+      ]
+    },
+    {
+      "target": "tests/test_step_02.mjs",
+      "log_file": "test_step_02.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_STEP_02_OK"
+      ]
+    }
+  ]
+}

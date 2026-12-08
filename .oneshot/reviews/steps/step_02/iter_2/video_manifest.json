@@ -1,0 +1,35 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_02/iter_2",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_02/iter_2/ambient_idle.mp4",
+      "label": "ambient_idle",
+      "encoded": true,
+      "source_frames": 24,
+      "loop_count": 2,
+      "encoded_frames": 48,
+      "source_fps": 8.0,
+      "playback_speed": 1.0,
+      "realtime_duration_sec": 6.0,
+      "duration_sec": 6.0,
+      "size_bytes": 79693,
+      "sha256": "0f4ea4951d336f43cad410ebb5264612b413c08c34ff511e667c643c5222e14a",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 0.000224,
+      "max_frame_diff": 0.000369,
+      "min_frame_diff": 9.1e-05,
+      "static_frame_pairs": 2,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": 0.000367,
+      "loop_seam_ratio": 1.638,
+      "warnings": [],
+      "description": "Exact 3.0s harmonic loop: monolith hover/spin, palm breeze sway, LED pulse, and CRT cursor blink",
+      "loop": true
+    }
+  ],
+  "warnings": []
+}

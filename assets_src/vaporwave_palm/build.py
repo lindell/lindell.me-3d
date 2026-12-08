@@ -1,8 +1,9 @@
 """Procedural Blender build script for `vaporwave_palm` (Distant Horizon Landmark).
 
-Builds a stylized low-poly vaporwave palm tree (~2.40m W x 2.40m D x 4.60m H)
-with a gently curved 6-segment tapered trunk, crown hub, and 8 solid manifold
-sleek notched low-poly arching fronds in deep sunset-violet matte palette.
+Builds a stylized low-poly vaporwave palm tree (~3.5m crown span x ~4.6m H)
+with a thickened curved 9-segment smoothly tapered trunk, solid crown hub, and
+8 broad, vertically thick manifold arching fronds in deep sunset-violet matte
+palette so the silhouette stays continuous and crisp at 480x270 distance.
 """
 from __future__ import annotations
 
@@ -17,10 +18,15 @@ from mathutils import Vector
 
 REPO_ROOT = Path("/home/lindell/DevZone/lindell_me_3d")
 ASSET_ID = "vaporwave_palm"
-ITER_NAME = os.environ.get("REVIEW_ITER", "iter_2")
+ITER_NAME = os.environ.get("REVIEW_ITER", "iter_1")
 BLEND_PATH = REPO_ROOT / "assets_src" / ASSET_ID / f"{ASSET_ID}.blend"
 EXPORT_PATH = REPO_ROOT / "public" / "assets" / "models" / f"{ASSET_ID}.glb"
-REVIEW_DIR = REPO_ROOT / ".oneshot" / "reviews" / "assets" / ASSET_ID / ITER_NAME
+REVIEW_DIR = Path(
+    os.environ.get(
+        "REVIEW_DIR",
+        str(REPO_ROOT / ".oneshot" / "reviews" / "assets" / ASSET_ID / "rev_step_02_w2" / ITER_NAME),
+    )
+)
 SCRIPTS_DIR = Path("/home/lindell/.gemini/config/skills/oneshot-three/scripts")
 
 if str(SCRIPTS_DIR) not in sys.path:
@@ -46,10 +52,10 @@ def make_matte_material(name: str, hex_color: str, roughness: float = 0.85) -> b
 
 
 def trunk_spine(t: float) -> Vector:
-    """Return centerline position along the gently curved 4.08m palm trunk."""
-    z = t * 4.08
-    x = 0.18 * math.sin(t * math.pi * 0.72)
-    y = 0.0
+    """Return centerline position along the gracefully curved 3.96m palm trunk."""
+    z = t * 3.96
+    x = 0.56 * math.sin(t * math.pi * 0.60)
+    y = -0.10 * math.sin(t * math.pi * 0.72)
     return Vector((x, y, z))
 
 
@@ -59,6 +65,13 @@ def trunk_tangent(t: float) -> Vector:
     t0 = max(0.0, t - eps)
     t1 = min(1.0, t + eps)
     return (trunk_spine(t1) - trunk_spine(t0)).normalized()
+
+
+def trunk_radius(t: float) -> float:
+    """Smoothly tapered radius from grounded root flare (0.205m) to sturdy crown (0.112m)."""
+    base_taper = 0.175 - 0.063 * (t ** 0.90)
+    root_flare = 0.030 * ((1.0 - min(t / 0.18, 1.0)) ** 2.0)
+    return base_taper + root_flare
 
 
 def ring_frame(tangent: Vector) -> tuple[Vector, Vector]:
@@ -71,89 +84,39 @@ def ring_frame(tangent: Vector) -> tuple[Vector, Vector]:
     return u, v
 
 
-def add_closed_frustum(
-    bm: bmesh.types.BMesh,
-    p0: Vector,
-    t0: Vector,
-    r0: float,
-    p1: Vector,
-    t1: Vector,
-    r1: float,
-    sides: int = 8,
-    mat_idx: int = 0,
-) -> None:
-    """Append a watertight closed manifold frustum aligned to spine tangents."""
-    u0, v0 = ring_frame(t0)
-    u1, v1 = ring_frame(t1)
-
-    bot_verts = []
-    top_verts = []
-    for k in range(sides):
-        ang = (2.0 * math.pi * k) / sides
-        ca, sa = math.cos(ang), math.sin(ang)
-        bot_verts.append(bm.verts.new(p0 + (u0 * ca + v0 * sa) * r0))
-        top_verts.append(bm.verts.new(p1 + (u1 * ca + v1 * sa) * r1))
-
-    for k in range(sides):
-        kn = (k + 1) % sides
-        f = bm.faces.new((bot_verts[k], bot_verts[kn], top_verts[kn], top_verts[k]))
-        f.material_index = mat_idx
-        f.smooth = False
-
-    f_bot = bm.faces.new(list(reversed(bot_verts)))
-    f_bot.material_index = mat_idx
-    f_bot.smooth = False
-
-    f_top = bm.faces.new(top_verts)
-    f_top.material_index = mat_idx
-    f_top.smooth = False
-
-
 def build_trunk(collection: bpy.types.Collection, mat_trunk: bpy.types.Material) -> bpy.types.Object:
-    """Build the 6-segment gently curved tapered palm trunk and crown hub."""
+    """Build a continuous curved, smoothly tapered 9-segment trunk + crown hub."""
     bm = bmesh.new()
-    n_seg = 6
+    n_seg = 9
     sides = 8
 
-    for i in range(n_seg):
-        t0 = 0.0 if i == 0 else (i / n_seg) - 0.014
-        t1 = (i + 1) / n_seg
-        p0 = trunk_spine(t0)
-        p1 = trunk_spine(t1)
-        # Keep base flush at Z=0 on segment 0
-        tan0 = Vector((0.0, 0.0, 1.0)) if i == 0 else trunk_tangent(t0)
-        tan1 = trunk_tangent(t1)
+    ring_verts: list[list[bmesh.types.BMVert]] = []
+    for i in range(n_seg + 1):
+        t = i / n_seg
+        pos = trunk_spine(t)
+        # Keep bottom ring strictly horizontal on Z = 0.0
+        tan = Vector((0.0, 0.0, 1.0)) if i == 0 else trunk_tangent(t)
+        u, v = ring_frame(tan)
+        rad = trunk_radius(t)
+        rv = []
+        for k in range(sides):
+            ang = (2.0 * math.pi * k) / sides
+            rv.append(bm.verts.new(pos + (u * math.cos(ang) + v * math.sin(ang)) * rad))
+        ring_verts.append(rv)
 
-        if i == 0:
-            r0 = 0.150
-            r1 = 0.135
-        else:
-            r_mid = 0.132 - 0.060 * ((i - 1) / (n_seg - 2))
-            r0 = r_mid * 0.90
-            r1 = r_mid * 1.07
-
-        add_closed_frustum(bm, p0, tan0, r0, p1, tan1, r1, sides=sides, mat_idx=0)
-
-    # Crown hub socket where all palm fronds anchor cleanly inside
-    hub_base = trunk_spine(0.985)
-    hub_mid = trunk_spine(1.0) + Vector((0.0, 0.0, 0.05))
-    hub_top = trunk_spine(1.0) + Vector((0.0, 0.0, 0.14))
+    # Crown hub bulge continuing seamlessly from top trunk ring
     tan_top = trunk_tangent(1.0)
     u_h, v_h = ring_frame(tan_top)
-
-    rings = [
-        (hub_base, 0.072),
-        (hub_mid, 0.108),
-        (hub_top, 0.055),
-    ]
-    ring_verts = []
-    for pos, rad in rings:
+    hub_mid_pos = trunk_spine(1.0) + tan_top * 0.07
+    hub_top_pos = trunk_spine(1.0) + tan_top * 0.16
+    for pos, rad in ((hub_mid_pos, 0.145), (hub_top_pos, 0.095)):
         rv = []
         for k in range(sides):
             ang = (2.0 * math.pi * k) / sides
             rv.append(bm.verts.new(pos + (u_h * math.cos(ang) + v_h * math.sin(ang)) * rad))
         ring_verts.append(rv)
 
+    # Stitch continuous trunk + hub quads
     for r_i in range(len(ring_verts) - 1):
         for k in range(sides):
             kn = (k + 1) % sides
@@ -166,11 +129,13 @@ def build_trunk(collection: bpy.types.Collection, mat_trunk: bpy.types.Material)
             f.material_index = 0
             f.smooth = False
 
-    f_hub_bot = bm.faces.new(list(reversed(ring_verts[0])))
-    f_hub_bot.material_index = 0
-    f_hub_bot.smooth = False
+    # Flat bottom cap flush at Z = 0.0
+    f_bot = bm.faces.new(list(reversed(ring_verts[0])))
+    f_bot.material_index = 0
+    f_bot.smooth = False
 
-    apex_v = bm.verts.new(hub_top + Vector((0.0, 0.0, 0.05)))
+    # Pointed apex cap inside frond crown
+    apex_v = bm.verts.new(hub_top_pos + tan_top * 0.05)
     for k in range(sides):
         kn = (k + 1) % sides
         f = bm.faces.new((ring_verts[-1][k], ring_verts[-1][kn], apex_v))
@@ -200,9 +165,9 @@ def frond_spine_point(
     lift: float,
     droop: float,
 ) -> Vector:
-    """Evaluate 3D point along a gracefully arching palm frond spine."""
-    r = reach * (s ** 0.90)
-    dz = lift * math.sin(s * math.pi * 0.68) - droop * (s ** 1.95)
+    """Evaluate 3D point along a gracefully arching and drooping palm frond spine."""
+    r = reach * (s ** 0.92)
+    dz = lift * math.sin(s * math.pi * 0.60) - droop * (s ** 2.25)
     dx = math.cos(azimuth_rad) * r
     dy = math.sin(azimuth_rad) * r
     return origin + Vector((dx, dy, dz))
@@ -219,18 +184,19 @@ def add_notched_frond(
     mat_main_idx: int = 0,
     mat_tip_idx: int = 1,
 ) -> None:
-    """Append one closed manifold double-sided sleek notched low-poly palm frond."""
+    """Append one closed manifold double-sided feathery notched low-poly palm frond."""
     # (s, half_width, thickness, wing_droop, sweep_along_tangent)
-    # Bold inverted-V blade drape (0.078-0.118m) + thicker midrib (0.036-0.052m)
-    # gives ~0.11-0.14m edge-on silhouette thickness for clean low-res pixelation,
-    # with softened notch pinch (0.115-0.128m vs 0.155-0.188m teeth) for fuller blades.
+    # Iconic ~3.3:1 palm frond proportions: ~2x wider than original with NO deep
+    # V-notches and bold vertical thickness (th + wd ~0.26-0.31m) so it reads as
+    # distinct, solid arching palm fronds at 480x270 without petal bloat or 1px dots.
     profile = [
-        (0.00, 0.048, 0.052, 0.040, 0.000),  # thick root anchored inside crown hub
-        (0.18, 0.160, 0.050, 0.085, 0.016),  # leaflet tooth 1
-        (0.32, 0.115, 0.046, 0.078, 0.000),  # gentle notch 1
-        (0.50, 0.188, 0.044, 0.118, 0.018),  # leaflet tooth 2 (deepest blade drape)
-        (0.64, 0.128, 0.040, 0.100, 0.000),  # gentle notch 2
-        (0.82, 0.155, 0.036, 0.085, 0.014),  # leaflet tooth 3
+        (0.00, 0.140, 0.200, 0.055, 0.000),  # sturdy base anchored inside crown hub
+        (0.16, 0.260, 0.190, 0.145, 0.014),  # inner frond shoulder
+        (0.34, 0.305, 0.180, 0.185, 0.020),  # widest sweeping frond mid-blade (~0.61m W)
+        (0.50, 0.265, 0.165, 0.165, 0.000),  # subtle shallow leaflet contour (stays solid)
+        (0.66, 0.285, 0.155, 0.175, 0.020),  # outer sweeping blade arch
+        (0.80, 0.220, 0.130, 0.140, 0.015),  # tapering outer blade
+        (0.92, 0.130, 0.095, 0.085, 0.008),  # clean tapered outer end before tip
     ]
 
     side_dir = Vector((-math.sin(azimuth_rad), math.cos(azimuth_rad), 0.0))
@@ -259,15 +225,16 @@ def add_notched_frond(
     f_root.material_index = mat_main_idx
     f_root.smooth = False
 
-    # Body quads
+    # Body quads (outermost segment gets subtle tip tint)
     n_rings = len(rings)
     for j in range(n_rings - 1):
         r_a = rings[j]
         r_b = rings[j + 1]
+        seg_mat = mat_tip_idx if j == n_rings - 2 else mat_main_idx
         for k in range(4):
             kn = (k + 1) % 4
             f = bm.faces.new((r_a[k], r_a[kn], r_b[kn], r_b[k]))
-            f.material_index = mat_main_idx
+            f.material_index = seg_mat
             f.smooth = False
 
     # Sharp pointed frond tip with subtle #6B368F tip tint
@@ -286,16 +253,16 @@ def build_fronds(
     mat_frond: bpy.types.Material,
     mat_tip: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build 8 symmetrical radial arching palm fronds (4 wide outer + 4 upper crown)."""
+    """Build 8 wide, gracefully arching & drooping palm fronds (~3.3m span, ~1.4m drape)."""
     bm = bmesh.new()
-    crown_origin = trunk_spine(1.0) + Vector((0.0, 0.0, 0.06))
+    crown_origin = trunk_spine(1.0) + Vector((0.0, 0.0, 0.04))
 
-    # 4 wide outer sweeping fronds
+    # 4 wide outer sweeping fronds (~3.7m crown span)
     outer_specs = [
-        (15.0, 1.24, 0.44, 0.70, 1.00),
-        (105.0, 1.20, 0.46, 0.66, 0.96),
-        (195.0, 1.24, 0.43, 0.72, 1.00),
-        (285.0, 1.22, 0.45, 0.68, 0.98),
+        (10.0, 1.90, 0.52, 1.22, 1.02),
+        (100.0, 1.84, 0.54, 1.18, 1.00),
+        (192.0, 1.92, 0.50, 1.24, 1.02),
+        (282.0, 1.86, 0.53, 1.20, 1.00),
     ]
     for deg, reach, lift, droop, w_scale in outer_specs:
         add_notched_frond(
@@ -310,13 +277,13 @@ def build_fronds(
             mat_tip_idx=1,
         )
 
-    # 4 upper arching plume fronds peaking around 4.58-4.60m H
-    upper_origin = crown_origin + Vector((0.0, 0.0, 0.04))
+    # 4 upper arching crown fronds peaking around ~4.60m H with cohesive canopy fill
+    upper_origin = crown_origin + Vector((0.0, 0.0, 0.07))
     upper_specs = [
-        (60.0, 0.98, 0.65, 0.54, 0.90),
-        (150.0, 1.00, 0.63, 0.56, 0.92),
-        (240.0, 0.97, 0.66, 0.52, 0.90),
-        (330.0, 0.99, 0.64, 0.55, 0.92),
+        (56.0, 1.62, 0.74, 1.06, 0.96),
+        (146.0, 1.66, 0.72, 1.08, 0.98),
+        (236.0, 1.60, 0.76, 1.04, 0.96),
+        (326.0, 1.64, 0.73, 1.07, 0.98),
     ]
     for deg, reach, lift, droop, w_scale in upper_specs:
         add_notched_frond(
@@ -388,8 +355,8 @@ def build_asset() -> dict:
         hero_pitch_deg=10.0,
         hero_azimuth_deg=20.0,
         resolution=512,
-        samples=32,
-        backdrop_hex="#FF9BC4",
+        samples=24,
+        backdrop_hex="#F8A9C2",
         contact_sheet=True,
     )
 

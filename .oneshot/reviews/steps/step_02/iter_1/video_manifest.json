@@ -1,0 +1,39 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_02/iter_1",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_02/iter_1/ambient_idle.mp4",
+      "label": "ambient_idle",
+      "encoded": true,
+      "source_frames": 24,
+      "loop_count": 2,
+      "encoded_frames": 48,
+      "source_fps": 16.0,
+      "playback_speed": 0.667,
+      "realtime_duration_sec": 3.0,
+      "duration_sec": 4.5,
+      "size_bytes": 67481,
+      "sha256": "01f4b4ccc634205ae2cd82331570731c066270117b6ea210b92d5bab666eeb23",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 9.5e-05,
+      "max_frame_diff": 0.000198,
+      "min_frame_diff": 4.7e-05,
+      "static_frame_pairs": 15,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": 0.000425,
+      "loop_seam_ratio": 4.477,
+      "warnings": [
+        "MOSTLY_STATIC: 15/23 consecutive frame pairs have zero motion"
+      ],
+      "description": "Ambient monolith hover/rotation, palm sway, LED pulse, and CRT cursor blink",
+      "loop": true
+    }
+  ],
+  "warnings": [
+    "ambient_idle.mp4: MOSTLY_STATIC: 15/23 consecutive frame pairs have zero motion"
+  ]
+}

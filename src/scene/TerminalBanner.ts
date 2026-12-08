@@ -7,15 +7,38 @@ export interface TerminalBannerController {
   dispose(): void;
 }
 
+// ~2.2x projected CRT footprint (154x111 -> 340x246) with LinearFilter and
+// generateMipmaps=false so ~2:1 GPU downsampling keeps every stroke solid and crisp.
 const CANVAS_W = 340;
-const CANVAS_H = 244;
-const BLINK_PERIOD = 1.06;
+const CANVAS_H = 246;
+const BLINK_PERIOD = 1.0;
 
 /**
- * Creates the static vaporwave CRT welcome banner CanvasTexture for Step 01.
- * Uses flipY = false to match glTF ScreenSurface planar UV convention (v = 0 at top),
- * LinearFilter minification so glyphs remain crisp and legible inside the 480x270
- * low-res WebGL pass, and NearestFilter magnification.
+ * Draws crisp regular/medium monospace text with explicit extra tracking so adjacent
+ * glyphs retain clean dark separation after the 480x270 CRT post-pass.
+ */
+function drawTrackedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  startX: number,
+  baselineY: number,
+  color: string,
+  extraTrackingPx: number
+): number {
+  ctx.fillStyle = color;
+  let x = startX;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    ctx.fillText(ch, Math.round(x), baselineY);
+    x += ctx.measureText(ch).width + extraTrackingPx;
+  }
+  return x;
+}
+
+/**
+ * Creates the crisp CRT welcome banner CanvasTexture.
+ * Uses 336x244 (~2x screen pixel footprint) with LinearFilter and generateMipmaps=false
+ * so strokes ($ a o l e c v) stay razor-sharp without mipmap smearing or stem dropout.
  */
 export function createTerminalBanner(): TerminalBannerController {
   const canvas = document.createElement('canvas');
@@ -30,73 +53,89 @@ export function createTerminalBanner(): TerminalBannerController {
   const texture = new THREE.CanvasTexture(canvas);
   texture.flipY = false;
   texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
+  texture.anisotropy = 1;
   texture.colorSpace = THREE.SRGBColorSpace;
 
   let lastCursorOn = true;
 
   const draw = (cursorOn: boolean): void => {
-    // Deep midnight-violet CRT glass background (lifted slightly so ACES + scanlines land at #0D0618)
-    ctx.fillStyle = '#150A26';
+    // Compensated pre-ACES deep midnight-violet so rendered glass lands on #0D0618
+    ctx.fillStyle = '#26163A';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    // Subtle diagonal dark-glass sheen matching hero_subject.png / hero_mockup.png
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(CANVAS_W * 0.72, 0);
+    ctx.lineTo(CANVAS_W * 0.28, CANVAS_H);
+    ctx.lineTo(0, CANVAS_H);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(170, 130, 225, 0.055)';
+    ctx.fill();
+    ctx.restore();
 
     // Subtle dark-glass edge vignette
     const grad = ctx.createRadialGradient(
       CANVAS_W * 0.5,
       CANVAS_H * 0.5,
-      CANVAS_H * 0.32,
+      CANVAS_H * 0.3,
       CANVAS_W * 0.5,
       CANVAS_H * 0.5,
       CANVAS_W * 0.72
     );
-    grad.addColorStop(0, 'rgba(21, 10, 38, 0)');
-    grad.addColorStop(1, 'rgba(8, 3, 16, 0.32)');
+    grad.addColorStop(0, 'rgba(38, 22, 58, 0)');
+    grad.addColorStop(1, 'rgba(14, 6, 26, 0.52)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-    ctx.font = 'bold 14px "DejaVu Sans Mono", "Liberation Mono", "Courier New", monospace';
+    ctx.font =
+      '600 13px "DejaVu Sans Mono", "Liberation Mono", "Cascadia Mono", "Courier New", monospace';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
 
     const padX = 16;
-    const startY = 22;
-    const lineH = 24;
+    const startY = 24;
+    const lineStep = 26;
+    const tracking = 1.0;
+
+    const headerPink = '#FA4296';
+    const promptMint = '#00DA8E';
+    const outputWhite = '#EFE6FF';
 
     // Line 1: Pink OS banner
-    ctx.fillStyle = '#FF8CC4';
-    ctx.fillText("LINDELL.ME OS v1.0 // TYPE 'help'", padX, startY);
+    drawTrackedText(ctx, "LINDELL.ME OS v1.0 // TYPE 'help'", padX, startY, headerPink, tracking);
 
-    // Line 2: Prompt + ls
+    // Line 2: Mint prompt + off-white ls
     const prompt = 'johan@lindell:~$ ';
-    const promptWidth = ctx.measureText(prompt).width;
-    ctx.fillStyle = '#6CFFCC';
-    ctx.fillText(prompt, padX, startY + lineH * 1.3);
-    ctx.fillStyle = '#F5EEFF';
-    ctx.fillText('ls', padX + promptWidth, startY + lineH * 1.3);
+    const afterPromptX = drawTrackedText(
+      ctx,
+      prompt,
+      padX,
+      startY + lineStep,
+      promptMint,
+      tracking
+    );
+    drawTrackedText(ctx, 'ls', afterPromptX, startY + lineStep, outputWhite, tracking);
 
-    // Line 3: Initial ls entries (fits cleanly within 340px width with right margin)
-    let curX = padX;
-    const entries: Array<{ text: string; color: string }> = [
-      { text: 'about.txt  ', color: '#F5EEFF' },
-      { text: 'cv.html  ', color: '#F5EEFF' },
-      { text: 'projects/  ', color: '#BCA6FF' },
-      { text: 'links/', color: '#BCA6FF' },
-    ];
-    for (const entry of entries) {
-      ctx.fillStyle = entry.color;
-      ctx.fillText(entry.text, curX, startY + lineH * 2.35);
-      curX += ctx.measureText(entry.text).width;
-    }
+    // Line 3: Initial ls entries in uniform crisp #F0E6FF off-white matching hero_mockup.png
+    drawTrackedText(
+      ctx,
+      'about.txt  cv.html  projects/  links/',
+      padX,
+      startY + lineStep * 2,
+      outputWhite,
+      0.7
+    );
 
-    // Line 4: Prompt + blinking mint block cursor
-    const promptY = startY + lineH * 3.6;
-    ctx.fillStyle = '#6CFFCC';
-    ctx.fillText(prompt, padX, promptY);
-
+    // Line 4: Prompt + blinking saturated mint block cursor
+    const promptY = startY + lineStep * 3 + 1;
+    const cursorX = drawTrackedText(ctx, prompt, padX, promptY, promptMint, tracking);
     if (cursorOn) {
-      ctx.fillStyle = '#6CFFCC';
-      ctx.fillRect(Math.round(padX + promptWidth), promptY + 1, 9, 15);
+      ctx.fillStyle = promptMint;
+      ctx.fillRect(Math.round(cursorX + 1), promptY, 7, 13);
     }
 
     texture.needsUpdate = true;

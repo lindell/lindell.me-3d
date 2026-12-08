@@ -52,19 +52,19 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     float cosAng = clamp(dot(dir, sunDir), -1.0, 1.0);
     float ang = acos(cosAng);
 
-    // Soft outer horizon halo + warm sun corona
-    float halo = exp(-ang * 5.2) * 0.42 + exp(-max(0.0, ang - uSunRadius) * 18.0) * 0.38;
+    // Tight warm sun corona + subtle horizon glow without washing out the pink sky
+    float halo = exp(-ang * 7.5) * 0.16 + exp(-max(0.0, ang - uSunRadius) * 20.0) * 0.34;
     skyCol += uSunGlow * halo;
 
-    // Crisp sun disc with vertical yellow-to-peach gradient + micro-shimmer
-    float edgeSoftness = 0.003;
+    // Soft-edged sun disc with saturated yellow-to-peach gradient + 3.0s harmonic micro-shimmer
+    float edgeSoftness = 0.005;
     float discMask = 1.0 - smoothstep(uSunRadius - edgeSoftness, uSunRadius + edgeSoftness, ang);
 
     // Normalized vertical coordinate across the visible portion of the sun above the horizon
-    float visibleBottom = max(sunDir.y - uSunRadius, 0.002);
+    float visibleBottom = max(sunDir.y - uSunRadius, -0.015);
     float visibleTop = sunDir.y + uSunRadius;
     float sunV = clamp((dir.y - visibleBottom) / max(visibleTop - visibleBottom, 0.001), 0.0, 1.0);
-    float shimmer = sin(dir.y * 160.0 - uTime * 1.4) * 0.015 * (1.0 - sunV);
+    float shimmer = sin(dir.y * 160.0 - uTime * 2.0943951) * 0.014 * (1.0 - sunV);
     vec3 sunCol = mix(uSunBottom, uSunTop, smoothstep(0.05, 0.85, sunV + shimmer));
 
     vec3 finalCol = mix(skyCol, sunCol, discMask);
@@ -78,15 +78,17 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
 export function createSkySunDome(): SkySunController {
   const geometry = new THREE.SphereGeometry(120, 48, 32);
 
+  // Calibrated pre-ACES stops so post-ACES + scanlines match #FF4FA0 -> #FF7EB6 -> #F8A9C2
+  // and sun retains saturated #FFE46B -> #FF9B54 luminance without ACES highlight desaturation
   const uniforms = {
-    uSkyZenith: { value: new THREE.Color('#FF4FA0') },
-    uSkyMid: { value: new THREE.Color('#FF7EB6') },
-    uSkyHorizon: { value: new THREE.Color('#F8A9C2') },
-    uSunTop: { value: new THREE.Color('#FFE46B').multiplyScalar(1.02) },
-    uSunBottom: { value: new THREE.Color('#FF7830').multiplyScalar(1.08) },
-    uSunGlow: { value: new THREE.Color('#FFAE6A') },
-    uSunDir: { value: new THREE.Vector3(0.28, 0.015, -0.96).normalize() },
-    uSunRadius: { value: 0.11 },
+    uSkyZenith: { value: new THREE.Color('#F22682') },
+    uSkyMid: { value: new THREE.Color('#FA559F') },
+    uSkyHorizon: { value: new THREE.Color('#FA88B6') },
+    uSunTop: { value: new THREE.Color('#FFD218').multiplyScalar(0.92) },
+    uSunBottom: { value: new THREE.Color('#FF5A24').multiplyScalar(0.92) },
+    uSunGlow: { value: new THREE.Color('#FF8C52') },
+    uSunDir: { value: new THREE.Vector3(0.325, 0.032, -0.945).normalize() },
+    uSunRadius: { value: 0.106 },
     uTime: { value: 0.0 },
   };
 

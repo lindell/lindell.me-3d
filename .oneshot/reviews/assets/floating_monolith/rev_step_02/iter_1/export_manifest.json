@@ -1,0 +1,99 @@
+{
+  "file": "/home/lindell/DevZone/lindell_me_3d/public/assets/models/floating_monolith.glb",
+  "glb_bytes": 2936,
+  "gltf_version": 2,
+  "extensions_used": [],
+  "axis_convention": "glTF +Y up (Blender (x, y, z) -> Three.js (x, z, -y); Blender -Y -> Three.js +Z front)",
+  "nodes": [
+    "FloatingMonolith"
+  ],
+  "camera_count": 0,
+  "light_count": 0,
+  "leaked_studio_nodes": [],
+  "mesh_triangle_counts": {
+    "FloatingMonolithMesh": 8
+  },
+  "total_triangles": 8,
+  "bounds_yup": {
+    "min": [
+      -0.48,
+      -1.0,
+      -0.48
+    ],
+    "max": [
+      0.48,
+      1.0,
+      0.48
+    ],
+    "size": [
+      0.96,
+      2.0,
+      0.96
+    ]
+  },
+  "mesh_quality": {
+    "audited_triangles": 8,
+    "degenerate_triangles": 0,
+    "sliver_triangles": 0,
+    "non_manifold_edges": 0,
+    "smooth_shaded_triangles": 0,
+    "is_fully_flat_shaded": true
+  },
+  "materials": [
+    {
+      "name": "Mat_Monolith_Upper",
+      "baseColorFactor_linear": [
+        0.19462,
+        0.12214,
+        0.47932,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#7A62B8",
+      "roughnessFactor": 0.42,
+      "metallicFactor": 0.08,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Monolith_Lower",
+      "baseColorFactor_linear": [
+        0.06848,
+        0.03434,
+        0.20864,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#4A347E",
+      "roughnessFactor": 0.42,
+      "metallicFactor": 0.08,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    }
+  ],
+  "images": [],
+  "animations": [],
+  "warnings": [],
+  "asset_id": "floating_monolith",
+  "forward_axis_three": "+Z"
+}

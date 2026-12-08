@@ -1,23 +1,23 @@
 {
   "floating_monolith": {
     "export_path": "public/assets/models/floating_monolith.glb",
-    "glb_bytes": 2896,
+    "glb_bytes": 2936,
     "forward_axis_three": "+Z",
     "bounds_yup": {
       "min": [
-        -0.375,
-        -1.05,
-        -0.375
+        -0.48,
+        -1.0,
+        -0.48
       ],
       "max": [
-        0.375,
-        1.05,
-        0.375
+        0.48,
+        1.0,
+        0.48
       ],
       "size": [
-        0.75,
-        2.1,
-        0.75
+        0.96,
+        2.0,
+        0.96
       ]
     },
     "total_triangles": 8,
@@ -34,7 +34,7 @@
           1.0
         ],
         "baseColor_srgb_hex": "#7A62B8",
-        "roughnessFactor": 0.45,
+        "roughnessFactor": 0.42,
         "metallicFactor": 0.08,
         "doubleSided": false,
         "alphaMode": "OPAQUE",
@@ -53,13 +53,13 @@
       {
         "name": "Mat_Monolith_Lower",
         "baseColorFactor_linear": [
-          0.08866,
-          0.04817,
-          0.28315,
+          0.06848,
+          0.03434,
+          0.20864,
           1.0
         ],
-        "baseColor_srgb_hex": "#543E91",
-        "roughnessFactor": 0.45,
+        "baseColor_srgb_hex": "#4A347E",
+        "roughnessFactor": 0.42,
         "metallicFactor": 0.08,
         "doubleSided": false,
         "alphaMode": "OPAQUE",
@@ -81,26 +81,26 @@
   },
   "vaporwave_palm": {
     "export_path": "public/assets/models/vaporwave_palm.glb",
-    "glb_bytes": 44012,
+    "glb_bytes": 49820,
     "forward_axis_three": "+Z",
     "bounds_yup": {
       "min": [
-        -1.05906,
+        -1.34545,
         0.0,
-        -1.15911
+        -1.735
       ],
       "max": [
-        1.33644,
-        4.64766,
-        1.17843
+        2.40373,
+        4.55659,
+        1.89641
       ],
       "size": [
-        2.3955,
-        4.64766,
-        2.33754
+        3.74918,
+        4.55659,
+        3.6314
       ]
     },
-    "total_triangles": 582,
+    "total_triangles": 622,
     "named_nodes": [
       "PalmFronds",
       "PalmTrunk"
@@ -187,26 +187,26 @@
   },
   "retro_workstation": {
     "export_path": "public/assets/models/retro_workstation.glb",
-    "glb_bytes": 232904,
+    "glb_bytes": 218288,
     "forward_axis_three": "+Z",
     "bounds_yup": {
       "min": [
         -0.65,
         0.0,
-        -0.55
+        -0.545
       ],
       "max": [
         0.65,
-        1.26,
-        0.55
+        1.18,
+        0.455
       ],
       "size": [
         1.3,
-        1.26,
-        1.1
+        1.18,
+        1.0
       ]
     },
-    "total_triangles": 5914,
+    "total_triangles": 5382,
     "named_nodes": [
       "CRT_MonitorBody",
       "KeyboardCable",
@@ -547,21 +547,42 @@
     "warnings": [],
     "screen_center_three": [
       0.0,
-      0.935,
-      0.091
+      0.875,
+      0.097
     ],
     "recommended_terminal_camera_three": {
       "pos": [
         0.0,
-        0.92,
-        1.78
+        0.875,
+        1.72
       ],
       "target": [
         0.0,
-        0.78,
+        0.875,
         0.0
       ],
       "fov": 42
+    },
+    "screen_size_m": [
+      0.62,
+      0.45
+    ],
+    "crt_monitor_body_bounds_three": {
+      "min": [
+        -0.42,
+        0.42,
+        -0.44
+      ],
+      "max": [
+        0.42,
+        1.18,
+        0.13
+      ],
+      "size": [
+        0.84,
+        0.76,
+        0.57
+      ]
     }
   }
 }
