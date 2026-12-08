@@ -3,6 +3,14 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createSkySunDome, SkySunController } from './SkySunShader';
 import { createVaporwaveTerrain, getTerrainHeight, TerrainController } from './TerrainShader';
 import { CrtPreset, PixelCrtPass } from './PixelCrtPass';
+import {
+  CAMERA_PRESETS,
+  CameraPreset,
+  CameraRig,
+  SceneMode,
+  ViewName,
+} from './CameraRig';
+import { FloatingCvView } from './FloatingCvView';
 import { VirtualFs } from '../terminal/VirtualFs';
 import {
   executeShellCommand,
@@ -11,44 +19,9 @@ import {
 } from '../terminal/ShellCommands';
 import { TERMINAL_COLS, TerminalRenderer } from '../terminal/TerminalRenderer';
 import { InputController } from '../interaction/InputController';
+import { RaycastController } from '../interaction/RaycastController';
 
-export type SceneMode = 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT';
-export type ViewName = 'intro_start' | 'terminal' | 'cv_view' | 'orbit';
-
-export interface CameraPreset {
-  pos: [number, number, number];
-  target: [number, number, number];
-  fov: number;
-}
-
-export const CAMERA_PRESETS: Record<ViewName, CameraPreset> = {
-  intro_start: {
-    pos: [0.0, 4.6, 38.0],
-    target: [0.0, 1.05, 0.0],
-    fov: 42,
-  },
-  terminal: {
-    pos: [0.0, 0.91, 1.52],
-    target: [0.0, 0.822, 0.0],
-    fov: 42,
-  },
-  cv_view: {
-    pos: [-0.85, 1.08, 1.55],
-    target: [-2.3, 1.15, -0.45],
-    fov: 44,
-  },
-  orbit: {
-    pos: [-0.25, 1.68, 5.45],
-    target: [-1.22, 0.96, 0.0],
-    fov: 50,
-  },
-};
-
-const MOBILE_TERMINAL_PRESET: CameraPreset = {
-  pos: [0.0, 1.24, 3.0],
-  target: [0.0, 0.68, 0.0],
-  fov: 46,
-};
+export { CAMERA_PRESETS, type CameraPreset, type SceneMode, type ViewName };
 
 export interface SceneStateSnapshot {
   mode: SceneMode;
@@ -81,16 +54,28 @@ export interface LoadProgressCallback {
   (progress01: number): void;
 }
 
+function isObjectOrChildNamed(obj: THREE.Object3D, name: string): boolean {
+  let curr: THREE.Object3D | null = obj;
+  while (curr) {
+    if (curr.name === name) return true;
+    curr = curr.parent;
+  }
+  return false;
+}
+
 /**
- * Core Step 01 Vaporwave 3D scene orchestrating renderer, IBL, lighting, shaders,
- * Blender .glb hero/landmark assets, low-res CRT post-processing, and verification hooks.
+ * Core Vaporwave 3D scene orchestrating renderer, IBL, lighting, shaders,
+ * Blender .glb hero/landmark assets, low-res CRT post-processing, CameraRig state machine,
+ * FloatingCvView CSS3D overlay, RaycastController, and verification hooks.
  */
 export class VaporwaveScene {
   private readonly container: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly cameraTarget = new THREE.Vector3(0.0, 0.78, 0.0);
+  private readonly cameraRig: CameraRig;
+  private readonly floatingCvView: FloatingCvView;
+  private readonly raycastController: RaycastController;
 
   private readonly pixelPass: PixelCrtPass;
   private readonly skySun: SkySunController;
@@ -105,6 +90,7 @@ export class VaporwaveScene {
 
   private readonly loadedModels: THREE.Object3D[] = [];
   private readonly loadedAssetNames: string[] = [];
+  private readonly crtHitTargets: THREE.Object3D[] = [];
 
   private screenMaterial: THREE.MeshBasicMaterial | null = null;
   private powerLedMaterial: THREE.MeshStandardMaterial | null = null;
@@ -117,9 +103,6 @@ export class VaporwaveScene {
   private readonly palmRoots: THREE.Object3D[] = [];
   private readonly monolithEntries: Array<{ root: THREE.Object3D; baseY: number; phase: number }> = [];
 
-  private mode: SceneMode = 'LOADING';
-  private activeView: ViewName = 'terminal';
-  private customCameraActive = false;
   private deterministic = false;
   private elapsedSeconds = 0;
   private lastRafTimeMs = 0;
@@ -134,6 +117,7 @@ export class VaporwaveScene {
   private stateChangeListener: (() => void) | null = null;
 
   private readonly handleResizeBound: () => void;
+  private readonly handleEscapeKeyBound: (e: KeyboardEvent) => void;
   private readonly handleContextLostBound: (e: Event) => void;
   private readonly handleContextRestoredBound: () => void;
 
@@ -159,10 +143,42 @@ export class VaporwaveScene {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog('#F77FB2', 44, 92);
+    this.scene.fog = new THREE.Fog('#F78FBD', 43, 86);
 
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.05, 200);
-    this.applyCameraPreset('terminal');
+
+    this.cameraRig = new CameraRig({
+      camera: this.camera,
+      domElement: this.renderer.domElement,
+      onModeChanged: (nextMode) => {
+        if (nextMode === 'TERMINAL') {
+          this.raycastController?.resetCursor();
+          this.inputController?.focus();
+        } else if (nextMode !== 'ORBIT') {
+          this.raycastController?.resetCursor();
+        }
+        this.stateChangeListener?.();
+      },
+    });
+    this.cameraRig.snapToView('intro_start');
+
+    this.floatingCvView = new FloatingCvView({
+      width,
+      height,
+      onClose: () => {
+        this.closeCvView();
+      },
+    });
+
+    this.raycastController = new RaycastController({
+      canvasEl: this.renderer.domElement,
+      camera: this.camera,
+      getHitTargets: () => this.crtHitTargets,
+      isOrbitMode: () => this.cameraRig.getMode() === 'ORBIT' && !this.cameraRig.isTransitioning(),
+      onMonitorClick: () => {
+        this.returnToTerminal();
+      },
+    });
 
     this.envTarget = this.buildSunsetEnvironment();
     this.scene.environment = this.envTarget.texture;
@@ -183,7 +199,7 @@ export class VaporwaveScene {
     this.inputController = new InputController({
       canvasEl: this.renderer.domElement,
       fs: this.virtualFs,
-      isTerminalActive: () => this.mode === 'TERMINAL' && !this.disposed,
+      isTerminalActive: () => this.cameraRig.getMode() === 'TERMINAL' && !this.disposed,
       getPromptPrefix: () => this.getPromptPrefix(),
       onBufferChange: (buffer, cursorPos) => {
         this.terminalRenderer.setInputState(buffer, cursorPos);
@@ -220,6 +236,21 @@ export class VaporwaveScene {
     });
 
     this.handleResizeBound = () => this.onResize();
+    this.handleEscapeKeyBound = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || this.disposed) return;
+      const mode = this.cameraRig.getMode();
+      if (mode === 'CV_VIEW') {
+        e.preventDefault();
+        this.closeCvView();
+      } else if (mode === 'ORBIT') {
+        e.preventDefault();
+        this.returnToTerminal();
+      } else if (this.helpOpen) {
+        e.preventDefault();
+        this.setHelpOpen(false);
+        this.stateChangeListener?.();
+      }
+    };
     this.handleContextLostBound = (e: Event) => {
       e.preventDefault();
       this.stopLoop();
@@ -231,6 +262,7 @@ export class VaporwaveScene {
     };
 
     window.addEventListener('resize', this.handleResizeBound);
+    window.addEventListener('keydown', this.handleEscapeKeyBound);
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLostBound);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestoredBound);
   }
@@ -278,11 +310,11 @@ export class VaporwaveScene {
   }
 
   private setupLights(): void {
-    this.hemiLight = new THREE.HemisphereLight('#FFDCEB', '#8E63C8', 1.02);
+    this.hemiLight = new THREE.HemisphereLight('#FFDCEB', '#583896', 0.8);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight('#FFE2C8', 1.92);
-    this.keyLight.position.set(5.5, 9.2, 6.2);
+    this.keyLight = new THREE.DirectionalLight('#FFE4CC', 2.22);
+    this.keyLight.position.set(4.5, 13.5, 4.2);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 1.0;
@@ -389,7 +421,8 @@ export class VaporwaveScene {
   }
 
   /**
-   * Loads retro_workstation.glb, vaporwave_palm.glb, and floating_monolith.glb.
+   * Loads retro_workstation.glb, vaporwave_palm.glb, and floating_monolith.glb,
+   * then launches the far-horizon 1.35s swoop-in (`INTRO` -> `TERMINAL`).
    */
   public async loadAssets(onProgress?: LoadProgressCallback): Promise<void> {
     const loader = new GLTFLoader();
@@ -426,6 +459,10 @@ export class VaporwaveScene {
         this.keyboardRestY = obj.position.y;
       }
       if (!(obj instanceof THREE.Mesh)) return;
+
+      if (obj.name === 'ScreenSurface' || isObjectOrChildNamed(obj, 'CRT_MonitorBody')) {
+        this.crtHitTargets.push(obj);
+      }
 
       if (obj.name === 'ScreenSurface') {
         obj.castShadow = false;
@@ -472,13 +509,13 @@ export class VaporwaveScene {
     this.scene.add(workstation);
     this.loadedModels.push(workstation);
 
-    // 2. Single Hero Palm on left rolling green-teal ridge (framed in terminal, orbit, cv_view, intro_start)
+    // 2. Single Hero Palm on left rolling green-teal ridge
     const palmMain = palmGltf.scene;
     palmMain.name = 'VaporwavePalm_Main';
-    const palmMainX = -22.5;
-    const palmMainZ = -40.0;
+    const palmMainX = -24.5;
+    const palmMainZ = -46.0;
     palmMain.position.set(palmMainX, getTerrainHeight(palmMainX, palmMainZ), palmMainZ);
-    palmMain.scale.setScalar(0.85);
+    palmMain.scale.setScalar(0.6);
     palmMain.rotation.y = 0.35;
     palmMain.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
@@ -490,14 +527,14 @@ export class VaporwaveScene {
     this.loadedModels.push(palmMain);
     this.palmRoots.push(palmMain);
 
-    // 3. Single Floating Octahedron Monolith (framed in orbit, cv_view, intro_start; off-screen in terminal)
+    // 3. Single Floating Octahedron Monolith
     const monolithMain = monolithGltf.scene;
     monolithMain.name = 'FloatingMonolith_Main';
-    const monoX = -8.4;
-    const monoZ = -3.2;
-    const monoY = Math.max(3.75, getTerrainHeight(monoX, monoZ) + 2.22);
+    const monoX = -13.8;
+    const monoZ = -7.6;
+    const monoY = Math.max(2.65, getTerrainHeight(monoX, monoZ) + 1.65);
     monolithMain.position.set(monoX, monoY, monoZ);
-    monolithMain.scale.setScalar(0.8);
+    monolithMain.scale.setScalar(0.62);
     monolithMain.rotation.y = 0.45;
     monolithMain.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
@@ -521,11 +558,9 @@ export class VaporwaveScene {
     this.loadedModels.push(monolithMain);
     this.monolithEntries.push({ root: monolithMain, baseY: monoY, phase: 0.0 });
 
-    this.mode = 'TERMINAL';
-    this.applyCameraPreset('terminal');
+    this.cameraRig.startIntroSwoop();
     this.updateAmbient(0);
     this.render();
-    this.inputController.focus();
     this.startLoop();
   }
 
@@ -542,17 +577,86 @@ export class VaporwaveScene {
     this.ledKeyPulse = 0.55;
   }
 
+  public openCvView(): void {
+    this.raycastController.resetCursor();
+    this.cameraRig.transitionTo('cv_view', 0.85);
+    this.floatingCvView.setVisible(true, false);
+    this.stateChangeListener?.();
+  }
+
+  public closeCvView(): void {
+    if (this.cameraRig.getMode() !== 'CV_VIEW' && !this.floatingCvView.isVisible()) return;
+    this.floatingCvView.setVisible(false, false);
+    this.cameraRig.transitionTo('terminal', 0.85);
+    this.inputController.focus();
+    this.stateChangeListener?.();
+  }
+
+  public enterOrbitMode(): void {
+    if (this.floatingCvView.isVisible()) {
+      this.floatingCvView.setVisible(false, false);
+    }
+    this.cameraRig.transitionTo('orbit', 0.85);
+    this.stateChangeListener?.();
+  }
+
+  public returnToTerminal(): void {
+    this.raycastController.resetCursor();
+    const wasCv = this.cameraRig.getMode() === 'CV_VIEW' || this.floatingCvView.isVisible();
+    if (wasCv) {
+      this.floatingCvView.setVisible(false, false);
+    }
+    this.cameraRig.transitionTo('terminal', wasCv ? 0.85 : 0.75);
+    this.inputController.focus();
+    this.stateChangeListener?.();
+  }
+
+  public toggleOrbitMode(): void {
+    if (this.cameraRig.getMode() === 'ORBIT') {
+      this.returnToTerminal();
+    } else {
+      this.enterOrbitMode();
+    }
+  }
+
+  public startRebootSwoop(): void {
+    this.floatingCvView.setVisible(false, true);
+    this.raycastController.resetCursor();
+    this.cameraRig.startIntroSwoop();
+    this.render();
+    this.stateChangeListener?.();
+  }
+
+  private triggerExternalOpen(url: string): void {
+    try {
+      if (url.startsWith('mailto:')) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        return;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Ignore popup restrictions
+    }
+  }
+
   private handleShellEvent(event: ShellEvent): void {
     if (event.type === 'clear') {
       this.terminalRenderer.clearScreen();
+    } else if (event.type === 'open_cv') {
+      this.openCvView();
     } else if (event.type === 'mode_change' && event.mode === 'ORBIT') {
-      this.setView('orbit');
+      this.enterOrbitMode();
+    } else if (event.type === 'mode_change' && event.mode === 'TERMINAL') {
+      this.returnToTerminal();
+    } else if (event.type === 'reboot') {
+      this.startRebootSwoop();
     } else if (event.type === 'open_url') {
-      try {
-        window.open(event.url, '_blank', 'noopener,noreferrer');
-      } catch {
-        // Ignore popup restrictions
-      }
+      this.triggerExternalOpen(event.url);
     }
 
     window.dispatchEvent(new CustomEvent('lindell:shell-event', { detail: event }));
@@ -663,6 +767,8 @@ export class VaporwaveScene {
       if (!this.deterministic) {
         const clampedDt = Math.min(rawDt, 0.1);
         this.elapsedSeconds += clampedDt;
+        this.cameraRig.update(clampedDt);
+        this.floatingCvView.update(clampedDt, this.elapsedSeconds);
         this.updateAmbient(this.elapsedSeconds);
         this.render();
       }
@@ -689,6 +795,8 @@ export class VaporwaveScene {
   public step(dtSeconds: number): void {
     const dt = Math.max(0, dtSeconds);
     this.elapsedSeconds += dt;
+    this.cameraRig.update(dt);
+    this.floatingCvView.update(dt, this.elapsedSeconds);
     this.updateAmbient(this.elapsedSeconds);
     this.render();
   }
@@ -696,6 +804,7 @@ export class VaporwaveScene {
   public render(): void {
     if (this.disposed) return;
     this.pixelPass.render(this.scene, this.camera);
+    this.floatingCvView.render(this.camera);
   }
 
   public getViews(): ViewName[] {
@@ -703,15 +812,8 @@ export class VaporwaveScene {
   }
 
   public applyCameraPreset(viewName: ViewName): void {
-    this.activeView = viewName;
-    this.customCameraActive = false;
-    const isPortraitTerminal = viewName === 'terminal' && this.camera.aspect < 0.85;
-    const preset = isPortraitTerminal ? MOBILE_TERMINAL_PRESET : CAMERA_PRESETS[viewName];
-    this.camera.fov = preset.fov;
-    this.camera.position.set(preset.pos[0], preset.pos[1], preset.pos[2]);
-    this.cameraTarget.set(preset.target[0], preset.target[1], preset.target[2]);
-    this.camera.lookAt(this.cameraTarget);
-    this.camera.updateProjectionMatrix();
+    this.cameraRig.snapToView(viewName);
+    this.floatingCvView.setVisible(viewName === 'cv_view', true);
   }
 
   public setView(name: string): boolean {
@@ -720,26 +822,13 @@ export class VaporwaveScene {
     }
     const viewName = name as ViewName;
     this.applyCameraPreset(viewName);
-    if (viewName === 'intro_start') {
-      this.mode = 'INTRO';
-    } else if (viewName === 'cv_view') {
-      this.mode = 'CV_VIEW';
-    } else if (viewName === 'orbit') {
-      this.mode = 'ORBIT';
-    } else {
-      this.mode = 'TERMINAL';
-      this.inputController.focus();
-    }
     this.render();
+    this.stateChangeListener?.();
     return true;
   }
 
   public setCamera(pos: [number, number, number], target: [number, number, number]): void {
-    this.customCameraActive = true;
-    this.camera.position.set(pos[0], pos[1], pos[2]);
-    this.cameraTarget.set(target[0], target[1], target[2]);
-    this.camera.lookAt(this.cameraTarget);
-    this.camera.updateMatrixWorld();
+    this.cameraRig.setCustomCamera(pos, target);
     this.render();
   }
 
@@ -763,22 +852,25 @@ export class VaporwaveScene {
     this.lastCommand = 'ls';
     this.inputController.reset();
     this.terminalRenderer.reset();
-    this.applyCameraPreset('terminal');
-    this.mode = 'TERMINAL';
+    this.floatingCvView.setVisible(false, true);
+    this.raycastController.resetCursor();
+    this.cameraRig.snapToView('terminal');
     this.helpOpen = false;
     this.updateAmbient(0);
     this.render();
+    this.inputController.focus();
+    this.stateChangeListener?.();
   }
 
   public getState(): SceneStateSnapshot {
     return {
-      mode: this.mode,
+      mode: this.cameraRig.getMode(),
       palette: this.palette,
       crtPreset: this.pixelPass.getPreset(),
       cwd: this.virtualFs.getCwd(),
       audioEnabled: this.audioEnabled,
       helpOpen: this.helpOpen,
-      cvVisible: false,
+      cvVisible: this.floatingCvView.isVisible(),
       lastCommand: this.lastCommand,
     };
   }
@@ -786,6 +878,7 @@ export class VaporwaveScene {
   public getMetrics(): SceneMetricsSnapshot {
     const res = this.pixelPass.getResolution();
     const info = this.renderer.info;
+    const target = this.cameraRig.getTarget();
     return {
       fps: Math.round(this.fpsEstimate),
       drawCalls: info.render.calls,
@@ -801,9 +894,9 @@ export class VaporwaveScene {
         Number(this.camera.position.z.toFixed(4)),
       ],
       cameraTarget: [
-        Number(this.cameraTarget.x.toFixed(4)),
-        Number(this.cameraTarget.y.toFixed(4)),
-        Number(this.cameraTarget.z.toFixed(4)),
+        Number(target.x.toFixed(4)),
+        Number(target.y.toFixed(4)),
+        Number(target.z.toFixed(4)),
       ],
       loadedAssets: [...this.loadedAssetNames],
       activeAnimations: [
@@ -811,6 +904,8 @@ export class VaporwaveScene {
         'palm_sway',
         'monolith_hover',
         'cursor_blink',
+        'camera_rig_swoop',
+        'cv_levitation',
       ],
     };
   }
@@ -821,15 +916,12 @@ export class VaporwaveScene {
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
 
     this.camera.aspect = width / height;
-    if (!this.customCameraActive) {
-      this.applyCameraPreset(this.activeView);
-    } else {
-      this.camera.updateProjectionMatrix();
-    }
+    this.cameraRig.handleResize();
 
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height);
     this.pixelPass.setSize(width, height);
+    this.floatingCvView.setSize(width, height);
     this.render();
   }
 
@@ -839,6 +931,7 @@ export class VaporwaveScene {
 
     this.stopLoop();
     window.removeEventListener('resize', this.handleResizeBound);
+    window.removeEventListener('keydown', this.handleEscapeKeyBound);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLostBound);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestoredBound);
 
@@ -867,7 +960,11 @@ export class VaporwaveScene {
       this.scene.remove(model);
     }
     this.loadedModels.length = 0;
+    this.crtHitTargets.length = 0;
 
+    this.raycastController.dispose();
+    this.floatingCvView.dispose();
+    this.cameraRig.dispose();
     this.inputController.dispose();
     this.skySun.dispose();
     this.terrain.dispose();

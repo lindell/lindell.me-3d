@@ -30,9 +30,14 @@ try {
 
   const initial = await browser.evaluate(() => {
     const b = window.__ONESHOT__;
+    const bootMode = b?.getState?.().mode;
+    b.setDeterministic(true);
+    b.step(1.4);
+    b.setDeterministic(false);
     return {
       ready: Boolean(b && b.ready),
       version: b?.version,
+      bootMode,
       views: b?.getViews?.(),
       state: b?.getState?.(),
       metrics: b?.getMetrics?.(),
@@ -44,12 +49,13 @@ try {
 
   assert.equal(initial.ready, true, 'window.__ONESHOT__.ready should be true');
   assert.equal(initial.loadingHidden, true, 'Loading overlay should hide once ready');
+  assert.ok(['INTRO', 'TERMINAL'].includes(initial.bootMode), 'Boot should start in INTRO swoop');
   assert.deepEqual(
     initial.views,
     ['intro_start', 'terminal', 'cv_view', 'orbit'],
     'Expected exact Step 01 view presets'
   );
-  assert.equal(initial.state.mode, 'TERMINAL', 'Initial mode should be TERMINAL');
+  assert.equal(initial.state.mode, 'TERMINAL', 'Mode after 1.35s intro swoop should be TERMINAL');
   assert.equal(initial.state.crtPreset, 'mid', 'Default CRT preset should be mid');
   assert.equal(initial.metrics.renderWidth, 480, 'Default 16:9 low-res renderWidth should be 480');
   assert.equal(initial.metrics.renderHeight, 270, 'Default 16:9 low-res renderHeight should be 270');

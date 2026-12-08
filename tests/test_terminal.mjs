@@ -53,6 +53,11 @@ const browser = await launchBrowser({
 try {
   await browser.goto(server.baseUrl);
   await browser.waitForOneshotReady();
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.step(1.4);
+    window.__ONESHOT__.setDeterministic(false);
+  });
 
   // 1. Verify initial state, boot text, and #terminal-input accessibility
   const bootInfo = await browser.evaluate(() => {

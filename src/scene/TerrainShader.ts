@@ -32,20 +32,20 @@ export function getTerrainHeight(x: number, z: number): number {
 
   // Sculpted perimeter rolling hills matching hero_mockup, environment_style, and cv_floating_view
   const leftPalmRidge =
-    Math.exp(-Math.pow((x + 22.5) / 16.5, 2) - Math.pow((z + 40.0) / 15.5, 2)) * 2.55;
-  // Broad left hillside sweeping continuously beneath the monolith in both orbit and cv_view
+    Math.exp(-Math.pow((x + 24.5) / 17.0, 2) - Math.pow((z + 46.0) / 16.0, 2)) * 2.15;
+  // Broad left hillside sweeping gently beneath the monolith without crowding cv_view or orbit sky
   const monoLeftHill =
-    Math.exp(-Math.pow((x + 24.0) / 13.5, 2) - Math.pow((z + 8.0) / 17.5, 2)) * 3.15;
+    Math.exp(-Math.pow((x + 24.0) / 14.5, 2) - Math.pow((z + 8.0) / 18.0, 2)) * 1.15;
   const leftFarSweep =
-    Math.exp(-Math.pow((x + 28.0) / 14.0, 2) - Math.pow((z + 24.0) / 16.0, 2)) * 2.35;
+    Math.exp(-Math.pow((x + 28.0) / 14.0, 2) - Math.pow((z + 24.0) / 16.0, 2)) * 1.05;
   const rightSunRidge =
-    Math.exp(-Math.pow((x - 22.0) / 17.0, 2) - Math.pow((z + 38.0) / 15.0, 2)) * 1.65;
+    Math.exp(-Math.pow((x - 22.0) / 17.0, 2) - Math.pow((z + 38.0) / 15.0, 2)) * 0.55;
   const farCenterSwell =
-    Math.exp(-Math.pow((x + 4.0) / 20.0, 2) - Math.pow((z + 46.0) / 14.0, 2)) * 1.25;
+    Math.exp(-Math.pow((x + 4.0) / 20.0, 2) - Math.pow((z + 46.0) / 14.0, 2)) * 0.55;
 
-  // Distant pink-misted horizon ridge peeking clearly behind the palm/center saddle
+  // Distant pink-misted horizon ridge gently bounding the valley without blocking the sun disc
   const farHorizonRidge =
-    Math.exp(-Math.pow((z + 64.0) / 11.5, 2)) * (4.35 + 0.85 * Math.sin(x * 0.065 + 0.8));
+    Math.exp(-Math.pow((z + 64.0) / 11.5, 2)) * (2.1 + 0.55 * Math.sin(x * 0.065 + 0.8));
 
   // Gentle perimeter rise framing the left/far valley while keeping +Z approach smooth
   const valleyFlank = smoothstep(20.0, 46.0, Math.abs(x)) * smoothstep(22.0, -10.0, z) * 0.95;

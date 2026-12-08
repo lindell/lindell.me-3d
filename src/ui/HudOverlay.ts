@@ -30,8 +30,7 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
   };
 
   const onOrbitClick = (): void => {
-    const isOrbit = scene.getState().mode === 'ORBIT';
-    scene.setView(isOrbit ? 'terminal' : 'orbit');
+    scene.toggleOrbitMode();
     syncFromScene();
   };
 

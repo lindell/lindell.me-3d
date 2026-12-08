@@ -1,0 +1,35 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_04/iter_1",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_04/iter_1/swoop_and_cv.mp4",
+      "label": "swoop_and_cv",
+      "encoded": true,
+      "source_frames": 56,
+      "loop_count": 1,
+      "encoded_frames": 56,
+      "source_fps": 20.0,
+      "playback_speed": 0.622,
+      "realtime_duration_sec": 2.8,
+      "duration_sec": 4.5,
+      "size_bytes": 536385,
+      "sha256": "5e31b52ea981def4aa239478a2e6147226d59544e73e3ea4ad42b3e916923388",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 0.055897,
+      "max_frame_diff": 0.169174,
+      "min_frame_diff": 2.2e-05,
+      "static_frame_pairs": 7,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": null,
+      "loop_seam_ratio": null,
+      "warnings": [],
+      "description": "1.35s far-horizon quartic ease-out swoop-in to CRT terminal, brief rest, then 0.85s 90-deg left pan suspending live https://lindell.me CV",
+      "loop": false
+    }
+  ],
+  "warnings": []
+}

@@ -87,8 +87,8 @@ export function createSkySunDome(): SkySunController {
     uSunTop: { value: new THREE.Color('#FFD218').multiplyScalar(0.92) },
     uSunBottom: { value: new THREE.Color('#FF5A24').multiplyScalar(0.92) },
     uSunGlow: { value: new THREE.Color('#FF8C52') },
-    uSunDir: { value: new THREE.Vector3(0.325, 0.032, -0.945).normalize() },
-    uSunRadius: { value: 0.106 },
+    uSunDir: { value: new THREE.Vector3(0.28, 0.056, -0.958).normalize() },
+    uSunRadius: { value: 0.14 },
     uTime: { value: 0.0 },
   };
 

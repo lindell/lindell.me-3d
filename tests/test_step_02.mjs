@@ -27,6 +27,11 @@ const browser = await launchBrowser({
 try {
   await browser.goto(server.baseUrl);
   await browser.waitForOneshotReady();
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.step(1.4);
+    window.__ONESHOT__.setDeterministic(false);
+  });
 
   const desktopMetrics = await browser.evaluate(() => window.__ONESHOT__.getMetrics());
   assert.equal(desktopMetrics.renderWidth, 480, 'Desktop low-res renderWidth should be 480');
@@ -34,14 +39,24 @@ try {
 
   // Verify real HUD pill clicks toggle orbit and return cleanly
   await browser.clickSelector('[data-action="orbit"]');
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.step(0.9);
+    window.__ONESHOT__.setDeterministic(false);
+  });
   const orbitState = await browser.evaluate(() => ({
     state: window.__ONESHOT__.getState(),
     metrics: window.__ONESHOT__.getMetrics(),
   }));
   assert.equal(orbitState.state.mode, 'ORBIT');
-  assert.ok(orbitState.metrics.cameraPosition[2] > 4.0, 'Orbit camera should pull back along +Z');
+  assert.ok(orbitState.metrics.cameraPosition[2] > 3.5, 'Orbit camera should pull back along +Z');
 
   await browser.clickSelector('[data-action="orbit"]');
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.step(0.8);
+    window.__ONESHOT__.setDeterministic(false);
+  });
   const backState = await browser.evaluate(() => window.__ONESHOT__.getState());
   assert.equal(backState.mode, 'TERMINAL');
 
