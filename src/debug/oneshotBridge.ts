@@ -12,6 +12,8 @@ export interface OneshotBridge {
   getViews(): string[];
   setView(name: string): boolean;
   setCamera(pos: [number, number, number], target: [number, number, number]): void;
+  runCommand(cmd: string): string;
+  getTerminalText(): string;
   reset(): void;
 }
 
@@ -56,6 +58,14 @@ export function installOneshotBridge(
     },
     setCamera(pos: [number, number, number], target: [number, number, number]) {
       scene.setCamera(pos, target);
+    },
+    runCommand(cmd: string) {
+      const out = scene.runCommand(cmd);
+      hud.syncFromScene();
+      return out;
+    },
+    getTerminalText() {
+      return scene.getTerminalText();
     },
     reset() {
       scene.reset();

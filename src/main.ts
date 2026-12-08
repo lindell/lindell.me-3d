@@ -39,6 +39,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const hud = createHudOverlay(scene);
+  scene.setOnStateChange(() => hud.syncFromScene());
   const bridge = installOneshotBridge(scene, hud);
 
   try {

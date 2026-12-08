@@ -1,0 +1,137 @@
+export type FileAction =
+  | { type: 'open_cv' }
+  | { type: 'open_url'; url: string; label: string };
+
+export interface SeedFileSpec {
+  path: string;
+  content: string;
+  /** Triggered by both `cat` and `open` unless piped or invoked with `--raw`. */
+  action?: FileAction;
+  /** Triggered only by `open` / `xdg-open` (`cat` prints content directly). */
+  openAction?: FileAction;
+}
+
+export const HOME_DIR = '/home/johan';
+
+export const PORTFOLIO_DIRS: readonly string[] = [
+  '/home',
+  HOME_DIR,
+  `${HOME_DIR}/projects`,
+  `${HOME_DIR}/links`,
+  '/tmp',
+];
+
+export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
+  {
+    path: `${HOME_DIR}/about.txt`,
+    content: [
+      'JOHAN LINDELL',
+      'Software Engineer @ Google',
+      'Stockholm, Sweden',
+      '------------------------------------',
+      '15+ years building digital products,',
+      'from early web experiments to',
+      'real-time communications at scale.',
+      '',
+      'Focus: WebRTC & video conferencing.',
+      'Education: MSc Programming &',
+      'Algorithms, Linkoping University.',
+      '',
+      'Open source: multi-gitter, JsBarcode',
+      'Web: https://lindell.me',
+    ].join('\n'),
+  },
+  {
+    path: `${HOME_DIR}/cv.html`,
+    action: { type: 'open_cv' },
+    content: [
+      'JOHAN LINDELL — CURRICULUM VITAE',
+      'Role: Software Engineer @ Google',
+      'Location: Stockholm, Sweden',
+      'Web: https://lindell.me',
+      '',
+      'EXPERIENCE',
+      '* Google — Software Engineer',
+      '  WebRTC & video conferencing.',
+      '* 15+ years building digital',
+      '  products and web applications.',
+      '',
+      'EDUCATION',
+      '* MSc Programming & Algorithms',
+      '  Linkoping University, Sweden',
+      '',
+      'OPEN SOURCE',
+      '* multi-gitter (Go, bulk repo PRs)',
+      '* JsBarcode (JS barcode generator)',
+    ].join('\n'),
+  },
+  {
+    path: `${HOME_DIR}/projects/multi-gitter.md`,
+    openAction: {
+      type: 'open_url',
+      url: 'https://github.com/lindell/multi-gitter',
+      label: 'multi-gitter',
+    },
+    content: [
+      '# multi-gitter',
+      '',
+      'Update multiple Git repositories in',
+      'bulk using automated scriptable',
+      'pull requests across GitHub,',
+      'GitLab, Bitbucket, and Gitea.',
+      '',
+      'Repo:',
+      'https://github.com/lindell/multi-gitter',
+      '',
+      "Tip: run 'open projects/multi-gitter.md'",
+    ].join('\n'),
+  },
+  {
+    path: `${HOME_DIR}/projects/jsbarcode.md`,
+    openAction: {
+      type: 'open_url',
+      url: 'https://github.com/lindell/JsBarcode',
+      label: 'JsBarcode',
+    },
+    content: [
+      '# JsBarcode',
+      '',
+      'Popular JavaScript barcode',
+      'generation library supporting',
+      'CODE128, EAN, UPC, ITF, and more',
+      'in browsers and Node.js.',
+      '',
+      'Repo:',
+      'https://github.com/lindell/JsBarcode',
+      '',
+      "Tip: run 'open projects/jsbarcode.md'",
+    ].join('\n'),
+  },
+  {
+    path: `${HOME_DIR}/links/github.url`,
+    action: {
+      type: 'open_url',
+      url: 'https://github.com/lindell',
+      label: 'GitHub',
+    },
+    content: '[InternetShortcut]\nURL=https://github.com/lindell',
+  },
+  {
+    path: `${HOME_DIR}/links/linkedin.url`,
+    action: {
+      type: 'open_url',
+      url: 'https://www.linkedin.com/in/johan-lindell/',
+      label: 'LinkedIn',
+    },
+    content: '[InternetShortcut]\nURL=https://www.linkedin.com/in/johan-lindell/',
+  },
+  {
+    path: `${HOME_DIR}/links/email.url`,
+    action: {
+      type: 'open_url',
+      url: 'mailto:johan@lindell.me',
+      label: 'Email',
+    },
+    content: '[InternetShortcut]\nURL=mailto:johan@lindell.me',
+  },
+];

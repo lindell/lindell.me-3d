@@ -3,7 +3,14 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createSkySunDome, SkySunController } from './SkySunShader';
 import { createVaporwaveTerrain, getTerrainHeight, TerrainController } from './TerrainShader';
 import { CrtPreset, PixelCrtPass } from './PixelCrtPass';
-import { createTerminalBanner, TerminalBannerController } from './TerminalBanner';
+import { VirtualFs } from '../terminal/VirtualFs';
+import {
+  executeShellCommand,
+  ShellEvent,
+  StyledLine,
+} from '../terminal/ShellCommands';
+import { TERMINAL_COLS, TerminalRenderer } from '../terminal/TerminalRenderer';
+import { InputController } from '../interaction/InputController';
 
 export type SceneMode = 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT';
 export type ViewName = 'intro_start' | 'terminal' | 'cv_view' | 'orbit';
@@ -88,7 +95,9 @@ export class VaporwaveScene {
   private readonly pixelPass: PixelCrtPass;
   private readonly skySun: SkySunController;
   private readonly terrain: TerrainController;
-  private readonly terminalBanner: TerminalBannerController;
+  private readonly virtualFs: VirtualFs;
+  private readonly terminalRenderer: TerminalRenderer;
+  private readonly inputController: InputController;
   private readonly envTarget: THREE.WebGLRenderTarget;
   private hemiLight!: THREE.HemisphereLight;
   private keyLight!: THREE.DirectionalLight;
@@ -100,6 +109,11 @@ export class VaporwaveScene {
   private screenMaterial: THREE.MeshBasicMaterial | null = null;
   private powerLedMaterial: THREE.MeshStandardMaterial | null = null;
   private powerLedHaloMaterial: THREE.MeshBasicMaterial | null = null;
+  private keyboardRoot: THREE.Object3D | null = null;
+  private keyboardRestY = 0;
+  private keyboardDipOffset = 0;
+  private ledKeyPulse = 0;
+  private lastAmbientElapsed = 0;
   private readonly palmRoots: THREE.Object3D[] = [];
   private readonly monolithEntries: Array<{ root: THREE.Object3D; baseY: number; phase: number }> = [];
 
@@ -115,6 +129,9 @@ export class VaporwaveScene {
 
   private audioEnabled = false;
   private helpOpen = false;
+  private palette = 'vaporwave';
+  private lastCommand = 'ls';
+  private stateChangeListener: (() => void) | null = null;
 
   private readonly handleResizeBound: () => void;
   private readonly handleContextLostBound: (e: Event) => void;
@@ -159,8 +176,48 @@ export class VaporwaveScene {
     this.terrain = createVaporwaveTerrain();
     this.scene.add(this.terrain.mesh);
 
-    this.terminalBanner = createTerminalBanner();
+    this.virtualFs = new VirtualFs();
+    this.terminalRenderer = new TerminalRenderer();
     this.pixelPass = new PixelCrtPass(this.renderer, width, height);
+
+    this.inputController = new InputController({
+      canvasEl: this.renderer.domElement,
+      fs: this.virtualFs,
+      isTerminalActive: () => this.mode === 'TERMINAL' && !this.disposed,
+      getPromptPrefix: () => this.getPromptPrefix(),
+      onBufferChange: (buffer, cursorPos) => {
+        this.terminalRenderer.setInputState(buffer, cursorPos);
+        this.terminalRenderer.renderIfDirty();
+        this.render();
+      },
+      onSubmit: (commandText) => {
+        this.executeInteractiveCommand(commandText, false);
+      },
+      onInterrupt: (buffer) => {
+        this.terminalRenderer.echoCommandLine(this.getPromptPrefix(), `${buffer}^C`);
+        this.terminalRenderer.setInputState('', 0);
+        this.terminalRenderer.renderIfDirty();
+        this.render();
+      },
+      onClearScreen: () => {
+        this.terminalRenderer.clearScreen();
+        this.terminalRenderer.renderIfDirty();
+        this.render();
+      },
+      onScroll: (deltaLines) => {
+        this.terminalRenderer.scrollLines(deltaLines);
+        this.terminalRenderer.renderIfDirty();
+        this.render();
+      },
+      onPrintCandidates: (lines: StyledLine[]) => {
+        this.terminalRenderer.appendLines(lines);
+        this.terminalRenderer.renderIfDirty();
+        this.render();
+      },
+      onKeystrokeFeedback: () => {
+        this.triggerKeyFeedback();
+      },
+    });
 
     this.handleResizeBound = () => this.onResize();
     this.handleContextLostBound = (e: Event) => {
@@ -364,6 +421,10 @@ export class VaporwaveScene {
     workstation.name = 'RetroWorkstation';
     workstation.position.set(0, 0, 0);
     workstation.traverse((obj) => {
+      if (obj.name === 'MechanicalKeyboard') {
+        this.keyboardRoot = obj;
+        this.keyboardRestY = obj.position.y;
+      }
       if (!(obj instanceof THREE.Mesh)) return;
 
       if (obj.name === 'ScreenSurface') {
@@ -375,12 +436,12 @@ export class VaporwaveScene {
         } else if (oldMat) {
           oldMat.dispose();
         }
-        this.terminalBanner.texture.anisotropy = Math.min(
+        this.terminalRenderer.texture.anisotropy = Math.min(
           4,
           this.renderer.capabilities.getMaxAnisotropy()
         );
         this.screenMaterial = new THREE.MeshBasicMaterial({
-          map: this.terminalBanner.texture,
+          map: this.terminalRenderer.texture,
         });
         obj.material = this.screenMaterial;
         return;
@@ -464,21 +525,115 @@ export class VaporwaveScene {
     this.applyCameraPreset('terminal');
     this.updateAmbient(0);
     this.render();
+    this.inputController.focus();
     this.startLoop();
   }
 
+  private getPromptPrefix(): string {
+    return `johan@lindell:${this.virtualFs.getDisplayCwd()}$ `;
+  }
+
+  public setOnStateChange(listener: (() => void) | null): void {
+    this.stateChangeListener = listener;
+  }
+
+  public triggerKeyFeedback(): void {
+    this.keyboardDipOffset = 0.004;
+    this.ledKeyPulse = 0.55;
+  }
+
+  private handleShellEvent(event: ShellEvent): void {
+    if (event.type === 'clear') {
+      this.terminalRenderer.clearScreen();
+    } else if (event.type === 'mode_change' && event.mode === 'ORBIT') {
+      this.setView('orbit');
+    } else if (event.type === 'open_url') {
+      try {
+        window.open(event.url, '_blank', 'noopener,noreferrer');
+      } catch {
+        // Ignore popup restrictions
+      }
+    }
+
+    window.dispatchEvent(new CustomEvent('lindell:shell-event', { detail: event }));
+    this.stateChangeListener?.();
+  }
+
+  private executeInteractiveCommand(rawCommand: string, pushToHistory: boolean): string {
+    const promptBefore = this.getPromptPrefix();
+    const trimmed = rawCommand.trim();
+
+    if (pushToHistory && trimmed) {
+      this.inputController.pushHistory(trimmed);
+    }
+    if (trimmed) {
+      this.lastCommand = trimmed;
+    }
+
+    this.terminalRenderer.echoCommandLine(promptBefore, rawCommand);
+
+    let resultPlainText = '';
+    if (trimmed) {
+      const result = executeShellCommand(rawCommand, {
+        fs: this.virtualFs,
+        history: this.inputController.getHistory(),
+        palette: this.palette,
+        crtPreset: this.pixelPass.getPreset(),
+        columns: TERMINAL_COLS,
+        emitEvent: (ev) => this.handleShellEvent(ev),
+      });
+      resultPlainText = result.plainText;
+      if (!result.cleared && result.lines.length > 0) {
+        this.terminalRenderer.appendLines(result.lines);
+      }
+    }
+
+    this.terminalRenderer.setPromptPrefix(this.getPromptPrefix());
+    this.terminalRenderer.setInputState('', 0);
+    this.terminalRenderer.renderIfDirty();
+    this.render();
+    return resultPlainText;
+  }
+
+  public runCommand(cmd: string): string {
+    return this.executeInteractiveCommand(cmd, true);
+  }
+
+  public getTerminalText(): string {
+    return this.terminalRenderer.getBufferText();
+  }
+
   private updateAmbient(elapsed: number): void {
+    const dt = Math.max(0, elapsed - this.lastAmbientElapsed);
+    this.lastAmbientElapsed = elapsed;
+
+    if (dt > 0) {
+      this.keyboardDipOffset *= Math.exp(-dt * 28);
+      if (this.keyboardDipOffset < 0.00005) this.keyboardDipOffset = 0;
+
+      this.ledKeyPulse *= Math.exp(-dt * 18);
+      if (this.ledKeyPulse < 0.005) this.ledKeyPulse = 0;
+    }
+
+    if (this.keyboardRoot) {
+      this.keyboardRoot.position.y = this.keyboardRestY - this.keyboardDipOffset;
+    }
+
     this.skySun.update(elapsed);
-    this.terminalBanner.update(elapsed);
+    this.terminalRenderer.update(elapsed);
 
     // Sync all idle oscillators to exact integer harmonics of a 3.0s loop (2*PI / 3.0)
     const loopOmega = (2 * Math.PI) / 3.0;
 
     if (this.powerLedMaterial) {
-      this.powerLedMaterial.emissiveIntensity = 1.45 + Math.sin(elapsed * loopOmega * 2.0) * 0.35;
+      this.powerLedMaterial.emissiveIntensity =
+        1.45 + Math.sin(elapsed * loopOmega * 2.0) * 0.35 + this.ledKeyPulse;
     }
     if (this.powerLedHaloMaterial) {
-      this.powerLedHaloMaterial.opacity = 0.85 + Math.sin(elapsed * loopOmega * 2.0) * 0.15;
+      this.powerLedHaloMaterial.opacity = Math.min(
+        1.0,
+        0.85 + Math.sin(elapsed * loopOmega * 2.0) * 0.15 + this.ledKeyPulse * 0.25
+      );
     }
     for (let i = 0; i < this.palmRoots.length; i++) {
       this.palmRoots[i].rotation.z = Math.sin(elapsed * loopOmega + i * 0.9) * 0.055;
@@ -573,6 +728,7 @@ export class VaporwaveScene {
       this.mode = 'ORBIT';
     } else {
       this.mode = 'TERMINAL';
+      this.inputController.focus();
     }
     this.render();
     return true;
@@ -597,7 +753,16 @@ export class VaporwaveScene {
 
   public reset(): void {
     this.elapsedSeconds = 0;
-    this.terminalBanner.reset();
+    this.lastAmbientElapsed = 0;
+    this.keyboardDipOffset = 0;
+    this.ledKeyPulse = 0;
+    if (this.keyboardRoot) {
+      this.keyboardRoot.position.y = this.keyboardRestY;
+    }
+    this.virtualFs.reset();
+    this.lastCommand = 'ls';
+    this.inputController.reset();
+    this.terminalRenderer.reset();
     this.applyCameraPreset('terminal');
     this.mode = 'TERMINAL';
     this.helpOpen = false;
@@ -608,13 +773,13 @@ export class VaporwaveScene {
   public getState(): SceneStateSnapshot {
     return {
       mode: this.mode,
-      palette: 'vaporwave',
+      palette: this.palette,
       crtPreset: this.pixelPass.getPreset(),
-      cwd: '/home/johan',
+      cwd: this.virtualFs.getCwd(),
       audioEnabled: this.audioEnabled,
       helpOpen: this.helpOpen,
       cvVisible: false,
-      lastCommand: 'ls',
+      lastCommand: this.lastCommand,
     };
   }
 
@@ -703,9 +868,10 @@ export class VaporwaveScene {
     }
     this.loadedModels.length = 0;
 
+    this.inputController.dispose();
     this.skySun.dispose();
     this.terrain.dispose();
-    this.terminalBanner.dispose();
+    this.terminalRenderer.dispose();
     this.pixelPass.dispose();
     this.envTarget.dispose();
     this.keyLight.dispose();

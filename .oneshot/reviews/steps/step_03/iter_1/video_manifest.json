@@ -1,0 +1,35 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_03/iter_1",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_03/iter_1/terminal_typing.mp4",
+      "label": "terminal_typing",
+      "encoded": true,
+      "source_frames": 32,
+      "loop_count": 1,
+      "encoded_frames": 32,
+      "source_fps": 12.0,
+      "playback_speed": 0.593,
+      "realtime_duration_sec": 2.667,
+      "duration_sec": 4.5,
+      "size_bytes": 85498,
+      "sha256": "70c97159dea872a6c31d2befe49dfe9d6cb50f9b55f31fb07a8d6a42171520a3",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 0.000742,
+      "max_frame_diff": 0.008474,
+      "min_frame_diff": 3e-06,
+      "static_frame_pairs": 9,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": null,
+      "loop_seam_ratio": null,
+      "warnings": [],
+      "description": "Live typing, Tab autocomplete, neofetch & ls -la execution with keyboard micro-dip and PowerLED pulse",
+      "loop": false
+    }
+  ],
+  "warnings": []
+}

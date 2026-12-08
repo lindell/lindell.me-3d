@@ -15,7 +15,7 @@
 | :--- | :--- | :--- | :--- | :---: | :---: | :--- |
 | `step_01` | Core 3D Stage, Primary Hero Workstation & Initial Look-Dev | Mandatory Step 1 | passed | 2 | 2 | Vite+TS+Three.js bootstrap, terrain, sky/sun, workstation+landmarks, pixel/CRT post-pass, 33 drawCalls, 0 leaks |
 | `step_02` | Pure Visual Fidelity Gate | `VISUAL_FIDELITY_GATE` | passed | 4 | 5 | 5/5 MATCH Brutal Art Director Mode; 4 Blender asset revisions (workstation, monolith, palm x2); 0 findings |
-| `step_03` | Interactive POSIX-Style Terminal & Virtual Filesystem | Routine (`4/3`) | pending | - | - | Custom TS VFS, POSIX shell parser (pipes/redirects), built-in commands, CanvasTexture terminal, unit tests |
+| `step_03` | Interactive POSIX-Style Terminal & Virtual Filesystem | Routine (`4/3`) | passed | 2 | 1 | Custom TS VFS, POSIX shell (pipes/redirects), full commands, CanvasTexture terminal, 4/4 tests green |
 | `step_04` | Cinematic Swoop-In Intro, 90° Floating Live CV & Orbit Mode | `MAJOR_VISUAL_STEP` | pending | - | - | Rapid far-horizon swoop-in, `CSS3DRenderer` floating `https://lindell.me` CV, `OrbitControls`, raycast return |
 | `step_05` | World Commands, Quick-Command Help Drawer, Mobile & Audio | Routine (`4/3`) | pending | - | - | `palette` & `crt` runtime controls, `[HELP]` drawer, `390x844` mobile layout, procedural Web Audio |
 | `step_06` | Final Polish, End-to-End Regression & Showcase Verification | Final Step (W2 Brutal) | pending | - | - | Full desktop + mobile + MP4 showcase capture, complete end-to-end verification |
