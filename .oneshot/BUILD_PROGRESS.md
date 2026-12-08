@@ -8,12 +8,12 @@
 | `floating_monolith` | `blender_3d` | Standard (`4/3`) | passed | 1 | 0 (skipped) | 8 tris, 2.9KB, centered origin, flat-shaded two-tone lavender octahedron |
 
 ## Phase 3.5 — Assembly Preview Check
-- Status: `pending`
+- Status: `passed` (`assembly_comparison.png` verified against `concepts/hero_mockup.png`; ground-truth Three.js screen center `[0, 0.935, 0.091]`, recommended terminal camera `[0, 0.92, 1.78]` -> `[0, 0.78, 0]`)
 
 ## Implementation Steps (Phase 4)
 | Step | Title | Tags | Status | Wave 1 Iters | Wave 2 Iters | Notes |
 | :--- | :--- | :--- | :--- | :---: | :---: | :--- |
-| `step_01` | Core 3D Stage, Primary Hero Workstation & Initial Look-Dev | Mandatory Step 1 | pending | - | - | Vite+TS+Three.js bootstrap, terrain, sky/sun, workstation+landmarks, pixel/CRT post-pass, initial HUD/screen |
+| `step_01` | Core 3D Stage, Primary Hero Workstation & Initial Look-Dev | Mandatory Step 1 | passed | 2 | 2 | Vite+TS+Three.js bootstrap, terrain, sky/sun, workstation+landmarks, pixel/CRT post-pass, 33 drawCalls, 0 leaks |
 | `step_02` | Pure Visual Fidelity Gate | `VISUAL_FIDELITY_GATE` | pending | - | - | Brutal Art Director Mode (`6/6`), zero new features, Blender `[ASSET_REVISION]` allowed |
 | `step_03` | Interactive POSIX-Style Terminal & Virtual Filesystem | Routine (`4/3`) | pending | - | - | Custom TS VFS, POSIX shell parser (pipes/redirects), built-in commands, CanvasTexture terminal, unit tests |
 | `step_04` | Cinematic Swoop-In Intro, 90° Floating Live CV & Orbit Mode | `MAJOR_VISUAL_STEP` | pending | - | - | Rapid far-horizon swoop-in, `CSS3DRenderer` floating `https://lindell.me` CV, `OrbitControls`, raycast return |

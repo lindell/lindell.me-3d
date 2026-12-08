@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Johan Lindell — lindell.me</title>
+  </head>
+  <body>
+    <div id="app" aria-label="3D Vaporwave Workstation"></div>
+
+    <div id="ui-overlay">
+      <nav id="hud-bar" aria-label="Viewport controls">
+        <button
+          type="button"
+          class="hud-pill"
+          data-action="orbit"
+          aria-pressed="false"
+        >LOOK AROUND</button>
+        <button
+          type="button"
+          class="hud-pill"
+          data-action="help"
+          aria-pressed="false"
+        >HELP</button>
+        <button
+          type="button"
+          class="hud-pill"
+          data-action="audio"
+          aria-pressed="false"
+        >AUDIO</button>
+      </nav>
+    </div>
+
+    <div id="loading-overlay" role="status" aria-live="polite">
+      <div class="loading-box">
+        <div class="loading-label">BOOTING LINDELL.ME...</div>
+        <div class="loading-track">
+          <div id="loading-bar" class="loading-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="webgl-fallback" hidden>
+      <div class="fallback-card">
+        <h1>LINDELL.ME OS v1.0</h1>
+        <p>WebGL2 hardware or software rendering is unavailable in this browser.</p>
+        <a href="https://lindell.me" target="_blank" rel="noopener noreferrer">
+          OPEN LINDELL.ME CV
+        </a>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

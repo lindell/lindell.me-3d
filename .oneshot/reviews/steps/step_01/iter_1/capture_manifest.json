@@ -1,0 +1,143 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_01/iter_1",
+  "viewport": "1280x720",
+  "title": "Johan Lindell — lindell.me",
+  "has_oneshot_bridge": true,
+  "metrics": {
+    "fps": 60,
+    "drawCalls": 1,
+    "triangles": 2,
+    "geometries": 22,
+    "textures": 4,
+    "programs": 6,
+    "renderWidth": 480,
+    "renderHeight": 270,
+    "cameraPosition": [
+      0,
+      0.9,
+      1.68
+    ],
+    "cameraTarget": [
+      0,
+      0.8,
+      0
+    ],
+    "loadedAssets": [
+      "retro_workstation",
+      "vaporwave_palm",
+      "floating_monolith"
+    ],
+    "activeAnimations": [
+      "power_led_pulse",
+      "palm_sway",
+      "monolith_hover",
+      "cursor_blink"
+    ]
+  },
+  "state": {
+    "mode": "TERMINAL",
+    "palette": "vaporwave",
+    "crtPreset": "mid",
+    "cwd": "/home/johan",
+    "audioEnabled": false,
+    "helpOpen": false,
+    "cvVisible": false,
+    "lastCommand": "ls"
+  },
+  "views": [
+    {
+      "name": "view_main.png",
+      "viewport": "1280x720",
+      "mean": 121.44,
+      "variance": 4961.35,
+      "is_blank": false
+    },
+    {
+      "name": "view_intro_start.png",
+      "preset": "intro_start",
+      "mean": 140.3,
+      "variance": 3572.36,
+      "is_blank": false
+    },
+    {
+      "name": "view_terminal.png",
+      "preset": "terminal",
+      "mean": 121.45,
+      "variance": 4961.59,
+      "is_blank": false
+    },
+    {
+      "name": "view_cv_view.png",
+      "preset": "cv_view",
+      "mean": 136.86,
+      "variance": 4869.12,
+      "is_blank": false
+    },
+    {
+      "name": "view_orbit.png",
+      "preset": "orbit",
+      "mean": 114.55,
+      "variance": 5408.74,
+      "is_blank": false
+    },
+    {
+      "name": "view_orbit_right.png",
+      "cameraPosition": [
+        1.68,
+        2,
+        1.0287033112837766e-16
+      ],
+      "mean": 100.9,
+      "variance": 5285.91,
+      "is_blank": false
+    },
+    {
+      "name": "view_orbit_back.png",
+      "cameraPosition": [
+        2.0574066225675533e-16,
+        2,
+        -1.68
+      ],
+      "mean": 100.13,
+      "variance": 4512.33,
+      "is_blank": false
+    },
+    {
+      "name": "view_orbit_left.png",
+      "cameraPosition": [
+        -1.68,
+        2,
+        1.0287033112837766e-16
+      ],
+      "mean": 98.31,
+      "variance": 4693.69,
+      "is_blank": false
+    },
+    {
+      "name": "view_orbit_high.png",
+      "cameraPosition": [
+        1.1879393923933996,
+        2,
+        1.1879393923933999
+      ],
+      "mean": 106.99,
+      "variance": 5374.87,
+      "is_blank": false
+    }
+  ],
+  "video_clips": [
+    {
+      "name": "main_motion",
+      "label": "main_motion",
+      "fps": 20,
+      "loop": true,
+      "frames": 24,
+      "description": "Default Three.js scene ambient/active motion capture"
+    }
+  ],
+  "console_error_count": 0,
+  "console_warning_count": 0,
+  "page_error_count": 0,
+  "network_failure_count": 0,
+  "console_warnings": []
+}

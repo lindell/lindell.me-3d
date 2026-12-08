@@ -1,0 +1,8 @@
+[smoke] Loaded server at http://127.0.0.1:44528 (dist=/home/lindell/DevZone/lindell_me_3d/dist)
+[smoke] Title: Johan Lindell — lindell.me
+[smoke] Bridge ready: true
+[smoke] Canvas: 1280x720 (css 1280x720)
+[smoke] Metrics: drawCalls=33 triangles=40316 geometries=20 textures=4 loadedAssets=3
+[smoke] Frame stats: mean=114.81 variance=4501.41 is_blank=false
+[smoke] Lifecycle reset GPU check: geometries 20->20, textures 4->4
+SMOKE_PASS: Three.js site booted cleanly with active WebGL2 rendering and zero errors.

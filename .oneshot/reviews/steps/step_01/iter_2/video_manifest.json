@@ -1,0 +1,39 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_01/iter_2",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/reviews/steps/step_01/iter_2/main_motion.mp4",
+      "label": "main_motion",
+      "encoded": true,
+      "source_frames": 24,
+      "loop_count": 2,
+      "encoded_frames": 48,
+      "source_fps": 20.0,
+      "playback_speed": 0.533,
+      "realtime_duration_sec": 2.4,
+      "duration_sec": 4.5,
+      "size_bytes": 56217,
+      "sha256": "812250e4f193d8a85d941a4bdd3d650a277613bf4780ffe96f2abb1d14e2ca09",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 3.8e-05,
+      "max_frame_diff": 0.000138,
+      "min_frame_diff": 1.6e-05,
+      "static_frame_pairs": 21,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": 0.000327,
+      "loop_seam_ratio": 8.657,
+      "warnings": [
+        "MOSTLY_STATIC: 21/23 consecutive frame pairs have zero motion"
+      ],
+      "description": "Default Three.js scene ambient/active motion capture",
+      "loop": true
+    }
+  ],
+  "warnings": [
+    "main_motion.mp4: MOSTLY_STATIC: 21/23 consecutive frame pairs have zero motion"
+  ]
+}
