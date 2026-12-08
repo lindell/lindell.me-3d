@@ -1,0 +1,126 @@
+{
+  "file": "/home/lindell/DevZone/lindell_me_3d/public/assets/models/vaporwave_palm.glb",
+  "glb_bytes": 43968,
+  "gltf_version": 2,
+  "extensions_used": [],
+  "axis_convention": "glTF +Y up (Blender (x, y, z) -> Three.js (x, z, -y); Blender -Y -> Three.js +Z front)",
+  "nodes": [
+    "PalmFronds",
+    "PalmTrunk"
+  ],
+  "camera_count": 0,
+  "light_count": 0,
+  "leaked_studio_nodes": [],
+  "mesh_triangle_counts": {
+    "PalmFrondsMesh": 368,
+    "PalmTrunkMesh": 214
+  },
+  "total_triangles": 582,
+  "bounds_yup": {
+    "min": [
+      -1.05906,
+      0.0,
+      -1.15911
+    ],
+    "max": [
+      1.33644,
+      4.6368,
+      1.17843
+    ],
+    "size": [
+      2.3955,
+      4.6368,
+      2.33754
+    ]
+  },
+  "mesh_quality": {
+    "audited_triangles": 582,
+    "degenerate_triangles": 0,
+    "sliver_triangles": 0,
+    "non_manifold_edges": 0,
+    "smooth_shaded_triangles": 0,
+    "is_fully_flat_shaded": true
+  },
+  "materials": [
+    {
+      "name": "Mat_PalmFrond",
+      "baseColorFactor_linear": [
+        0.09306,
+        0.02416,
+        0.18782,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#562B78",
+      "roughnessFactor": 0.85,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_PalmFrondTip",
+      "baseColorFactor_linear": [
+        0.14703,
+        0.03689,
+        0.27468,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#6B368F",
+      "roughnessFactor": 0.85,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_PalmTrunk",
+      "baseColorFactor_linear": [
+        0.04374,
+        0.01033,
+        0.08866,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#3B1A54",
+      "roughnessFactor": 0.85,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    }
+  ],
+  "images": [],
+  "animations": [],
+  "warnings": [],
+  "asset_id": "vaporwave_palm",
+  "forward_axis_three": "+Z"
+}

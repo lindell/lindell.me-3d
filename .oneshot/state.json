@@ -62,8 +62,8 @@
         "/home/lindell/DevZone/lindell_me_3d/concepts/environment_style.png",
         "/home/lindell/DevZone/lindell_me_3d/concepts/hero_mockup.png"
       ],
-      "status": "pending",
-      "w1_iters": 0,
+      "status": "passed",
+      "w1_iters": 2,
       "w2_iters": 0
     },
     {

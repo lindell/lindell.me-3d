@@ -4,7 +4,7 @@
 | Asset ID | Type | Tier | Status | Wave 1 Iters | Wave 2 Iters | Notes |
 | :--- | :--- | :--- | :--- | :---: | :---: | :--- |
 | `retro_workstation` | `blender_3d` | Hero (`6/6`, W2 mandatory) | pending | - | - | Chunky CRT monitor, floppy slot, mint LED, keyboard + coiled cord, stepped lavender pedestal |
-| `vaporwave_palm` | `blender_3d` | Standard (`4/3`) | pending | - | - | Distant low-poly dark-violet palm silhouette landmark |
+| `vaporwave_palm` | `blender_3d` | Standard (`4/3`) | passed | 2 | 0 (skipped) | 582 tris, 44KB, bottom-center Y=0, 4.65m dark-violet palm silhouette |
 | `floating_monolith` | `blender_3d` | Standard (`4/3`) | passed | 1 | 0 (skipped) | 8 tris, 2.9KB, centered origin, flat-shaded two-tone lavender octahedron |
 
 ## Phase 3.5 — Assembly Preview Check

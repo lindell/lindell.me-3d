@@ -78,5 +78,111 @@
     ],
     "animations": [],
     "warnings": []
+  },
+  "vaporwave_palm": {
+    "export_path": "public/assets/models/vaporwave_palm.glb",
+    "glb_bytes": 44012,
+    "forward_axis_three": "+Z",
+    "bounds_yup": {
+      "min": [
+        -1.05906,
+        0.0,
+        -1.15911
+      ],
+      "max": [
+        1.33644,
+        4.64766,
+        1.17843
+      ],
+      "size": [
+        2.3955,
+        4.64766,
+        2.33754
+      ]
+    },
+    "total_triangles": 582,
+    "named_nodes": [
+      "PalmFronds",
+      "PalmTrunk"
+    ],
+    "materials": [
+      {
+        "name": "Mat_PalmFrond",
+        "baseColorFactor_linear": [
+          0.09306,
+          0.02416,
+          0.18782,
+          1.0
+        ],
+        "baseColor_srgb_hex": "#562B78",
+        "roughnessFactor": 0.85,
+        "metallicFactor": 0.0,
+        "doubleSided": false,
+        "alphaMode": "OPAQUE",
+        "emissiveFactor_linear": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "emissive_srgb_hex": null,
+        "emissiveStrength": 0.0,
+        "baseColorTexture": null,
+        "metallicRoughnessTexture": null,
+        "normalTexture": null,
+        "emissiveTexture": null
+      },
+      {
+        "name": "Mat_PalmFrondTip",
+        "baseColorFactor_linear": [
+          0.14703,
+          0.03689,
+          0.27468,
+          1.0
+        ],
+        "baseColor_srgb_hex": "#6B368F",
+        "roughnessFactor": 0.85,
+        "metallicFactor": 0.0,
+        "doubleSided": false,
+        "alphaMode": "OPAQUE",
+        "emissiveFactor_linear": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "emissive_srgb_hex": null,
+        "emissiveStrength": 0.0,
+        "baseColorTexture": null,
+        "metallicRoughnessTexture": null,
+        "normalTexture": null,
+        "emissiveTexture": null
+      },
+      {
+        "name": "Mat_PalmTrunk",
+        "baseColorFactor_linear": [
+          0.04374,
+          0.01033,
+          0.08866,
+          1.0
+        ],
+        "baseColor_srgb_hex": "#3B1A54",
+        "roughnessFactor": 0.85,
+        "metallicFactor": 0.0,
+        "doubleSided": false,
+        "alphaMode": "OPAQUE",
+        "emissiveFactor_linear": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "emissive_srgb_hex": null,
+        "emissiveStrength": 0.0,
+        "baseColorTexture": null,
+        "metallicRoughnessTexture": null,
+        "normalTexture": null,
+        "emissiveTexture": null
+      }
+    ],
+    "animations": [],
+    "warnings": []
   }
 }
