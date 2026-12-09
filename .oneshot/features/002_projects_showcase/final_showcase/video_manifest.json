@@ -1,0 +1,35 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/002_projects_showcase/final_showcase",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/002_projects_showcase/final_showcase/projects_pan.mp4",
+      "label": "projects_pan",
+      "encoded": true,
+      "source_frames": 124,
+      "loop_count": 1,
+      "encoded_frames": 124,
+      "source_fps": 24.0,
+      "playback_speed": 1.0,
+      "realtime_duration_sec": 5.167,
+      "duration_sec": 5.167,
+      "size_bytes": 559427,
+      "sha256": "84a5c4a38270ec9622bd19c316bb3a99360417a66086441022f33d615eb4eb00",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 0.018525,
+      "max_frame_diff": 0.142979,
+      "min_frame_diff": 2e-06,
+      "static_frame_pairs": 9,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": null,
+      "loop_seam_ratio": null,
+      "warnings": [],
+      "description": "TERMINAL -> 0.85s 90-deg right pan -> 3.0s floating bob + live CODE128 clock ticking (16:29:12..16:29:15) -> 0.85s return to TERMINAL",
+      "loop": false
+    }
+  ],
+  "warnings": []
+}

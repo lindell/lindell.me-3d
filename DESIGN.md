@@ -3,10 +3,10 @@
 ## 1. Overview & Vision
 - **Elevator Pitch:** An interactive, low-resolution vaporwave 3D personal homepage for Johan Lindell (`lindell.me`). On load, the camera starts far out on a rolling checkered vaporwave horizon and rapidly swoops straight into a chunky retro CRT workstation hosting a working Linux-like terminal; viewing files and running commands triggers real 3D scene transformations and external actions—most notably rotating the camera 90° left to suspend the live `https://lindell.me` CV floating in mid-air until closed.
 - **Site Archetype:** Interactive 3D Spatial Portfolio / Retro Terminal Workstation
-- **Target Scope:** Far-horizon swoop-in intro -> zoomed-in ~80% CRT interactive Linux terminal (custom TypeScript virtual filesystem + POSIX-style shell rendered onto the 3D CRT mesh) -> 90° left camera pan to a gently levitating live `https://lindell.me` iframe (`CSS3DRenderer`) -> `[LOOK AROUND]` 360° orbit inspection mode -> clickable `[HELP]` quick-command drawer -> 3 vaporwave lighting palettes (`vaporwave`, `midnight`, `sunset`), 3 CRT pixelation presets (`low`, `mid`, `high`), and procedural Web Audio retro soundscape.
+- **Target Scope:** Far-horizon swoop-in intro -> zoomed-in ~80% CRT interactive Linux terminal (custom TypeScript virtual filesystem + POSIX-style shell rendered onto the 3D CRT mesh) -> 90° left camera pan to a gently levitating live `https://lindell.me` iframe (`CSS3DRenderer`) -> symmetric 90° right camera pan (`PROJECTS_VIEW`) to four independently floating dark-violet 3D project cards featuring a live updating scannable CODE128B barcode clock (`JsBarcode`, `multi-gitter`, `sr-restored`, `Home Assistant`) -> `[LOOK AROUND]` 360° orbit inspection mode -> clickable `[HELP]` quick-command drawer -> 3 vaporwave lighting palettes (`vaporwave`, `midnight`, `sunset`), 3 CRT pixelation presets (`low`, `mid`, `high`), and procedural Web Audio retro soundscape.
 - **Stack:** Vite + TypeScript (`strict: true`) + Three.js (WebGL2 + `CSS3DRenderer`) + Modular HTML/CSS
 - **Target Viewports:** Desktop `1280x720` (16:9) + Responsive Mobile `390x844` (portrait)
-- **Rendering Pipeline:** `3D (Blender -> public/assets/models/*.glb)` + procedural Three.js vaporwave terrain/sky/sun + full-screen low-res pixelation & CRT scanline WebGL post-processing + Three.js `CanvasTexture` terminal + Three.js `CSS3DRenderer` floating live CV + procedural Web Audio API.
+- **Rendering Pipeline:** `3D (Blender -> public/assets/models/*.glb)` + procedural Three.js vaporwave terrain/sky/sun + full-screen low-res pixelation & CRT scanline WebGL post-processing + Three.js `CanvasTexture` terminal + Three.js `CSS3DRenderer` floating live CV & 4-card projects showcase + local TypeScript CODE128B SVG barcode clock + procedural Web Audio API.
 - **Primary Hero Subject:** Chunky low-poly 1980s retro CRT workstation (boxy warm-grey CRT monitor with recessed screen bezel, tiny glowing mint power LED, floppy slot, separate chunky beige mechanical keyboard + coiled cord) resting on a solid stepped matte lavender pedestal (`retro_workstation.glb`).
 
 ---
@@ -70,13 +70,12 @@
     - Custom TypeScript in-memory **read/write virtual filesystem** + **POSIX-style shell parser** rendered directly to an offscreen `Canvas2D` -> Three.js `CanvasTexture` mapped onto `ScreenSurface`.
     - Supports cursor line editing (`Left`, `Right`, `Home`, `End`, `Backspace`, `Delete`), `Up`/`Down` command history, `Tab` autocomplete (commands + relative/absolute paths), `Ctrl+C` (cancel current input line), `Ctrl+L` (clear screen), mouse-wheel / `Shift+PageUp`/`Shift+PageDown` scrollback buffer (up to 200 lines), single/double quotes, **pipes (`|`)**, and **output redirection (`>`, `>>`)**.
     - **Built-in Linux Commands:**
-      - `ls` (supports `-l`, `-a`, `-la`, directory args), `cd` (supports `~`, `..`, `-`, absolute/relative paths), `pwd`, `cat` (supports multiple files & `--raw`), `open` (alias `xdg-open`), `tree`, `grep` (supports `-i`, regex/substring, stdin pipe or file), `find` (supports `-name`), `echo`, `mkdir`, `touch`, `rm` (supports `-r`/`-rf`, protects root `/`), `clear`, `whoami`, `uname` (`-a`), `history`, `help`, `man <cmd>`, `neofetch`.
+      - `ls` (supports `-l`, `-a`, `-la`, directory args), `cd` (supports `~`, `..`, `-`, absolute/relative paths), `pwd`, `cat` (supports multiple files & `--raw`), `open` (alias `xdg-open`), `cv`, `projects`, `tree`, `grep` (supports `-i`, regex/substring, stdin pipe or file), `find` (supports `-name`), `echo`, `mkdir`, `touch`, `rm` (supports `-r`/`-rf`, protects root `/`), `clear`, `whoami`, `uname` (`-a`), `history`, `help`, `man <cmd>`, `neofetch`.
     - **Portfolio & 3D-World-Triggering Commands + Action-on-View Files:**
       - **Action-on-View rule:** Running `cat` OR `open` on special action files triggers their 3D or external action immediately (unless piped into another command like `cat cv.html | grep Google` or invoked with `cat --raw <file>`, in which case plain text is emitted cleanly to stdout!).
       - `cv` / `cat cv.html` / `open cv.html` -> Transitions to **`CV_VIEW`** mode: smoothly pans camera **90° left** over `0.85s` and levitates the live `https://lindell.me` `<iframe>` floating in 3D space until closed!
+      - `projects` / `cat projects` / `open projects` / `cat|open projects/<file>.md` (`jsbarcode.md`, `multi-gitter.md`, `sr-restored.md`, `home-assistant.md`) -> Transitions to **`PROJECTS_VIEW`** mode: smoothly pans camera **90° right** over `0.85s` to reveal 4 independently floating glowing dark-violet 3D project cards (`JsBarcode` with live scannable CODE128B barcode clock, `multi-gitter`, `sr-restored`, and `Home Assistant` with `SVT Play ↗` & `TV4 Play ↗` pills). Opening a specific `.md` file adds a brief `1.2s` focus highlight pulse on that card while keeping all 4 cards visible. `ls projects`, `cd projects`, `cat --raw projects/<file>.md`, and piped `cat projects/<file>.md | grep ...` strictly stay in-terminal.
       - `cat about.txt` / `open about.txt` -> Prints Johan Lindell's real bio directly in the terminal (Software Engineer at Google in Stockholm, 15+ years building digital products, WebRTC & video conferencing, MSc Programming & Algorithms at Linköping University).
-      - `projects/multi-gitter.md` -> `cat` prints project summary + GitHub URL in terminal; `open projects/multi-gitter.md` opens `https://github.com/lindell/multi-gitter` in a new tab (`noopener,noreferrer`) and prints confirmation.
-      - `projects/jsbarcode.md` -> `cat` prints project summary + GitHub URL in terminal; `open projects/jsbarcode.md` opens `https://github.com/lindell/JsBarcode` in a new tab and prints confirmation.
       - `links/github.url`, `links/linkedin.url`, `links/email.url` -> `cat` OR `open` triggers external open (`https://github.com/lindell`, `https://www.linkedin.com/in/johan-lindell/`, `mailto:johan@lindell.me`) and logs `[OPENING] <url>` in the terminal (with clickable fallback link hint if browser popup blocker intervenes).
       - `/tmp/secrets.txt` *(hidden Easter egg, omitted from `#help-drawer`)* -> `cat` OR `open` (when not piped and without `--raw`) triggers **`SECRETS_TRAP`** mode: a `9.4s` cinematic horror-vaporwave sequence where the scene and CRT monitor slowly fade to pitch-black `#05020A`, ominous procedural Web Audio starts, glowing inward-slanted pixelated square eyes materialize and blink 3 times while `"Are you trying to steal?!"` glows and fades out, a giant shadowed low-poly mouth opens beneath the eyes and lunges forward to swallow the camera into blackout, and the workstation automatically reboots via the `1.35s` intro swoop with `[CONNECTION RESET BY GUARDIAN] Nice try.` (`Esc` aborts cleanly at any point; `cat --raw /tmp/secrets.txt` or piping outputs classified decoy text safely).
       - `look` / `orbit` -> Enters **`ORBIT`** mode (same as clicking `[LOOK AROUND]`).
@@ -92,18 +91,23 @@
     - A Three.js `CSS3DObject` (rendered by `CSS3DRenderer` synchronized to the exact WebGL camera) fades and rises gently into mid-air along the `-X` view axis (`pos: [-2.15, 1.15, 1.48]`, facing `+X` toward the camera with a subtle `±1.5°` gentle floating tilt + `±0.025m` vertical levitation bob).
     - Contains a styled vaporwave glowing frame: top dark-violet bar (`#0D0618`) with `lindell.me — CV` on the left and `[OPEN FULL]` (`window.open('https://lindell.me', '_blank', 'noopener,noreferrer')`) + `[CLOSE · ESC]` buttons on the right, framing a **live scrollable `<iframe src="https://lindell.me" title="Johan Lindell CV">`**. (Intentionally **no** offline fallback snapshot—`https://lindell.me` is the single live source of truth.)
     - Clicking outside the CV frame on the vaporwave backdrop, clicking `[CLOSE · ESC]`, or pressing `Esc` smoothly closes the floating CV and rotates 90° right back to `TERMINAL` mode, automatically restoring keyboard focus to the terminal.
+  - **90° Right Floating Projects Showcase (`PROJECTS_VIEW` mode):**
+    - Camera smoothly glides **90° right** (`0.85s` `cubicInOut`) past the CRT workstation so the monitor, palm, and monolith exit off-screen left and the giant glowing vaporwave sun peeks boldly behind the upper-right `multi-gitter` card.
+    - Renders **4 independently floating dark-violet `CSS3DObject` cards** (`JsBarcode` with mint `#6CFFCC` halo & live updating scannable ISO/IEC 15417 CODE128B SVG barcode clock, `multi-gitter`, `sr-restored`, and `Home Assistant` with distinct `SVT Play ↗` & `TV4 Play ↗` pills) plus a standalone centered `CLOSE · ESC` pill, each with subtle asynchronous 3D tilt and `3.0s` harmonic levitation bob.
+    - Clicking any card or inline pill plays `ui_tick` and opens its corresponding GitHub repository in a new tab (`noopener,noreferrer`) without closing `PROJECTS_VIEW`; pressing `Esc`, clicking `CLOSE · ESC`, or clicking the open vaporwave backdrop glides cleanly back to `TERMINAL` and restores focus to `#terminal-input`.
   - **Look-Around Mode (`ORBIT` mode):**
     - Triggered by clicking `[LOOK AROUND]` HUD pill or running `look`/`orbit`.
     - Camera smoothly pulls back over `0.85s` to the 3/4 wide establishing orbit view (`pos: [-2.6, 2.2, 4.8]`, `target: [0.0, 0.95, 0.0]`) and enables damped `OrbitControls` so users can inspect the full Blender workstation (including rear CRT vents, coiled cable, stepped lavender pedestal) and rolling checkered world.
     - Clicking directly on the CRT monitor mesh (raycast hit), clicking the HUD toggle pill (which switches label to `[TERMINAL]`), or pressing `Esc` glides smoothly back (`0.75s`) into `TERMINAL` mode.
   - **Quick-Command `[HELP]` Drawer:**
-    - Clicking `[HELP]` toggles a sleek, compact retro-mono floating drawer anchored beneath the top-right HUD pills (never obscuring the CRT text center), containing one-click chips: `ls`, `cat cv.html`, `cat about.txt`, `ls projects`, `open github`, `neofetch`, `palette midnight`, `palette vaporwave`, `crt low`, `reboot`.
+    - Clicking `[HELP]` toggles a sleek, compact retro-mono floating drawer anchored beneath the top-right HUD pills (never obscuring the CRT text center), containing 12 one-click chips: `ls`, `cat cv.html`, `cat about.txt`, `projects`, `open links/github.url`, `neofetch`, `palette midnight`, `palette sunset`, `palette vaporwave`, `crt low`, `crt mid`, `reboot`.
     - Clicking any chip closes the drawer (or keeps it compact), visibly injects & executes that command in the terminal (complete with key-click SFX!) so non-technical and mobile visitors experience the full site effortlessly.
 - **State Machine / Modes:**
   - `LOADING` -> `INTRO` (auto 1.35s swoop-in) -> `TERMINAL` (default active state)
   - `TERMINAL` <-> `CV_VIEW` (triggered by `cv` / `cat cv.html` / `open cv.html`; exits via `Esc`, `[CLOSE · ESC]`, or backdrop click)
+  - `TERMINAL` <-> `PROJECTS_VIEW` (triggered by `projects`, `cat`/`open projects`, `cat`/`open projects/*.md`, or `[HELP]` chip `projects`; exits via `Esc`, `CLOSE · ESC`, or backdrop click)
   - `TERMINAL` <-> `ORBIT` (triggered by `[LOOK AROUND]` or `look`/`orbit`; exits via `Esc`, `[TERMINAL]`, or raycast click on CRT monitor)
-  - `CV_VIEW` -> `ORBIT` (if user clicks `[LOOK AROUND]` while viewing CV, CV cleanly dismisses first and camera glides to orbit view)
+  - `CV_VIEW` / `PROJECTS_VIEW` <-> `ORBIT` / `CV_VIEW` / `PROJECTS_VIEW` (mutually exclusive overlays dismiss cleanly before transitioning)
   - Any mode -> `SECRETS_TRAP` (triggered by `cat`/`open /tmp/secrets.txt`; plays `9.4s` `DARKENING -> EYES_WARNING -> MOUTH_SWALLOW -> BLACKOUT` sequence then auto-reboots via `INTRO -> TERMINAL`, or aborts cleanly to `TERMINAL` on `Esc`)
   - Any mode -> `INTRO` (triggered by `reboot` command or `window.__ONESHOT__.reset()`)
 
@@ -122,16 +126,18 @@
 | Toggle Look Around | `[data-action="orbit"]` / `look` | Glides (`0.85s` cubic ease-in-out) between `TERMINAL` and `ORBIT` (`OrbitControls`: `enableDamping=true`, `dampingFactor=0.06`, `minDistance=2.0`, `maxDistance=14.0`, `minPolarAngle=15°`, `maxPolarAngle=82°`, `enablePan=false`) |
 | Toggle Help Drawer | `[data-action="help"]` | Toggles `#help-drawer` quick-command palette |
 | Toggle Audio | `[data-action="audio"]` | Unlocks `AudioContext` on first click; toggles ambient pad + SFX ON/OFF |
-| Close Floating CV / Drawer / Orbit | `Esc` / `[data-action="close-cv"]` / backdrop click | Dismisses active overlay/mode and smoothly returns (`0.75s–0.85s`) to `TERMINAL` |
+| Close Floating CV / Projects / Drawer / Orbit | `Esc` / `[data-action="close-cv"]` / `[data-action="close-projects"]` / backdrop click | Dismisses active overlay/mode and smoothly returns (`0.75s–0.85s`) to `TERMINAL` |
+| Open Project Repository | Click `[data-project-card="<id>"]` / `[data-project-link="svt-play"\|"tv4-play"]` / `Enter` / `Space` | Plays `ui_tick` and opens the project's GitHub repository in a new tab (`noopener,noreferrer`) without closing `PROJECTS_VIEW` |
 | Open Full CV | `[data-action="open-cv"]` | Opens `https://lindell.me` in a new browser tab |
 | Return to Terminal from Orbit | Raycast click on CRT mesh | Smooth `0.75s` glide back to `TERMINAL` view |
 
 - **Camera Behavior & Named Presets:**
   - Workstation sits at world origin `(0, 0, 0)` facing `+Z` (CRT screen center at `(0.0, 1.15, 0.08)`, monitor total height with pedestal `~1.62m`).
   - **`intro_start` (Far Horizon Launch):** `pos: [0.0, 4.6, 38.0]`, `target: [0.0, 1.05, 0.0]`, `fov: 42`
-  - **`terminal` (Default Resting View — ~80% CRT Height):** `pos: [0.0, 1.15, 1.48]`, `target: [0.0, 1.12, 0.0]`, `fov: 42` (on mobile portrait `390x844`, dynamically scales camera Z to `2.35` / `fov: 46` so CRT bezel spans ~88% of narrow screen width with full keyboard & vaporwave surround visible)
-  - **`cv_view` (90° Left Pan):** `pos: [0.0, 1.15, 1.48]`, `target: [-2.15, 1.15, 1.48]`, `fov: 42` (exact 90° yaw rotation left from `terminal`; on mobile `390x844`, floating CV CSS3D scale adapts cleanly to fit 92% width × 72% height)
-  - **`orbit` (Wide 3/4 Look-Around View):** `pos: [-2.6, 2.2, 4.8]`, `target: [0.0, 0.95, 0.0]`, `fov: 42`
+  - **`terminal` (Default Resting View — ~80% CRT Height):** `pos: [0.0, 1.15, 1.48]`, `target: [0.0, 1.12, 0.0]`, `fov: 42` (on mobile portrait `390x844`, dynamically scales camera Z to `2.58` / `fov: 46` so CRT bezel spans ~88% of narrow screen width with full keyboard & vaporwave surround visible)
+  - **`cv_view` (90° Left Pan):** `pos: [-0.75, 1.14, 0.45]`, `target: [-2.42, 1.14, -1.37]`, `fov: 36` (on mobile `390x844`, floating CV CSS3D scale adapts cleanly to fit 92% width × 70% height)
+  - **`projects_view` (90° Right Pan):** `pos: [1.37, 1.07, 0.42]`, `target: [1.51, 1.11, -2.06]`, `fov: 36` (accepted by `setView('projects_view')` while `getViews()` stays `['intro_start', 'terminal', 'cv_view', 'orbit']`; on mobile `390x844`, automatically switches to the responsive `#projects-mobile-layer` scrollable vertical card stack)
+  - **`orbit` (Wide 3/4 Look-Around View):** `pos: [-0.15, 1.18, 4.15]`, `target: [-1.05, 1.06, 0.0]`, `fov: 54`
 
 ---
 
@@ -173,17 +179,20 @@
     - Positioned at `top: 16px; right: 20px; gap: 8px;`, cleanly outside the CRT silhouette.
   - **Quick-Command Drawer (`#help-drawer`):**
     - Toggled by `HELP`. Compact translucent midnight-violet card (`rgba(13, 6, 24, 0.92)`, `1px solid #FF7EB6`, `width: 260px`) anchored directly under `#hud-bar` (`top: 52px; right: 20px`).
-    - Lists clickable command chips with tiny descriptions: `ls`, `cat cv.html` (Float CV), `cat about.txt`, `ls projects/`, `open links/github.url`, `neofetch`, `palette midnight`, `palette sunset`, `palette vaporwave`, `crt low`, `crt mid`, `reboot`.
+    - Lists 12 clickable command chips with tiny descriptions: `ls`, `cat cv.html` (Float CV), `cat about.txt`, `projects` (Float Projects), `open links/github.url`, `neofetch`, `palette midnight`, `palette sunset`, `palette vaporwave`, `crt low`, `crt mid`, `reboot`.
   - **Floating CV CSS3D Panel (`#cv-floating-frame`):**
-    - Visible only in `CV_VIEW`. `680px × 580px` logical DOM dimensions scaled into 3D CSS3D units (`scale: 0.00215`) so it occupies ~78% viewport height × ~48% viewport width centered in the 90°-left frame, matching `concepts/cv_floating_view.png`.
+    - Visible only in `CV_VIEW`. `580px × 560px` logical DOM dimensions scaled into 3D CSS3D units (`scale: 0.00178`) so it occupies ~78% viewport height × ~48% viewport width centered in the 90°-left frame, matching `concepts/cv_floating_view.png`.
     - Header bar: `#0D0618` background, `lindell.me — CV` left label, `OPEN FULL` and `CLOSE · ESC` right pill buttons.
     - Body: `<iframe src="https://lindell.me" title="Johan Lindell CV" loading="eager">` with crisp white `#FAFAFA` backing, native vertical scrolling, and clickable links.
+  - **Floating Projects Showcase (`#projects-css3d-layer` / `#projects-mobile-layer`):**
+    - Visible only in `PROJECTS_VIEW`. On desktop (`aspect >= 0.85`), renders 5 independent `CSS3DObject` elements (`scale: 0.00192`, `z-index: 10`) forming a gently tilted 2×2 constellation (`JsBarcode` mint-halo hero card with live updating ISO/IEC 15417 CODE128B SVG barcode clock + `● LIVE CLOCK`, `multi-gitter`, `sr-restored`, `Home Assistant` with `SVT Play ↗` & `TV4 Play ↗` pills) plus standalone centered `CLOSE · ESC` pill.
+    - On mobile portrait (`aspect < 0.85`, e.g., `390x844`), seamlessly reparents the exact same 5 interactive DOM elements into `#projects-mobile-layer` (`z-index: 15`, vertically scrollable centered card stack beneath `#hud-bar` with transparent margins showing the open vaporwave world and zero horizontal overflow).
   - **Loading Overlay & WebGL Fallback:**
     - Minimal `#0D0618` full-screen boot loader fading out smoothly (`300ms`) right before the `INTRO` swoop begins.
     - Graceful WebGL2-unavailable fallback card displaying a clean monospace message and direct link to `https://lindell.me`.
 - **Safe Zones & Pointer-Events Hygiene:**
-  - Root `#ui-overlay` wrapper uses `pointer-events: none`; only `#hud-bar`, `#help-drawer`, and `#cv-floating-frame` enable `pointer-events: auto`.
-  - When `CV_VIEW` is inactive, the `CSS3DRenderer` container sets `pointer-events: none` and hides `#cv-floating-frame` (`visibility: hidden; opacity: 0`) so it never intercepts clicks or orbit drags.
+  - Root `#ui-overlay` wrapper uses `pointer-events: none`; only `#hud-bar`, `#help-drawer`, `#cv-floating-frame`, and active projects cards/pills enable `pointer-events: auto`.
+  - When `CV_VIEW` or `PROJECTS_VIEW` is inactive, their containers set `pointer-events: none`, `aria-hidden="true"`, and `tabindex="-1"` on controls so they never intercept clicks, focus, or orbit drags.
 - **Mobile (`390x844`) Adaptation:**
   - Camera adapts automatically on portrait aspect (`aspect < 0.85`): `terminal` camera pulls back to `z = 2.35`, `fov = 46` so the CRT monitor + bezel fills ~88% of viewport width cleanly centered vertically.
   - `#hud-bar` stays compact at `top: 12px; right: 12px` (`font-size: 10px; padding: 5px 9px`).
@@ -239,10 +248,10 @@
 - **Project Layout:**
   - `index.html`
   - `src/main.ts`
-  - `src/scene/` (`VaporwaveScene.ts`, `TerrainShader.ts`, `SkySunShader.ts`, `PixelCrtPass.ts`, `CameraRig.ts`, `FloatingCvView.ts`, `Palettes.ts`, `SecretsTrapController.ts`, `motionPreference.ts`)
+  - `src/scene/` (`VaporwaveScene.ts`, `TerrainShader.ts`, `SkySunShader.ts`, `PixelCrtPass.ts`, `CameraRig.ts`, `FloatingCvView.ts`, `FloatingProjectsView.ts`, `Palettes.ts`, `SecretsTrapController.ts`, `motionPreference.ts`)
   - `src/terminal/` (`VirtualFs.ts`, `ShellParser.ts`, `ShellCommands.ts`, `TerminalRenderer.ts`, `PortfolioContent.ts`)
   - `src/interaction/` (`InputController.ts`, `RaycastController.ts`)
-  - `src/ui/` (`HudOverlay.ts`, `HelpDrawer.ts`)
+  - `src/ui/` (`HudOverlay.ts`, `HelpDrawer.ts`, `Code128Barcode.ts`, `TerminalA11yLinks.ts`)
   - `src/audio/` (`VaporwaveAudio.ts`)
   - `src/styles/` (`main.css`)
   - `src/debug/oneshotBridge.ts`
@@ -257,10 +266,10 @@
     - `setDeterministic(enabled: boolean): void` (freezes cursor blink phase & ambient animation clock to fixed deterministic time unless stepped)
     - `step(dtSeconds: number): void` (advances camera transitions, swoop intro, floating CV bob, monolith hover, and cursor blink deterministically)
     - `render(): void`
-    - `getState(): { mode: 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT' | 'SECRETS_TRAP'; palette: string; crtPreset: string; cwd: string; audioEnabled: boolean; helpOpen: boolean; cvVisible: boolean; lastCommand: string; secretsTrapPhase: 'IDLE' | 'DARKENING' | 'EYES_WARNING' | 'MOUTH_SWALLOW' | 'BLACKOUT'; secretsTrapTime: number }`
+    - `getState(): { mode: 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'PROJECTS_VIEW' | 'ORBIT' | 'SECRETS_TRAP'; palette: string; crtPreset: string; cwd: string; audioEnabled: boolean; helpOpen: boolean; cvVisible: boolean; projectsVisible: boolean; barcodeClockText: string; lastCommand: string; secretsTrapPhase: 'IDLE' | 'DARKENING' | 'EYES_WARNING' | 'MOUTH_SWALLOW' | 'BLACKOUT'; secretsTrapTime: number }`
     - `getMetrics(): { fps: number; drawCalls: number; triangles: number; renderWidth: number; renderHeight: number }`
     - `getViews(): string[]` (`['intro_start', 'terminal', 'cv_view', 'orbit']`)
-    - `setView(name: string): void` (immediately jumps camera & mode cleanly to named view for visual QA)
+    - `setView(name: string): void` (immediately jumps camera & mode cleanly to named view including `'projects_view'` for visual QA)
     - `setCamera(pos: [number, number, number], target: [number, number, number]): void`
     - `runCommand(cmd: string): string` (helper for automated terminal & trigger verification)
     - `reset(): void` (resets FS, palette, CRT preset, and replays `INTRO` -> `TERMINAL`)
@@ -278,3 +287,4 @@
 
 ## Iteration History
 - **2026-12-09 — `001_tmp_secrets_trap` (`/tmp/secrets.txt` Dark Guardian Trap Easter Egg):** Seeded hidden `/tmp/secrets.txt` action-on-view Easter egg triggering a `9.4s` dark-void sequence with new Blender asset `public/assets/models/secrets_guardian.glb` (`1,080` tris, 9 named articulated nodes), synced `PixelCrtPass` darkness fade + dark-void low-res CRT pass, pixel-font crimson warning overlay (`#secrets-warning-layer`), 4 procedural Web Audio ominous synth cues on an isolated trap bus, `Esc` abort, reduced-motion & mobile `390x844` adaptation, and full E2E verification (`8/8` tests green, `5/5 MATCH` Brutal Art Director Mode).
+- **2026-12-09 — `002_projects_showcase` (90° Right Floating Projects Showcase with Live JsBarcode Clock):** Added symmetric 90° right `PROJECTS_VIEW` camera preset (`CameraRig.ts`), 4 independently floating dark-violet `CSS3DObject` project cards + standalone `CLOSE · ESC` pill (`FloatingProjectsView.ts`), zero-dependency ISO/IEC 15417 CODE128B SVG live barcode clock (`Code128Barcode.ts`, deterministic `16:29:12` base stepping cleanly per second), expanded `~/projects/` (`jsbarcode.md`, `multi-gitter.md`, `sr-restored.md`, `home-assistant.md`) with action-on-view `projects` / `cat` / `open` triggers while keeping `ls projects`, `cd projects`, `cat --raw`, and pipes in-terminal, updated `[HELP]` drawer chip (`projects`), responsive `390x844` scrollable mobile stack, full keyboard/a11y + `prefers-reduced-motion` support, and full E2E verification (`10/10` tests green, `5/5 MATCH` Brutal Art Director Mode).
