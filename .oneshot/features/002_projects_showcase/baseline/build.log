@@ -1,0 +1,20 @@
+=== TypeScript Check ===
+=== Vite Production Build ===
+
+> lindell-me-3d@1.0.0 build
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 32 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   2.06 kB │ gzip:   0.83 kB
+dist/assets/index-D82TXS5r.css    8.47 kB │ gzip:   2.36 kB
+dist/assets/index-BUFXa6LS.js   743.12 kB │ gzip: 193.38 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 757ms

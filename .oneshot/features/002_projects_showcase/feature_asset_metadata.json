@@ -1,0 +1,868 @@
+{
+  "_sliced_from": "/home/lindell/DevZone/lindell_me_3d/.oneshot/asset_metadata.json",
+  "_included_count": 4,
+  "_master_count": 4,
+  "assets": {
+    "floating_monolith": {
+      "export_path": "public/assets/models/floating_monolith.glb",
+      "glb_bytes": 2936,
+      "forward_axis_three": "+Z",
+      "bounds_yup": {
+        "min": [
+          -0.48,
+          -1.0,
+          -0.48
+        ],
+        "max": [
+          0.48,
+          1.0,
+          0.48
+        ],
+        "size": [
+          0.96,
+          2.0,
+          0.96
+        ]
+      },
+      "total_triangles": 8,
+      "named_nodes": [
+        "FloatingMonolith"
+      ],
+      "materials": [
+        {
+          "name": "Mat_Monolith_Upper",
+          "baseColorFactor_linear": [
+            0.19462,
+            0.12214,
+            0.47932,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#7A62B8",
+          "roughnessFactor": 0.42,
+          "metallicFactor": 0.08,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Monolith_Lower",
+          "baseColorFactor_linear": [
+            0.06848,
+            0.03434,
+            0.20864,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#4A347E",
+          "roughnessFactor": 0.42,
+          "metallicFactor": 0.08,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        }
+      ],
+      "animations": [],
+      "warnings": []
+    },
+    "retro_workstation": {
+      "export_path": "public/assets/models/retro_workstation.glb",
+      "glb_bytes": 218288,
+      "forward_axis_three": "+Z",
+      "bounds_yup": {
+        "min": [
+          -0.65,
+          0.0,
+          -0.545
+        ],
+        "max": [
+          0.65,
+          1.18,
+          0.455
+        ],
+        "size": [
+          1.3,
+          1.18,
+          1.0
+        ]
+      },
+      "total_triangles": 5382,
+      "named_nodes": [
+        "CRT_MonitorBody",
+        "KeyboardCable",
+        "MechanicalKeyboard",
+        "PedestalBase",
+        "PowerLED",
+        "ScreenSurface"
+      ],
+      "screen_surface_uv_verified": true,
+      "materials": [
+        {
+          "name": "Mat_CRT_Body",
+          "baseColorFactor_linear": [
+            0.47932,
+            0.45641,
+            0.41254,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#B8B4AC",
+          "roughnessFactor": 0.62,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_CRT_Shaded",
+          "baseColorFactor_linear": [
+            0.34191,
+            0.32314,
+            0.28744,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#9E9A92",
+          "roughnessFactor": 0.64,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_CRT_BezelDark",
+          "baseColorFactor_linear": [
+            0.11193,
+            0.10462,
+            0.09306,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#5E5B56",
+          "roughnessFactor": 0.68,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_DarkRecess",
+          "baseColorFactor_linear": [
+            0.01298,
+            0.00802,
+            0.02217,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#1E1629",
+          "roughnessFactor": 0.75,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_MetalPin",
+          "baseColorFactor_linear": [
+            0.47932,
+            0.45641,
+            0.41254,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#B8B4AC",
+          "roughnessFactor": 0.35,
+          "metallicFactor": 0.8,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_KeyboardCable",
+          "baseColorFactor_linear": [
+            0.47932,
+            0.45641,
+            0.41254,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#B8B4AC",
+          "roughnessFactor": 0.62,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_KeyboardBody",
+          "baseColorFactor_linear": [
+            0.67244,
+            0.63076,
+            0.55201,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#D6D0C4",
+          "roughnessFactor": 0.65,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_KeycapLight",
+          "baseColorFactor_linear": [
+            0.7454,
+            0.70838,
+            0.63076,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#E0DBD0",
+          "roughnessFactor": 0.65,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_KeycapMod",
+          "baseColorFactor_linear": [
+            0.2705,
+            0.25415,
+            0.22323,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#8E8A82",
+          "roughnessFactor": 0.65,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_PowerLED",
+          "baseColorFactor_linear": [
+            0.14996,
+            1.0,
+            0.60383,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#6CFFCC",
+          "roughnessFactor": 0.2,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.14996,
+            1.0,
+            0.60383
+          ],
+          "emissive_srgb_hex": "#6CFFCC",
+          "emissiveStrength": 2.5,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_KeyboardLED_Off",
+          "baseColorFactor_linear": [
+            0.11193,
+            0.10462,
+            0.09306,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#5E5B56",
+          "roughnessFactor": 0.45,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Pedestal",
+          "baseColorFactor_linear": [
+            0.25818,
+            0.14996,
+            0.7454,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#8B6CE0",
+          "roughnessFactor": 0.78,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_ScreenGlass",
+          "baseColorFactor_linear": [
+            0.00402,
+            0.00182,
+            0.00913,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#0D0618",
+          "roughnessFactor": 0.22,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        }
+      ],
+      "animations": [],
+      "warnings": [],
+      "screen_center_three": [
+        0.0,
+        0.875,
+        0.097
+      ],
+      "recommended_terminal_camera_three": {
+        "pos": [
+          0.0,
+          0.875,
+          1.72
+        ],
+        "target": [
+          0.0,
+          0.875,
+          0.0
+        ],
+        "fov": 42
+      },
+      "screen_size_m": [
+        0.62,
+        0.45
+      ],
+      "crt_monitor_body_bounds_three": {
+        "min": [
+          -0.42,
+          0.42,
+          -0.44
+        ],
+        "max": [
+          0.42,
+          1.18,
+          0.13
+        ],
+        "size": [
+          0.84,
+          0.76,
+          0.57
+        ]
+      }
+    },
+    "secrets_guardian": {
+      "export_path": "public/assets/models/secrets_guardian.glb",
+      "glb_bytes": 101104,
+      "forward_axis_three": "+Z",
+      "bounds_yup": {
+        "min": [
+          -0.596,
+          -0.492,
+          -0.68
+        ],
+        "max": [
+          0.596,
+          0.492,
+          0.508
+        ],
+        "size": [
+          1.192,
+          0.984,
+          1.188
+        ]
+      },
+      "total_triangles": 1080,
+      "named_nodes": [
+        "EyeLeft",
+        "EyelidLowerLeft",
+        "EyelidLowerRight",
+        "EyelidUpperLeft",
+        "EyelidUpperRight",
+        "EyeRight",
+        "LowerJaw",
+        "ThroatAbyss",
+        "UpperJaw"
+      ],
+      "materials": [
+        {
+          "name": "Mat_Guardian_Eye",
+          "baseColorFactor_linear": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#FFFFFF",
+          "roughnessFactor": 1.0,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "emissive_srgb_hex": "#FFFFFF",
+          "emissiveStrength": 1.6,
+          "baseColorTexture": "tex_guardian_eye",
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": "tex_guardian_eye"
+        },
+        {
+          "name": "Mat_Guardian_Shell",
+          "baseColorFactor_linear": [
+            0.00243,
+            0.00152,
+            0.00439,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#08050E",
+          "roughnessFactor": 0.96,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Guardian_Teeth",
+          "baseColorFactor_linear": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#FFFFFF",
+          "roughnessFactor": 0.85,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.24,
+            0.24,
+            0.24
+          ],
+          "emissive_srgb_hex": "#868686",
+          "emissiveStrength": 1.0,
+          "baseColorTexture": "tex_guardian_tooth",
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": "tex_guardian_tooth"
+        },
+        {
+          "name": "Mat_Guardian_ThroatDark",
+          "baseColorFactor_linear": [
+            0.02416,
+            0.00121,
+            0.00439,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#2B040E",
+          "roughnessFactor": 0.92,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.00483,
+            0.00024,
+            0.00088
+          ],
+          "emissive_srgb_hex": "#0F0103",
+          "emissiveStrength": 1.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Guardian_ThroatOuter",
+          "baseColorFactor_linear": [
+            0.04667,
+            0.00182,
+            0.007,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#3D0614",
+          "roughnessFactor": 0.92,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.01213,
+            0.00047,
+            0.00182
+          ],
+          "emissive_srgb_hex": "#1D0206",
+          "emissiveStrength": 1.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Guardian_ThroatMid",
+          "baseColorFactor_linear": [
+            0.0137,
+            0.00091,
+            0.00304,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#1F030A",
+          "roughnessFactor": 0.92,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.00164,
+            0.00011,
+            0.00036
+          ],
+          "emissive_srgb_hex": "#050001",
+          "emissiveStrength": 1.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Guardian_ThroatAbyss",
+          "baseColorFactor_linear": [
+            0.00152,
+            0.00061,
+            0.00304,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#05020A",
+          "roughnessFactor": 0.96,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        }
+      ],
+      "animations": [],
+      "warnings": [],
+      "extra": {
+        "jaw_rest_pose_deg": {
+          "UpperJaw": 0.0,
+          "LowerJaw": 0.0
+        },
+        "jaw_open_pose_deg": {
+          "UpperJaw": -21.0,
+          "LowerJaw": 27.0
+        },
+        "hinge_pivots_three": {
+          "EyeLeft": [
+            -0.308,
+            0.34,
+            0.26
+          ],
+          "EyeRight": [
+            0.308,
+            0.34,
+            0.26
+          ],
+          "EyelidUpperLeft": [
+            -0.308,
+            0.492,
+            0.31
+          ],
+          "EyelidUpperRight": [
+            0.308,
+            0.492,
+            0.31
+          ],
+          "EyelidLowerLeft": [
+            -0.308,
+            0.175,
+            0.286
+          ],
+          "EyelidLowerRight": [
+            0.308,
+            0.175,
+            0.286
+          ],
+          "UpperJaw": [
+            0.0,
+            -0.02,
+            -0.35
+          ],
+          "LowerJaw": [
+            0.0,
+            -0.02,
+            -0.35
+          ],
+          "ThroatAbyss": [
+            0.0,
+            -0.2,
+            -0.25
+          ]
+        },
+        "blink_animation_hint": {
+          "method": "scale_y",
+          "upper_eyelids_scale_y": 2.6,
+          "lower_eyelids_scale_y": 4.6
+        }
+      }
+    },
+    "vaporwave_palm": {
+      "export_path": "public/assets/models/vaporwave_palm.glb",
+      "glb_bytes": 49820,
+      "forward_axis_three": "+Z",
+      "bounds_yup": {
+        "min": [
+          -1.34545,
+          0.0,
+          -1.735
+        ],
+        "max": [
+          2.40373,
+          4.55659,
+          1.89641
+        ],
+        "size": [
+          3.74918,
+          4.55659,
+          3.6314
+        ]
+      },
+      "total_triangles": 622,
+      "named_nodes": [
+        "PalmFronds",
+        "PalmTrunk"
+      ],
+      "materials": [
+        {
+          "name": "Mat_PalmFrond",
+          "baseColorFactor_linear": [
+            0.09306,
+            0.02416,
+            0.18782,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#562B78",
+          "roughnessFactor": 0.85,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_PalmFrondTip",
+          "baseColorFactor_linear": [
+            0.14703,
+            0.03689,
+            0.27468,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#6B368F",
+          "roughnessFactor": 0.85,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_PalmTrunk",
+          "baseColorFactor_linear": [
+            0.04374,
+            0.01033,
+            0.08866,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#3B1A54",
+          "roughnessFactor": 0.85,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        }
+      ],
+      "animations": [],
+      "warnings": []
+    }
+  }
+}

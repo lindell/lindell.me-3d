@@ -1,0 +1,51 @@
+{
+  "feature_id": "002_projects_showcase",
+  "status": "in_progress",
+  "requires_visual_fidelity_gate": true,
+  "baseline_dir": ".oneshot/features/002_projects_showcase/baseline",
+  "assets": [],
+  "steps": [
+    {
+      "id": "step_01",
+      "title": "Core Projects Showcase: Code128B Barcode Clock, FloatingProjectsView, CameraRig PROJECTS_VIEW, VirtualFs/Shell Triggers & Help Drawer",
+      "visual_fidelity_gate": false,
+      "major_visual_step": false,
+      "final_step": false,
+      "max_w1": 4,
+      "max_w2": 3,
+      "spec_path": ".oneshot/features/002_projects_showcase/specs/steps/step_01.md",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0,
+      "global_iters": 0
+    },
+    {
+      "id": "step_02",
+      "title": "Pure Visual Fidelity Gate: 90° Right Projects Constellation Composition, Card Glows, Live CODE128 Barcode & Motion Polish",
+      "visual_fidelity_gate": true,
+      "major_visual_step": true,
+      "final_step": false,
+      "max_w1": 6,
+      "max_w2": 6,
+      "spec_path": ".oneshot/features/002_projects_showcase/specs/steps/step_02.md",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0,
+      "global_iters": 0
+    },
+    {
+      "id": "step_03",
+      "title": "Edge-Case Hardening, Accessibility Polish, Full Regression Matrix & Final Showcase Verification",
+      "visual_fidelity_gate": false,
+      "major_visual_step": false,
+      "final_step": true,
+      "max_w1": 4,
+      "max_w2": 3,
+      "spec_path": ".oneshot/features/002_projects_showcase/specs/steps/step_03.md",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0,
+      "global_iters": 0
+    }
+  ]
+}
