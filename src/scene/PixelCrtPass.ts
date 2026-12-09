@@ -61,60 +61,89 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
+    vec2 activeRes = uVoidActive > 0.5
+      ? max(vec2(1.0), floor(uResolution / 3.15))
+      : uResolution;
+
     // Snap UV to exact low-res pixel grid centers for crisp nearest-neighbor upscaling
-    vec2 pixelUv = (floor(vUv * uResolution) + 0.5) / uResolution;
+    vec2 pixelUv = (floor(vUv * activeRes) + 0.5) / activeRes;
     gl_FragColor = texture2D(tDiffuse, pixelUv);
 
     if (uVoidActive > 0.5 && uBlackout < 0.999) {
-      vec2 texel = 1.0 / uResolution;
-      // Keep enclosed square pupils 100% #05020A at every zoom distance by probing 2.5, 6.5 & 11.5 texels
+      vec2 subStep = 0.28 / activeRes;
+      vec3 cCenter = gl_FragColor.rgb;
+      vec3 cTL = texture2D(tDiffuse, clamp(pixelUv + vec2(-subStep.x,  subStep.y), 0.0, 1.0)).rgb;
+      vec3 cTR = texture2D(tDiffuse, clamp(pixelUv + vec2( subStep.x,  subStep.y), 0.0, 1.0)).rgb;
+      vec3 cBL = texture2D(tDiffuse, clamp(pixelUv + vec2(-subStep.x, -subStep.y), 0.0, 1.0)).rgb;
+      vec3 cBR = texture2D(tDiffuse, clamp(pixelUv + vec2( subStep.x, -subStep.y), 0.0, 1.0)).rgb;
+
+      // Preserve razor-sharp dark pupils and crisp eye pixels; box-average sub-texels on non-eye
+      // geometry so chunky pixel teeth get stepped retro silhouette blocks without thin-tip dropout.
+      float centerEye = warmEyeWeight(cCenter);
+      float isDarkCenter = step(cCenter.r, 0.08);
+      vec3 blockAvg = (cCenter * 2.0 + cTL + cTR + cBL + cBR) / 6.0;
+      float avgEye = warmEyeWeight(blockAvg);
+
+      vec2 texel = 1.0 / activeRes;
+      // Keep enclosed square pupils 100% #05020A at every zoom distance
       float wR = max(
-        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(2.5, 0.0) * texel, 0.0, 1.0)).rgb),
+        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(1.0, 0.0) * texel, 0.0, 1.0)).rgb),
         max(
-          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(6.5, 0.0) * texel, 0.0, 1.0)).rgb),
-          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(11.5, 0.0) * texel, 0.0, 1.0)).rgb)
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(2.2, 0.0) * texel, 0.0, 1.0)).rgb),
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(3.8, 0.0) * texel, 0.0, 1.0)).rgb)
         )
       );
       float wL = max(
-        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(-2.5, 0.0) * texel, 0.0, 1.0)).rgb),
+        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(-1.0, 0.0) * texel, 0.0, 1.0)).rgb),
         max(
-          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(-6.5, 0.0) * texel, 0.0, 1.0)).rgb),
-          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(-11.5, 0.0) * texel, 0.0, 1.0)).rgb)
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(-2.2, 0.0) * texel, 0.0, 1.0)).rgb),
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(-3.8, 0.0) * texel, 0.0, 1.0)).rgb)
         )
       );
       float wU = max(
-        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, 2.5) * texel, 0.0, 1.0)).rgb),
+        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, 1.0) * texel, 0.0, 1.0)).rgb),
         max(
-          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, 6.5) * texel, 0.0, 1.0)).rgb),
-          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, 11.5) * texel, 0.0, 1.0)).rgb)
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, 2.2) * texel, 0.0, 1.0)).rgb),
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, 3.8) * texel, 0.0, 1.0)).rgb)
         )
       );
       float wD = max(
-        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, -2.5) * texel, 0.0, 1.0)).rgb),
+        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, -1.0) * texel, 0.0, 1.0)).rgb),
         max(
-          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, -6.5) * texel, 0.0, 1.0)).rgb),
-          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, -11.5) * texel, 0.0, 1.0)).rgb)
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, -2.2) * texel, 0.0, 1.0)).rgb),
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, -3.8) * texel, 0.0, 1.0)).rgb)
         )
       );
       float enclosed = min(min(wR, wL), min(wU, wD));
-      float isDarkCenter = step(gl_FragColor.r, 0.08);
-      float pupilGuard = 1.0 - smoothstep(0.08, 0.30, enclosed) * isDarkCenter;
+      float isPupil = smoothstep(0.08, 0.30, enclosed) * isDarkCenter;
+      float pupilGuard = 1.0 - isPupil;
+
+      float useSharpEye = clamp(max(centerEye, isPupil), 0.0, 1.0);
+      vec3 baseCol = mix(blockAvg, cCenter, useSharpEye);
+
+      // Pull non-eye monster features (teeth & throat) deeper into the dark void:
+      // steeper contrast curve + soft radial darkness falloff toward outer mouth edges.
+      float nonEyeMask = 1.0 - smoothstep(0.08, 0.45, max(centerEye, avgEye));
+      vec2 centered = (pixelUv - vec2(0.5, 0.36)) * vec2(1.42, 1.0);
+      float radialShadow = mix(1.0, 0.28, smoothstep(0.20, 0.56, length(centered)));
+      vec3 darkenedMonster = pow(max(baseCol, vec3(0.0)), vec3(1.14)) * radialShadow;
+      gl_FragColor.rgb = mix(baseCol, darkenedMonster, nonEyeMask);
 
       float innerGlow = 0.0;
       float outerGlow = 0.0;
       for (int i = 0; i < 8; i++) {
         float ang = float(i) * 0.78539816;
         vec2 dir = vec2(cos(ang), sin(ang));
-        innerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (1.5 * texel), 0.0, 1.0)).rgb);
-        innerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (3.2 * texel), 0.0, 1.0)).rgb) * 0.70;
-        outerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (5.2 * texel), 0.0, 1.0)).rgb);
-        outerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (8.0 * texel), 0.0, 1.0)).rgb) * 0.55;
+        innerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (0.9 * texel), 0.0, 1.0)).rgb);
+        innerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (1.7 * texel), 0.0, 1.0)).rgb) * 0.65;
+        outerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (2.6 * texel), 0.0, 1.0)).rgb);
+        outerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (3.8 * texel), 0.0, 1.0)).rgb) * 0.50;
       }
-      innerGlow /= 13.6;
-      outerGlow /= 12.4;
+      innerGlow /= 13.2;
+      outerGlow /= 12.0;
 
       float selfMask = 1.0 - smoothstep(0.05, 0.35, warmEyeWeight(gl_FragColor.rgb));
-      vec3 haloColor = vec3(1.0, 0.22, 0.05) * innerGlow * 0.22 + vec3(0.90, 0.09, 0.03) * outerGlow * 0.16;
+      vec3 haloColor = vec3(1.0, 0.20, 0.04) * innerGlow * 0.18 + vec3(0.85, 0.07, 0.03) * outerGlow * 0.12;
       gl_FragColor.rgb += haloColor * pupilGuard * selfMask;
     }
 
@@ -126,7 +155,7 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
     }
 
     // Apply subtle 4x4 Bayer dithering and horizontal CRT scanlines in perceptual sRGB space
-    vec2 lowResFrag = floor(vUv * uResolution);
+    vec2 lowResFrag = floor(vUv * activeRes);
     gl_FragColor.rgb += bayer4x4(lowResFrag) * uDitherStrength;
 
     float scanWave = 0.5 - 0.5 * cos(vUv.y * uResolution.y * 6.2831853);

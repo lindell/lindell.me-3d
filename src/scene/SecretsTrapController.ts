@@ -25,7 +25,7 @@ const BLINK_HOLD_SEC = 0.04;
 const BLINK_OPEN_SEC = 0.07;
 const BLINK_TOTAL_SEC = BLINK_SHUT_SEC + BLINK_HOLD_SEC + BLINK_OPEN_SEC;
 
-const THROAT_LIGHT_PEAK = 0.52;
+const THROAT_LIGHT_PEAK = 0.48;
 
 interface NodeRestTransform {
   node: THREE.Object3D;
@@ -260,14 +260,14 @@ export class SecretsTrapController {
         } else if (m.name === 'Mat_Guardian_Teeth') {
           configureNearestSrgbTexture(m.map);
           configureNearestSrgbTexture(m.emissiveMap);
-          m.emissive.set('#CFC4D6');
+          m.emissive.set('#BAAEC4');
           m.emissiveIntensity = 0;
-          this.teethMaterials.push({ mat: m, peakEmissive: 0.88 });
+          this.teethMaterials.push({ mat: m, peakEmissive: 0.72 });
         } else if (m.name === 'Mat_Guardian_ThroatOuter') {
           m.color.set('#3D0614');
           m.emissive.set('#3D0614');
           m.emissiveIntensity = 0;
-          this.throatMaterials.push({ mat: m, peakEmissive: 0.38 });
+          this.throatMaterials.push({ mat: m, peakEmissive: 0.36 });
         } else if (m.name === 'Mat_Guardian_ThroatMid') {
           m.color.set('#1F030A');
           m.emissive.set('#1F030A');
@@ -277,7 +277,7 @@ export class SecretsTrapController {
           m.color.set('#2B040E');
           m.emissive.set('#2B040E');
           m.emissiveIntensity = 0;
-          this.throatMaterials.push({ mat: m, peakEmissive: 0.26 });
+          this.throatMaterials.push({ mat: m, peakEmissive: 0.27 });
         } else if (m.name === 'Mat_Guardian_ThroatAbyss') {
           m.color.set('#000000');
           m.emissive.set('#05020A');
