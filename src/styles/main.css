@@ -104,7 +104,7 @@ body.is-secrets-trap #help-drawer {
 #secrets-warning-layer {
   position: fixed;
   left: 50%;
-  bottom: 14.5%;
+  bottom: 16%;
   transform: translateX(-50%);
   z-index: 25;
   pointer-events: none;
@@ -121,15 +121,15 @@ body.is-secrets-trap #help-drawer {
 
 #secrets-warning-canvas {
   display: block;
-  width: 604px;
+  width: 496px;
   max-width: 90vw;
   height: auto;
-  aspect-ratio: 302 / 20;
+  aspect-ratio: 151 / 10;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   filter:
-    drop-shadow(0 0 8px rgba(255, 42, 75, 0.55))
-    drop-shadow(0 0 2px rgba(255, 42, 75, 0.45));
+    drop-shadow(0 0 10px rgba(255, 42, 75, 0.7))
+    drop-shadow(0 0 3px rgba(255, 42, 75, 0.55));
 }
 
 .hud-pill {

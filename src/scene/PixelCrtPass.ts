@@ -24,10 +24,16 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
   uniform float uDitherStrength;
   uniform float uWorldDarkness;
   uniform float uBlackout;
+  uniform float uVoidActive;
 
   varying vec2 vUv;
 
   const vec3 VOID_SRGB = vec3(5.0 / 255.0, 2.0 / 255.0, 10.0 / 255.0);
+
+  // Isolates warm glowing eye pixels while excluding cool ash-lavender teeth and dark void
+  float warmEyeWeight(vec3 col) {
+    return smoothstep(0.32, 0.92, col.r) * smoothstep(0.10, 0.36, col.r - col.b);
+  }
 
   // 4x4 Bayer ordered dithering threshold in [-0.5, 0.5]
   float bayer4x4(vec2 pos) {
@@ -59,8 +65,65 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
     vec2 pixelUv = (floor(vUv * uResolution) + 0.5) / uResolution;
     gl_FragColor = texture2D(tDiffuse, pixelUv);
 
+    if (uVoidActive > 0.5 && uBlackout < 0.999) {
+      vec2 texel = 1.0 / uResolution;
+      // Keep enclosed square pupils 100% #05020A at every zoom distance by probing 2.5, 6.5 & 11.5 texels
+      float wR = max(
+        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(2.5, 0.0) * texel, 0.0, 1.0)).rgb),
+        max(
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(6.5, 0.0) * texel, 0.0, 1.0)).rgb),
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(11.5, 0.0) * texel, 0.0, 1.0)).rgb)
+        )
+      );
+      float wL = max(
+        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(-2.5, 0.0) * texel, 0.0, 1.0)).rgb),
+        max(
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(-6.5, 0.0) * texel, 0.0, 1.0)).rgb),
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(-11.5, 0.0) * texel, 0.0, 1.0)).rgb)
+        )
+      );
+      float wU = max(
+        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, 2.5) * texel, 0.0, 1.0)).rgb),
+        max(
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, 6.5) * texel, 0.0, 1.0)).rgb),
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, 11.5) * texel, 0.0, 1.0)).rgb)
+        )
+      );
+      float wD = max(
+        warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, -2.5) * texel, 0.0, 1.0)).rgb),
+        max(
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, -6.5) * texel, 0.0, 1.0)).rgb),
+          warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + vec2(0.0, -11.5) * texel, 0.0, 1.0)).rgb)
+        )
+      );
+      float enclosed = min(min(wR, wL), min(wU, wD));
+      float isDarkCenter = step(gl_FragColor.r, 0.08);
+      float pupilGuard = 1.0 - smoothstep(0.08, 0.30, enclosed) * isDarkCenter;
+
+      float innerGlow = 0.0;
+      float outerGlow = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float ang = float(i) * 0.78539816;
+        vec2 dir = vec2(cos(ang), sin(ang));
+        innerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (1.5 * texel), 0.0, 1.0)).rgb);
+        innerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (3.2 * texel), 0.0, 1.0)).rgb) * 0.70;
+        outerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (5.2 * texel), 0.0, 1.0)).rgb);
+        outerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(pixelUv + dir * (8.0 * texel), 0.0, 1.0)).rgb) * 0.55;
+      }
+      innerGlow /= 13.6;
+      outerGlow /= 12.4;
+
+      float selfMask = 1.0 - smoothstep(0.05, 0.35, warmEyeWeight(gl_FragColor.rgb));
+      vec3 haloColor = vec3(1.0, 0.22, 0.05) * innerGlow * 0.22 + vec3(0.90, 0.09, 0.03) * outerGlow * 0.16;
+      gl_FragColor.rgb += haloColor * pupilGuard * selfMask;
+    }
+
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
+
+    if (uVoidActive > 0.5) {
+      gl_FragColor.rgb = max(gl_FragColor.rgb, VOID_SRGB);
+    }
 
     // Apply subtle 4x4 Bayer dithering and horizontal CRT scanlines in perceptual sRGB space
     vec2 lowResFrag = floor(vUv * uResolution);
@@ -225,6 +288,7 @@ export class PixelCrtPass {
         uDitherStrength: { value: 2.0 / 255.0 },
         uWorldDarkness: { value: 0.0 },
         uBlackout: { value: 0.0 },
+        uVoidActive: { value: 0.0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -392,6 +456,7 @@ export class PixelCrtPass {
     // Pass 2: Fullscreen nearest-neighbor pixelation + dithering + scanlines + void/blackout fade
     this.quadMat.uniforms.uWorldDarkness.value = voidActive ? 0.0 : this.worldDarkness;
     this.quadMat.uniforms.uBlackout.value = this.blackout;
+    this.quadMat.uniforms.uVoidActive.value = voidActive ? 1.0 : 0.0;
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.quadScene, this.quadCamera);
 

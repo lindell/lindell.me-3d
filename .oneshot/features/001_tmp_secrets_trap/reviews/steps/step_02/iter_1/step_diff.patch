@@ -1,0 +1,300 @@
+diff --git a/src/scene/PixelCrtPass.ts b/src/scene/PixelCrtPass.ts
+index 286cbdd..7fc936b 100644
+--- a/src/scene/PixelCrtPass.ts
++++ b/src/scene/PixelCrtPass.ts
+@@ -24,11 +24,17 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
+   uniform float uDitherStrength;
+   uniform float uWorldDarkness;
+   uniform float uBlackout;
++  uniform float uVoidActive;
+ 
+   varying vec2 vUv;
+ 
+   const vec3 VOID_SRGB = vec3(5.0 / 255.0, 2.0 / 255.0, 10.0 / 255.0);
+ 
++  // Isolates warm glowing eye pixels while excluding cool ash-lavender teeth and dark void
++  float warmEyeWeight(vec3 col) {
++    return smoothstep(0.32, 0.92, col.r) * smoothstep(0.10, 0.36, col.r - col.b);
++  }
++
+   // 4x4 Bayer ordered dithering threshold in [-0.5, 0.5]
+   float bayer4x4(vec2 pos) {
+     int x = int(mod(pos.x, 4.0));
+@@ -59,9 +65,41 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
+     vec2 pixelUv = (floor(vUv * uResolution) + 0.5) / uResolution;
+     gl_FragColor = texture2D(tDiffuse, pixelUv);
+ 
++    if (uVoidActive > 0.5 && uBlackout < 0.999) {
++      vec2 texel = 1.0 / uResolution;
++      // Keep enclosed square pupils crisp pitch-black by masking glow when surrounded on all 4 sides
++      float wR = warmEyeWeight(texture2D(tDiffuse, clamp(vUv + vec2(3.5, 0.0) * texel, 0.0, 1.0)).rgb);
++      float wL = warmEyeWeight(texture2D(tDiffuse, clamp(vUv + vec2(-3.5, 0.0) * texel, 0.0, 1.0)).rgb);
++      float wU = warmEyeWeight(texture2D(tDiffuse, clamp(vUv + vec2(0.0, 3.5) * texel, 0.0, 1.0)).rgb);
++      float wD = warmEyeWeight(texture2D(tDiffuse, clamp(vUv + vec2(0.0, -3.5) * texel, 0.0, 1.0)).rgb);
++      float enclosed = min(min(wR, wL), min(wU, wD));
++      float pupilGuard = 1.0 - smoothstep(0.15, 0.45, enclosed);
++
++      float innerGlow = 0.0;
++      float outerGlow = 0.0;
++      for (int i = 0; i < 8; i++) {
++        float ang = float(i) * 0.78539816;
++        vec2 dir = vec2(cos(ang), sin(ang));
++        innerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(vUv + dir * (2.6 * texel), 0.0, 1.0)).rgb);
++        innerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(vUv + dir * (5.2 * texel), 0.0, 1.0)).rgb) * 0.65;
++        outerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(vUv + dir * (9.0 * texel), 0.0, 1.0)).rgb);
++        outerGlow += warmEyeWeight(texture2D(tDiffuse, clamp(vUv + dir * (13.5 * texel), 0.0, 1.0)).rgb) * 0.55;
++      }
++      innerGlow /= 13.2;
++      outerGlow /= 12.4;
++
++      float selfMask = 1.0 - smoothstep(0.05, 0.35, warmEyeWeight(gl_FragColor.rgb));
++      vec3 haloColor = vec3(1.0, 0.16, 0.04) * innerGlow * 0.145 + vec3(0.75, 0.05, 0.03) * outerGlow * 0.095;
++      gl_FragColor.rgb += haloColor * pupilGuard * selfMask;
++    }
++
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+ 
++    if (uVoidActive > 0.5) {
++      gl_FragColor.rgb = max(gl_FragColor.rgb, VOID_SRGB);
++    }
++
+     // Apply subtle 4x4 Bayer dithering and horizontal CRT scanlines in perceptual sRGB space
+     vec2 lowResFrag = floor(vUv * uResolution);
+     gl_FragColor.rgb += bayer4x4(lowResFrag) * uDitherStrength;
+@@ -225,6 +263,7 @@ export class PixelCrtPass {
+         uDitherStrength: { value: 2.0 / 255.0 },
+         uWorldDarkness: { value: 0.0 },
+         uBlackout: { value: 0.0 },
++        uVoidActive: { value: 0.0 },
+       },
+       depthTest: false,
+       depthWrite: false,
+@@ -392,6 +431,7 @@ export class PixelCrtPass {
+     // Pass 2: Fullscreen nearest-neighbor pixelation + dithering + scanlines + void/blackout fade
+     this.quadMat.uniforms.uWorldDarkness.value = voidActive ? 0.0 : this.worldDarkness;
+     this.quadMat.uniforms.uBlackout.value = this.blackout;
++    this.quadMat.uniforms.uVoidActive.value = voidActive ? 1.0 : 0.0;
+     this.renderer.setRenderTarget(null);
+     this.renderer.render(this.quadScene, this.quadCamera);
+ 
+diff --git a/src/scene/SecretsTrapController.ts b/src/scene/SecretsTrapController.ts
+index aaf551e..da69090 100644
+--- a/src/scene/SecretsTrapController.ts
++++ b/src/scene/SecretsTrapController.ts
+@@ -24,7 +24,8 @@ const BLINK_HOLD_SEC = 0.04;
+ const BLINK_OPEN_SEC = 0.07;
+ const BLINK_TOTAL_SEC = BLINK_SHUT_SEC + BLINK_HOLD_SEC + BLINK_OPEN_SEC;
+ 
+-const THROAT_LIGHT_PEAK = 0.55;
++const THROAT_LIGHT_PEAK = 1.45;
++const EYE_INWARD_SHIFT = 0.048;
+ 
+ interface NodeRestTransform {
+   node: THREE.Object3D;
+@@ -91,6 +92,7 @@ export class SecretsTrapController {
+ 
+   private readonly restTransforms: NodeRestTransform[] = [];
+   private readonly eyeMaterials: Array<{ mat: THREE.MeshStandardMaterial; baseEmissive: number }> = [];
++  private readonly teethMaterials: Array<{ mat: THREE.MeshStandardMaterial; peakEmissive: number }> = [];
+   private readonly throatMaterials: Array<{ mat: THREE.MeshStandardMaterial; peakEmissive: number }> = [];
+ 
+   private warningLayerEl: HTMLElement | null = null;
+@@ -111,11 +113,11 @@ export class SecretsTrapController {
+     this.voidScene.background = new THREE.Color('#05020A');
+ 
+     this.voidCamera = new THREE.PerspectiveCamera(42, 16 / 9, 0.05, 50);
+-    this.voidCamera.position.set(0, 0.22, 3.1);
+-    this.voidCamera.lookAt(0, 0.22, 0);
++    this.voidCamera.position.set(0, 0.235, 3.25);
++    this.voidCamera.lookAt(0, 0.235, 0);
+ 
+-    this.throatLight = new THREE.PointLight('#991028', 0, 2.0, 2.0);
+-    this.throatLight.position.set(0.0, -0.18, -0.4);
++    this.throatLight = new THREE.PointLight('#A8102C', 0, 1.6, 1.5);
++    this.throatLight.position.set(0.0, -0.34, -0.05);
+ 
+     this.bindWarningOverlayDom();
+     this.renderWarningCanvas();
+@@ -152,8 +154,8 @@ export class SecretsTrapController {
+       drawPixelGlyph(sCtx, WARNING_TEXT[i], 1 + i * charStep, 1, '#FF2A4B', charStep, 8);
+     }
+ 
+-    canvas.width = rawW * 2;
+-    canvas.height = rawH * 2;
++    canvas.width = rawW * 3;
++    canvas.height = rawH * 3;
+     ctx.clearRect(0, 0, canvas.width, canvas.height);
+     ctx.imageSmoothingEnabled = false;
+     ctx.drawImage(scratch, 0, 0, canvas.width, canvas.height);
+@@ -175,6 +177,7 @@ export class SecretsTrapController {
+ 
+     this.restTransforms.length = 0;
+     this.eyeMaterials.length = 0;
++    this.teethMaterials.length = 0;
+     this.throatMaterials.length = 0;
+ 
+     const seenMats = new Set<THREE.Material>();
+@@ -183,21 +186,27 @@ export class SecretsTrapController {
+       switch (obj.name) {
+         case 'EyeLeft':
+           this.eyeLeft = obj;
++          obj.position.x += EYE_INWARD_SHIFT;
+           break;
+         case 'EyeRight':
+           this.eyeRight = obj;
++          obj.position.x -= EYE_INWARD_SHIFT;
+           break;
+         case 'EyelidUpperLeft':
+           this.eyelidUpperLeft = obj;
++          obj.position.x += EYE_INWARD_SHIFT;
+           break;
+         case 'EyelidUpperRight':
+           this.eyelidUpperRight = obj;
++          obj.position.x -= EYE_INWARD_SHIFT;
+           break;
+         case 'EyelidLowerLeft':
+           this.eyelidLowerLeft = obj;
++          obj.position.x += EYE_INWARD_SHIFT;
+           break;
+         case 'EyelidLowerRight':
+           this.eyelidLowerRight = obj;
++          obj.position.x -= EYE_INWARD_SHIFT;
+           break;
+         case 'UpperJaw':
+           this.upperJaw = obj;
+@@ -235,8 +244,8 @@ export class SecretsTrapController {
+           configureNearestSrgbTexture(m.map);
+           configureNearestSrgbTexture(m.emissiveMap);
+           m.toneMapped = false;
+-          m.emissive.set('#FFD4BE');
+-          this.eyeMaterials.push({ mat: m, baseEmissive: 0.88 });
++          m.emissive.set('#FFE6C4');
++          this.eyeMaterials.push({ mat: m, baseEmissive: 1.38 });
+         } else if (m.name === 'Mat_Guardian_Shell') {
+           m.color.set('#05020A');
+           m.emissive.set('#05020A');
+@@ -245,21 +254,23 @@ export class SecretsTrapController {
+         } else if (m.name === 'Mat_Guardian_Teeth') {
+           configureNearestSrgbTexture(m.map);
+           configureNearestSrgbTexture(m.emissiveMap);
+-          m.emissiveIntensity = 0.62;
++          m.emissive.set('#EAE0EC');
++          m.emissiveIntensity = 0;
++          this.teethMaterials.push({ mat: m, peakEmissive: 0.72 });
+         } else if (m.name === 'Mat_Guardian_ThroatOuter') {
+-          m.emissive.set('#3D0614');
++          m.emissive.set('#2E040F');
+           m.emissiveIntensity = 0;
+           m.side = THREE.DoubleSide;
+-          this.throatMaterials.push({ mat: m, peakEmissive: 0.45 });
++          this.throatMaterials.push({ mat: m, peakEmissive: 0.08 });
+         } else if (m.name === 'Mat_Guardian_ThroatMid') {
+-          m.emissive.set('#1F030A');
++          m.emissive.set('#180208');
+           m.emissiveIntensity = 0;
+           m.side = THREE.DoubleSide;
+-          this.throatMaterials.push({ mat: m, peakEmissive: 0.22 });
++          this.throatMaterials.push({ mat: m, peakEmissive: 0.03 });
+         } else if (m.name === 'Mat_Guardian_ThroatDark') {
+           m.emissive.set('#2B040E');
+           m.emissiveIntensity = 0;
+-          this.throatMaterials.push({ mat: m, peakEmissive: 0.0 });
++          this.throatMaterials.push({ mat: m, peakEmissive: 0.06 });
+         } else if (m.name === 'Mat_Guardian_ThroatAbyss') {
+           m.color.set('#000000');
+           m.emissive.set('#05020A');
+@@ -334,6 +345,9 @@ export class SecretsTrapController {
+       }
+     }
+     this.throatLight.intensity = THROAT_LIGHT_PEAK * jawOpen01;
++    for (const entry of this.teethMaterials) {
++      entry.mat.emissiveIntensity = entry.peakEmissive * jawOpen01;
++    }
+     for (const entry of this.throatMaterials) {
+       entry.mat.emissiveIntensity = entry.peakEmissive * jawOpen01;
+     }
+@@ -488,15 +502,15 @@ export class SecretsTrapController {
+       this.setEyeGlow(eyeFade);
+ 
+       const driftU = smoothstep01((t - DARKENING_END) / 1.4);
+-      const startDist = isMobile ? 4.4 : 3.1;
+-      const holdDist = isMobile ? 3.7 : 2.55;
++      const startDist = isMobile ? 3.4 : 3.25;
++      const holdDist = isMobile ? 2.75 : 2.66;
+       const dist = THREE.MathUtils.lerp(startDist, holdDist, driftU);
+ 
+       this.applyEyelidBlink(this.computeBlinkAmount(t));
+ 
+       this.voidCamera.fov = isMobile ? 64 : 42;
+-      this.voidCamera.position.set(0, 0.22, dist);
+-      this.voidCamera.lookAt(0, 0.22, 0);
++      this.voidCamera.position.set(0, 0.235, dist);
++      this.voidCamera.lookAt(0, 0.235, 0);
+       this.voidCamera.updateProjectionMatrix();
+ 
+       const warnOpacity = this.computeWarningOpacity(t);
+@@ -528,9 +542,9 @@ export class SecretsTrapController {
+       const lungeU = clamp01((t - 7.3) / 0.9);
+       const lungeEased = Math.pow(lungeU, 2.4);
+ 
+-      const preDist = isMobile ? 3.7 : 2.55;
+-      const climaxDist = isMobile ? 3.05 : 2.15;
+-      const endDist = isMobile ? 0.24 : 0.18;
++      const preDist = isMobile ? 2.75 : 2.66;
++      const climaxDist = isMobile ? 2.18 : 2.04;
++      const endDist = isMobile ? 0.22 : 0.18;
+       const openDist = THREE.MathUtils.lerp(preDist, climaxDist, openU);
+       const dist = t < 7.3 ? openDist : THREE.MathUtils.lerp(climaxDist, endDist, lungeEased);
+ 
+@@ -538,7 +552,8 @@ export class SecretsTrapController {
+       const maxFov = isMobile ? 80 : 58;
+       this.voidCamera.fov = reduced ? baseFov : THREE.MathUtils.lerp(baseFov, maxFov, lungeEased);
+ 
+-      const camY = THREE.MathUtils.lerp(0.22, -0.04, openU);
++      const targetCamY = isMobile ? -0.1 : -0.1;
++      const camY = THREE.MathUtils.lerp(0.235, targetCamY, openU);
+       const shakeAmp = reduced ? 0 : 0.015 * lungeEased;
+       const shakeX = shakeAmp * Math.sin(t * 53.0);
+       const shakeY = shakeAmp * Math.cos(t * 67.0);
+@@ -615,6 +630,7 @@ export class SecretsTrapController {
+     this.throatLight.dispose();
+     this.restTransforms.length = 0;
+     this.eyeMaterials.length = 0;
++    this.teethMaterials.length = 0;
+     this.throatMaterials.length = 0;
+   }
+ }
+diff --git a/src/styles/main.css b/src/styles/main.css
+index ea7c6b2..f3ae6ad 100644
+--- a/src/styles/main.css
++++ b/src/styles/main.css
+@@ -104,7 +104,7 @@ body.is-secrets-trap #help-drawer {
+ #secrets-warning-layer {
+   position: fixed;
+   left: 50%;
+-  bottom: 14.5%;
++  bottom: 17%;
+   transform: translateX(-50%);
+   z-index: 25;
+   pointer-events: none;
+@@ -121,15 +121,15 @@ body.is-secrets-trap #help-drawer {
+ 
+ #secrets-warning-canvas {
+   display: block;
+-  width: 604px;
++  width: 453px;
+   max-width: 90vw;
+   height: auto;
+-  aspect-ratio: 302 / 20;
++  aspect-ratio: 151 / 10;
+   image-rendering: pixelated;
+   image-rendering: crisp-edges;
+   filter:
+-    drop-shadow(0 0 8px rgba(255, 42, 75, 0.55))
+-    drop-shadow(0 0 2px rgba(255, 42, 75, 0.45));
++    drop-shadow(0 0 10px rgba(255, 42, 75, 0.7))
++    drop-shadow(0 0 3px rgba(255, 42, 75, 0.55));
+ }
+ 
+ .hud-pill {

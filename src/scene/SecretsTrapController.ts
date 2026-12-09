@@ -24,7 +24,7 @@ const BLINK_HOLD_SEC = 0.04;
 const BLINK_OPEN_SEC = 0.07;
 const BLINK_TOTAL_SEC = BLINK_SHUT_SEC + BLINK_HOLD_SEC + BLINK_OPEN_SEC;
 
-const THROAT_LIGHT_PEAK = 0.55;
+const THROAT_LIGHT_PEAK = 0.52;
 
 interface NodeRestTransform {
   node: THREE.Object3D;
@@ -91,6 +91,7 @@ export class SecretsTrapController {
 
   private readonly restTransforms: NodeRestTransform[] = [];
   private readonly eyeMaterials: Array<{ mat: THREE.MeshStandardMaterial; baseEmissive: number }> = [];
+  private readonly teethMaterials: Array<{ mat: THREE.MeshStandardMaterial; peakEmissive: number }> = [];
   private readonly throatMaterials: Array<{ mat: THREE.MeshStandardMaterial; peakEmissive: number }> = [];
 
   private warningLayerEl: HTMLElement | null = null;
@@ -111,11 +112,11 @@ export class SecretsTrapController {
     this.voidScene.background = new THREE.Color('#05020A');
 
     this.voidCamera = new THREE.PerspectiveCamera(42, 16 / 9, 0.05, 50);
-    this.voidCamera.position.set(0, 0.22, 3.1);
-    this.voidCamera.lookAt(0, 0.22, 0);
+    this.voidCamera.position.set(0, 0.235, 3.25);
+    this.voidCamera.lookAt(0, 0.235, 0);
 
-    this.throatLight = new THREE.PointLight('#991028', 0, 2.0, 2.0);
-    this.throatLight.position.set(0.0, -0.18, -0.4);
+    this.throatLight = new THREE.PointLight('#991028', 0, 1.05, 2.0);
+    this.throatLight.position.set(0.0, -0.10, -0.38);
 
     this.bindWarningOverlayDom();
     this.renderWarningCanvas();
@@ -152,15 +153,15 @@ export class SecretsTrapController {
       drawPixelGlyph(sCtx, WARNING_TEXT[i], 1 + i * charStep, 1, '#FF2A4B', charStep, 8);
     }
 
-    canvas.width = rawW * 2;
-    canvas.height = rawH * 2;
+    canvas.width = rawW * 4;
+    canvas.height = rawH * 4;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(scratch, 0, 0, canvas.width, canvas.height);
 
     // Subtle horizontal scanlines matching the world CRT pass
-    ctx.fillStyle = 'rgba(5, 2, 10, 0.14)';
-    for (let y = 1; y < canvas.height; y += 2) {
+    ctx.fillStyle = 'rgba(5, 2, 10, 0.11)';
+    for (let y = 2; y < canvas.height; y += 4) {
       ctx.fillRect(0, y, canvas.width, 1);
     }
   }
@@ -175,6 +176,7 @@ export class SecretsTrapController {
 
     this.restTransforms.length = 0;
     this.eyeMaterials.length = 0;
+    this.teethMaterials.length = 0;
     this.throatMaterials.length = 0;
 
     const seenMats = new Set<THREE.Material>();
@@ -235,8 +237,8 @@ export class SecretsTrapController {
           configureNearestSrgbTexture(m.map);
           configureNearestSrgbTexture(m.emissiveMap);
           m.toneMapped = false;
-          m.emissive.set('#FFD4BE');
-          this.eyeMaterials.push({ mat: m, baseEmissive: 0.88 });
+          m.emissive.set('#FFFFFF');
+          this.eyeMaterials.push({ mat: m, baseEmissive: 1.0 });
         } else if (m.name === 'Mat_Guardian_Shell') {
           m.color.set('#05020A');
           m.emissive.set('#05020A');
@@ -245,21 +247,24 @@ export class SecretsTrapController {
         } else if (m.name === 'Mat_Guardian_Teeth') {
           configureNearestSrgbTexture(m.map);
           configureNearestSrgbTexture(m.emissiveMap);
-          m.emissiveIntensity = 0.62;
+          m.emissive.set('#CFC4D6');
+          m.emissiveIntensity = 0;
+          this.teethMaterials.push({ mat: m, peakEmissive: 0.88 });
         } else if (m.name === 'Mat_Guardian_ThroatOuter') {
+          m.color.set('#3D0614');
           m.emissive.set('#3D0614');
           m.emissiveIntensity = 0;
-          m.side = THREE.DoubleSide;
-          this.throatMaterials.push({ mat: m, peakEmissive: 0.45 });
+          this.throatMaterials.push({ mat: m, peakEmissive: 0.38 });
         } else if (m.name === 'Mat_Guardian_ThroatMid') {
+          m.color.set('#1F030A');
           m.emissive.set('#1F030A');
           m.emissiveIntensity = 0;
-          m.side = THREE.DoubleSide;
-          this.throatMaterials.push({ mat: m, peakEmissive: 0.22 });
+          this.throatMaterials.push({ mat: m, peakEmissive: 0.16 });
         } else if (m.name === 'Mat_Guardian_ThroatDark') {
+          m.color.set('#2B040E');
           m.emissive.set('#2B040E');
           m.emissiveIntensity = 0;
-          this.throatMaterials.push({ mat: m, peakEmissive: 0.0 });
+          this.throatMaterials.push({ mat: m, peakEmissive: 0.26 });
         } else if (m.name === 'Mat_Guardian_ThroatAbyss') {
           m.color.set('#000000');
           m.emissive.set('#05020A');
@@ -283,6 +288,12 @@ export class SecretsTrapController {
     }
     this.throatLight.intensity = 0;
     this.setEyeGlow(0);
+    for (const entry of this.teethMaterials) {
+      entry.mat.emissiveIntensity = 0;
+    }
+    for (const entry of this.throatMaterials) {
+      entry.mat.emissiveIntensity = 0;
+    }
     if (this.guardianRoot) {
       this.guardianRoot.visible = false;
     }
@@ -324,8 +335,8 @@ export class SecretsTrapController {
   }
 
   private applyJawOpen(jawOpen01: number): void {
-    const upperAngle = THREE.MathUtils.degToRad(-24) * jawOpen01;
-    const lowerAngle = THREE.MathUtils.degToRad(36) * jawOpen01;
+    const upperAngle = THREE.MathUtils.degToRad(-21) * jawOpen01;
+    const lowerAngle = THREE.MathUtils.degToRad(27) * jawOpen01;
     for (const entry of this.restTransforms) {
       if (entry.node === this.upperJaw) {
         entry.node.rotation.x = entry.rotation.x + upperAngle;
@@ -334,6 +345,9 @@ export class SecretsTrapController {
       }
     }
     this.throatLight.intensity = THROAT_LIGHT_PEAK * jawOpen01;
+    for (const entry of this.teethMaterials) {
+      entry.mat.emissiveIntensity = entry.peakEmissive * jawOpen01;
+    }
     for (const entry of this.throatMaterials) {
       entry.mat.emissiveIntensity = entry.peakEmissive * jawOpen01;
     }
@@ -488,15 +502,15 @@ export class SecretsTrapController {
       this.setEyeGlow(eyeFade);
 
       const driftU = smoothstep01((t - DARKENING_END) / 1.4);
-      const startDist = isMobile ? 4.4 : 3.1;
-      const holdDist = isMobile ? 3.7 : 2.55;
+      const startDist = isMobile ? 3.85 : 3.15;
+      const holdDist = isMobile ? 3.25 : 2.55;
       const dist = THREE.MathUtils.lerp(startDist, holdDist, driftU);
 
       this.applyEyelidBlink(this.computeBlinkAmount(t));
 
-      this.voidCamera.fov = isMobile ? 64 : 42;
-      this.voidCamera.position.set(0, 0.22, dist);
-      this.voidCamera.lookAt(0, 0.22, 0);
+      this.voidCamera.fov = isMobile ? 62 : 42;
+      this.voidCamera.position.set(0, 0.235, dist);
+      this.voidCamera.lookAt(0, 0.235, 0);
       this.voidCamera.updateProjectionMatrix();
 
       const warnOpacity = this.computeWarningOpacity(t);
@@ -528,17 +542,18 @@ export class SecretsTrapController {
       const lungeU = clamp01((t - 7.3) / 0.9);
       const lungeEased = Math.pow(lungeU, 2.4);
 
-      const preDist = isMobile ? 3.7 : 2.55;
-      const climaxDist = isMobile ? 3.05 : 2.15;
-      const endDist = isMobile ? 0.24 : 0.18;
+      const preDist = isMobile ? 3.25 : 2.55;
+      const climaxDist = isMobile ? 2.68 : 1.94;
+      const endDist = isMobile ? 0.22 : 0.18;
       const openDist = THREE.MathUtils.lerp(preDist, climaxDist, openU);
       const dist = t < 7.3 ? openDist : THREE.MathUtils.lerp(climaxDist, endDist, lungeEased);
 
-      const baseFov = isMobile ? 64 : 42;
-      const maxFov = isMobile ? 80 : 58;
+      const baseFov = isMobile ? 62 : 42;
+      const maxFov = isMobile ? 78 : 58;
       this.voidCamera.fov = reduced ? baseFov : THREE.MathUtils.lerp(baseFov, maxFov, lungeEased);
 
-      const camY = THREE.MathUtils.lerp(0.22, -0.04, openU);
+      const targetCamY = isMobile ? -0.08 : -0.075;
+      const camY = THREE.MathUtils.lerp(0.235, targetCamY, openU);
       const shakeAmp = reduced ? 0 : 0.015 * lungeEased;
       const shakeX = shakeAmp * Math.sin(t * 53.0);
       const shakeY = shakeAmp * Math.cos(t * 67.0);
@@ -615,6 +630,7 @@ export class SecretsTrapController {
     this.throatLight.dispose();
     this.restTransforms.length = 0;
     this.eyeMaterials.length = 0;
+    this.teethMaterials.length = 0;
     this.throatMaterials.length = 0;
   }
 }

@@ -2,7 +2,7 @@
 
 Builds the low-poly articulated void creature in Blender (-Y forward -> Three.js +Z),
 packs pixel-art eye & shadowed tooth textures, verifies zero mesh self-intersection
-via BVHTree at both closed (0 deg) and open (-24/+36 deg) poses, exports closed-jaw
+via BVHTree at both closed (0 deg) and open (-21/+27 deg) poses, exports closed-jaw
 rest pose to `public/assets/models/secrets_guardian.glb`, writes `export_manifest.json`,
 renders the open-jaw Cycles CPU studio turntable, and renders the 3 dark-void
 verification frames (`void_eyes_only.png`, `void_mouth_open.png`, `void_eyes_blink.png`).
@@ -58,16 +58,16 @@ import review_studio  # noqa: E402
 # Coordinate & Pivot Constants (Blender Z-up, -Y forward -> Three.js Y-up, +Z)
 # ---------------------------------------------------------------------------
 JAW_PIVOT_BL = Vector((0.0, 0.35, -0.02))  # Three.js (0.0, -0.02, -0.35)
-EYE_LEFT_POS_BL = Vector((-0.34, -0.26, 0.34))
-EYE_RIGHT_POS_BL = Vector((0.34, -0.26, 0.34))
-EYELID_UPPER_LEFT_PIVOT_BL = Vector((-0.34, -0.295, 0.525))
-EYELID_UPPER_RIGHT_PIVOT_BL = Vector((0.34, -0.295, 0.525))
-EYELID_LOWER_LEFT_PIVOT_BL = Vector((-0.34, -0.295, 0.165))
-EYELID_LOWER_RIGHT_PIVOT_BL = Vector((0.34, -0.295, 0.165))
-THROAT_PIVOT_BL = Vector((0.0, 0.25, -0.18))
+EYE_LEFT_POS_BL = Vector((-0.308, -0.26, 0.34))
+EYE_RIGHT_POS_BL = Vector((0.308, -0.26, 0.34))
+EYELID_UPPER_LEFT_PIVOT_BL = Vector((-0.308, -0.310, 0.492))
+EYELID_UPPER_RIGHT_PIVOT_BL = Vector((0.308, -0.310, 0.492))
+EYELID_LOWER_LEFT_PIVOT_BL = Vector((-0.308, -0.286, 0.175))
+EYELID_LOWER_RIGHT_PIVOT_BL = Vector((0.308, -0.286, 0.175))
+THROAT_PIVOT_BL = Vector((0.0, 0.25, -0.20))
 
-UPPER_JAW_OPEN_DEG = -24.0
-LOWER_JAW_OPEN_DEG = 36.0
+UPPER_JAW_OPEN_DEG = -21.0
+LOWER_JAW_OPEN_DEG = 27.0
 
 
 def _bl_to_three_list(v: Vector) -> list[float]:
@@ -128,86 +128,97 @@ def _write_rgba_png(
 
 
 def generate_eye_texture(out_path: Path) -> None:
-    """Generate crisp 32x32 stepped pixel-art amber-orange-crimson eye texture.
+    """Generate crisp 16x16 molten amber-orange-crimson pixel-art eye texture.
 
-    Tightens the #FFAA2B amber halo tightly around the 5x5 pupil and broadens the
-    fiery-orange #FF5E2B and blood-red #FF2A4B / #B81835 outer bands so Cycles
-    renders match hero_mockup.png and swallow_climax_mockup.png cleanly.
+    Centered 3x3 #05020A square pupil (x in 7..9, y in 7..9), broadened #FFAA2B
+    golden-amber core (dist <= 4.7), vibrant #FF5E2B fiery orange mid-band,
+    #FF4524 fiery red-orange on edge_dist == 1, and tight #E02230 / #A81628
+    crimson-red perimeter restricted to edge_dist == 0 + outer-bottom corner step.
     """
-    w, h = 32, 32
+    w, h = 16, 16
+    c_void = _hex_to_rgb_bytes("#05020A")
     c_pupil = _hex_to_rgb_bytes("#05020A")
     c_core_amber = _hex_to_rgb_bytes("#FFAA2B")
-    c_amber_orange = _hex_to_rgb_bytes("#FF7E22")
-    c_orange = _hex_to_rgb_bytes("#FF5E2B")
-    c_red = _hex_to_rgb_bytes("#FF2A4B")
-    c_crimson = _hex_to_rgb_bytes("#B81835")
+    c_mid_orange = _hex_to_rgb_bytes("#FF5E2B")
+    c_red_orange = _hex_to_rgb_bytes("#FF4524")
+    c_crimson_rim = _hex_to_rgb_bytes("#E02230")
+    c_crimson_deep = _hex_to_rgb_bytes("#A81628")
+    c_crimson_dark = _hex_to_rgb_bytes("#5C060E")
 
     pixels: list[tuple[int, int, int, int]] = []
-    cx, cy = 15.5, 16.5
+    cx, cy = 8.0, 8.0
     for y in range(h):
         for x in range(w):
-            if 13 <= x < 18 and 14 <= y < 19:
+            # Subtle outer-bottom corner pixel stepping (u=0 is outer edge on both eyes)
+            if x == 0 and y == h - 1:
+                rgb = c_void
+            elif (x == 1 and y == h - 1) or (x == 0 and y == h - 2):
+                rgb = c_crimson_dark
+            elif x == 1 and y == h - 2:
+                rgb = c_crimson_deep
+            elif 7 <= x <= 9 and 7 <= y <= 9:
                 rgb = c_pupil
             else:
                 edge_dist = min(x, w - 1 - x, y, h - 1 - y)
                 dx = abs(x - cx)
                 dy = abs(y - cy)
-                rad = max(dx, dy) + 0.18 * min(dx, dy)
-                if edge_dist <= 1 or rad >= 15.0:
-                    rgb = c_crimson
-                elif edge_dist <= 3 or rad >= 12.2:
-                    rgb = c_red
-                elif rad >= 8.2:
-                    rgb = c_orange
-                elif rad >= 5.6:
-                    rgb = c_amber_orange
-                else:
+                dist = math.hypot(dx, dy)
+
+                if edge_dist == 0:
+                    if x in (0, w - 1) and y in (0, h - 1):
+                        rgb = c_crimson_dark
+                    elif (x in (0, 1, w - 2, w - 1)) and (y in (0, 1, h - 2, h - 1)):
+                        rgb = c_crimson_deep
+                    else:
+                        rgb = c_crimson_rim
+                elif edge_dist == 1:
+                    rgb = c_red_orange
+                elif dist <= 4.7:
                     rgb = c_core_amber
+                else:
+                    rgb = c_mid_orange
             pixels.append((rgb[0], rgb[1], rgb[2], 255))
     _write_rgba_png(out_path, w, h, pixels)
 
 
 def generate_tooth_texture(out_path: Path) -> None:
-    """Generate 64x64 shadowed ash-lavender tooth gradient texture."""
-    w, h = 64, 64
+    """Generate smooth 32x32 3D-shaded ash-lavender-to-plum tooth gradient texture."""
+    w, h = 32, 32
     c_void = _hex_to_rgb_bytes("#05020A")
-    c_plum_dark = _hex_to_rgb_bytes("#28182E")
+    c_plum_deep = _hex_to_rgb_bytes("#28182E")
     c_plum_mid = _hex_to_rgb_bytes("#4E3A4D")
     c_tip_front = _hex_to_rgb_bytes("#B8ACBE")
-    c_tip_corner = _hex_to_rgb_bytes("#5E4F66")
-    c_tip_far = _hex_to_rgb_bytes("#24192B")
+    c_tip_corner = _hex_to_rgb_bytes("#4E3A4D")
+    c_tip_far = _hex_to_rgb_bytes("#221428")
 
     pixels: list[tuple[int, int, int, int]] = []
     for y in range(h):
-        v_raw = 1.0 - (y / (h - 1))
-        v = math.floor(v_raw * 16.0) / 15.0
-        v = max(0.0, min(1.0, v))
+        v = max(0.0, min(1.0, 1.0 - (y / (h - 1))))
         for x in range(w):
-            u_raw = x / (w - 1)
-            u = math.floor(u_raw * 16.0) / 15.0
-            u = max(0.0, min(1.0, u))
+            u = max(0.0, min(1.0, x / (w - 1)))
 
-            if v < 0.14:
-                base_col = _lerp_rgb(c_void, c_plum_dark, v / 0.14)
-            elif v < 0.36:
-                base_col = _lerp_rgb(c_plum_dark, c_plum_mid, (v - 0.14) / 0.22)
-            elif v < 0.68:
-                base_col = _lerp_rgb(
-                    c_plum_mid, _lerp_rgb(c_plum_mid, c_tip_front, 0.72), (v - 0.36) / 0.32
-                )
+            # Broadened #B8ACBE tip/body (v >= 0.54) with deeply shadowed roots (v < 0.25)
+            if v < 0.10:
+                base_col = _lerp_rgb(c_void, c_plum_deep, v / 0.10)
+            elif v < 0.25:
+                base_col = _lerp_rgb(c_plum_deep, c_plum_mid, (v - 0.10) / 0.15)
+            elif v < 0.54:
+                base_col = _lerp_rgb(c_plum_mid, c_tip_front, (v - 0.25) / 0.29)
             else:
-                base_col = _lerp_rgb(
-                    _lerp_rgb(c_plum_mid, c_tip_front, 0.72), c_tip_front, (v - 0.68) / 0.32
-                )
+                base_col = c_tip_front
 
-            if u < 0.55:
+            # Central teeth (u < 0.16) keep full #B8ACBE; outer corners fade gradually in #4E3A4D -> #28182E
+            if u < 0.16:
+                t_u = 0.0
                 corner_target = c_tip_corner
-                t_u = (u / 0.55) * 0.55
+            elif u < 0.36:
+                corner_target = c_tip_corner
+                t_u = ((u - 0.16) / 0.20) * 0.55
             else:
                 corner_target = c_tip_far
-                t_u = 0.55 + ((u - 0.55) / 0.45) * 0.45
+                t_u = 0.55 + ((u - 0.36) / 0.64) * 0.45
 
-            dark_cap = _lerp_rgb(c_void, corner_target, v ** 1.15)
+            dark_cap = _lerp_rgb(c_void, corner_target, v ** 1.25)
             rgb = _lerp_rgb(base_col, dark_cap, t_u)
             pixels.append((rgb[0], rgb[1], rgb[2], 255))
     _write_rgba_png(out_path, w, h, pixels)
@@ -297,10 +308,14 @@ def _finalize_object(
     collection: bpy.types.Collection,
     materials: list[bpy.types.Material],
     world_pivot: Vector,
+    recalc_normals: bool = True,
 ) -> bpy.types.Object:
     """Triangulate & convert local-space BMesh to a strictly flat-shaded Object."""
     bmesh.ops.triangulate(bm, faces=bm.faces)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if recalc_normals:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    else:
+        bm.normal_update()
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
@@ -360,12 +375,12 @@ def _build_eye(
     mat_eye: bpy.types.Material,
     mat_shell: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build solid eye block + rear cranium bridge connecting left/right eye housings cleanly."""
+    """Build compact squarish solid eye block (0.24m x 0.23m) + rear cranium bridge."""
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
 
-    hw = 0.14   # 0.28 m wide
-    hh = 0.12   # 0.24 m tall
+    hw = 0.120  # 0.24 m wide
+    hh = 0.115  # 0.23 m tall
     hd_front = -0.015
     hd_back = 0.64   # extends cleanly to Y_world = +0.38 matching rear cranium/throat housing
 
@@ -380,9 +395,13 @@ def _build_eye(
     v_blt = bm.verts.new((-hw, hd_back, hh))
 
     # Front (-Y) glowing face -> material_index = 0 (Mat_Guardian_Eye)
+    # Mirror U horizontally on EyeRight so u=0 is always the outer eye edge
     f_front = bm.faces.new((v_flb, v_frb, v_frt, v_flt))
     f_front.material_index = 0
-    uvs = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    if side_sign < 0:
+        uvs = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    else:
+        uvs = [(1.0, 0.0), (0.0, 0.0), (0.0, 1.0), (1.0, 1.0)]
     for loop, uv in zip(f_front.loops, uvs):
         loop[uv_layer].uv = uv
 
@@ -399,26 +418,23 @@ def _build_eye(
         for loop in f.loops:
             loop[uv_layer].uv = (0.0, 0.0)
 
-    # Central nose/cranium bridge between eyes (only behind Y_world >= -0.15 so front stays crisp,
-    # and Z_world >= +0.18 above UpperJaw open -24 deg sweep!)
-    # Left eye center X=-0.34 -> inner bridge spans local X [+0.141, +0.339] (world [-0.199, -0.001])
-    # Right eye center X=+0.34 -> inner bridge spans local X [-0.339, -0.141] (world [+0.001, +0.199])
-    bridge_center_x = -side_sign * 0.240  # inward toward X=0
+    # Central nose/cranium bridge between eyes (Y_world in [-0.15, +0.38], Z_world in [+0.225, +0.445])
+    bridge_center_x = -side_sign * 0.2135
     _add_box_local(
         bm,
         uv_layer,
-        center=Vector((bridge_center_x, 0.375, -0.02)),  # world Y=+0.115 (from -0.15 to +0.38), Z=+0.20..+0.44
-        size=Vector((0.198, 0.53, 0.24)),
+        center=Vector((bridge_center_x, 0.375, -0.005)),
+        size=Vector((0.185, 0.53, 0.21)),
         mat_idx=1,
     )
 
-    # Rear dark cranium pedestal bridging eye socket cleanly down toward ThroatAbyss (Y_world >= +0.14)
-    # Stops at Z_world = +0.068 (above ThroatAbyss Z_max = +0.055) to guarantee 0 triangle overlap.
+    # Rear dark cranium pedestal bridging eye socket cleanly above ThroatAbyss & UpperJaw
+    # Stops at Z_world = +0.115 (clear above ThroatAbyss Z_max = +0.048 and UpperJaw -21 deg sweep)
     _add_box_local(
         bm,
         uv_layer,
-        center=Vector((0.0, 0.52, -0.171)),  # world Y=+0.14..+0.38, Z=+0.069..+0.269
-        size=Vector((hw * 1.98, 0.24, 0.20)),
+        center=Vector((0.0, 0.52, -0.175)),
+        size=Vector((hw * 1.96, 0.24, 0.12)),
         mat_idx=1,
     )
 
@@ -432,25 +448,24 @@ def _build_upper_eyelid(
     collection: bpy.types.Collection,
     mat_shell: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build sleek low-profile inward-slanted upper brow shutter (Z_max <= +0.525).
+    """Build compact inward-slanted upper brow shutter (1.26:1 visible eye opening).
 
-    Local Z=0 sits at outer top mount edge (Z_world = +0.525) so scaling scale.z
+    Local Z=0 sits at outer top mount edge (Z_world = +0.492) so scaling scale.z
     by 2.6x during blink sweeps the bottom edge down across the eye with zero top leak.
     """
     bm = bmesh.new()
-    y_f = -0.055
-    y_b = 0.013
+    y_f = -0.025
+    y_b = 0.015
 
-    x_out = side_sign * 0.175
-    x_in = -side_sign * 0.195
+    x_out = side_sign * 0.145
+    x_in = -side_sign * 0.155
 
-    # Sleek low-profile brow silhouette matching secrets_guardian.png (Z_world: +0.525 outer -> +0.503 inner)
     z_top_out = 0.000
-    z_top_in = -0.022
+    z_top_in = -0.018
 
-    # Bottom edge slopes ~19 deg inward (Z_world: +0.467 outer -> +0.360 inner)
-    z_bot_out = -0.058
-    z_bot_in = -0.165
+    # Compact angry inward slant (Z_world: +0.456 outer -> +0.364 inner -> ~1.26:1 visible wedge)
+    z_bot_out = -0.036
+    z_bot_in = -0.128
 
     if side_sign < 0:
         xl, xr = x_out, x_in
@@ -487,16 +502,16 @@ def _build_lower_eyelid(
     collection: bpy.types.Collection,
     mat_shell: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build lower blink shutter resting below bottom edge of eye (Z_world <= +0.215).
+    """Build lower blink shutter resting below bottom edge of eye (Z_world <= +0.224).
 
-    Local Z=0 sits at bottom edge (Z_world = +0.165, well clear above open UpperJaw)
-    so scaling scale.z by 4.6x during blink sweeps top edge to +0.395 across upper lid.
+    Local Z=0 sits at bottom edge (Z_world = +0.175, clear above open UpperJaw)
+    so scaling scale.z by 4.6x during blink sweeps top edge to +0.400 across upper lid.
     """
     bm = bmesh.new()
-    hw = 0.185
-    y_f = -0.052
-    y_b = 0.013
-    zt = 0.050
+    hw = 0.155
+    y_f = -0.006
+    y_b = 0.008
+    zt = 0.049
     zb = 0.000
 
     v_flb = bm.verts.new((-hw, y_f, zb))
@@ -577,7 +592,7 @@ def _add_pyramid_tooth(
     side = Vector((-fwd.y, fwd.x, 0.0)).normalized()
     up_tip = tip_dir.normalized()
 
-    root = base_center - up_tip * 0.018
+    root = base_center - up_tip * 0.008
     tip = base_center + up_tip * length
 
     v_l = bm.verts.new(root - side * half_width)
@@ -587,20 +602,22 @@ def _add_pyramid_tooth(
     v_tip = bm.verts.new(tip)
 
     u_front = max(0.02, min(0.95, u_coord))
-    u_back = max(0.02, min(0.98, u_coord + 0.14))
+    u_edge = max(0.02, min(0.96, u_coord + 0.10))
+    u_back = max(0.02, min(0.98, u_coord + 0.18))
 
+    # Subtle vertical center-ridge shading: center ridge (v_f, v_tip) brightest, side edges slightly darker
     side_defs = [
-        ((v_l, v_f, v_tip), u_front),
-        ((v_f, v_r, v_tip), u_front),
-        ((v_r, v_b, v_tip), u_back),
-        ((v_b, v_l, v_tip), u_back),
+        ((v_l, v_f, v_tip), (u_edge, u_front, u_front)),
+        ((v_f, v_r, v_tip), (u_front, u_edge, u_front)),
+        ((v_r, v_b, v_tip), (u_back, u_back, u_back)),
+        ((v_b, v_l, v_tip), (u_back, u_back, u_back)),
     ]
-    for verts, u_val in side_defs:
+    for verts, (u0, u1, u2) in side_defs:
         f = bm.faces.new(verts)
         f.material_index = mat_idx
-        f.loops[0][uv_layer].uv = (u_val, 0.08)
-        f.loops[1][uv_layer].uv = (u_val, 0.08)
-        f.loops[2][uv_layer].uv = (u_val, 0.96)
+        f.loops[0][uv_layer].uv = (u0, 0.08)
+        f.loops[1][uv_layer].uv = (u1, 0.08)
+        f.loops[2][uv_layer].uv = (u2, 0.96)
 
     f_cap = bm.faces.new((v_l, v_b, v_r, v_f))
     f_cap.material_index = mat_idx
@@ -645,7 +662,7 @@ def _build_upper_jaw(
     mat_teeth: bpy.types.Material,
     mat_throat_dark: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build wide flared horseshoe UpperJaw with 10 overhanging fangs and clean 0 deg clearance."""
+    """Build arched horseshoe UpperJaw (X ~ +/-0.49m) with 10 curved-arch overhanging fangs."""
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
     p = JAW_PIVOT_BL  # (0, +0.35, -0.02)
@@ -653,50 +670,51 @@ def _build_upper_jaw(
     def to_loc(v: Vector) -> Vector:
         return v - p
 
-    # Flared wider than eyes (+/-0.48) with mid-stations on front & rear to keep all triangle aspect <= 7
+    # Arched U-profile: front center high, curving smoothly downward at flanks (-0.032m), then rising to rear hinge
     stations_world = [
-        (Vector((-0.60, 0.28, 0.0)), Vector((-1.0, 0.0, 0.0)), 0.90, 0.03),
-        (Vector((-0.61, 0.10, 0.0)), Vector((-1.0, 0.0, 0.0)), 0.96, 0.02),
-        (Vector((-0.61, -0.08, 0.0)), Vector((-1.0, 0.0, 0.0)), 1.00, 0.01),
-        (Vector((-0.51, -0.35, 0.0)), Vector((-0.66, -0.75, 0.0)).normalized(), 1.00, 0.00),
-        (Vector((-0.26, -0.47, 0.0)), Vector((-0.22, -0.975, 0.0)).normalized(), 1.00, 0.00),
-        (Vector((0.00, -0.49, 0.0)), Vector((0.0, -1.0, 0.0)), 1.00, 0.00),
-        (Vector((0.26, -0.47, 0.0)), Vector((0.22, -0.975, 0.0)).normalized(), 1.00, 0.00),
-        (Vector((0.51, -0.35, 0.0)), Vector((0.66, -0.75, 0.0)).normalized(), 1.00, 0.00),
-        (Vector((0.61, -0.08, 0.0)), Vector((1.0, 0.0, 0.0)), 1.00, 0.01),
-        (Vector((0.61, 0.10, 0.0)), Vector((1.0, 0.0, 0.0)), 0.96, 0.02),
-        (Vector((0.60, 0.28, 0.0)), Vector((1.0, 0.0, 0.0)), 0.90, 0.03),
+        (Vector((-0.475, 0.28, 0.0)), Vector((-1.0, 0.0, 0.0)), 0.90, 0.165),
+        (Vector((-0.480, 0.10, 0.0)), Vector((-1.0, 0.0, 0.0)), 0.96, 0.055),
+        (Vector((-0.480, -0.05, 0.0)), Vector((-1.0, 0.0, 0.0)), 1.00, -0.032),
+        (Vector((-0.460, -0.19, 0.0)), Vector((-0.94, -0.34, 0.0)).normalized(), 1.00, -0.026),
+        (Vector((-0.395, -0.33, 0.0)), Vector((-0.68, -0.73, 0.0)).normalized(), 1.00, -0.015),
+        (Vector((-0.220, -0.425, 0.0)), Vector((-0.26, -0.965, 0.0)).normalized(), 1.00, -0.005),
+        (Vector((0.000, -0.450, 0.0)), Vector((0.0, -1.0, 0.0)), 1.00, 0.000),
+        (Vector((0.220, -0.425, 0.0)), Vector((0.26, -0.965, 0.0)).normalized(), 1.00, -0.005),
+        (Vector((0.395, -0.33, 0.0)), Vector((0.68, -0.73, 0.0)).normalized(), 1.00, -0.015),
+        (Vector((0.460, -0.19, 0.0)), Vector((0.94, -0.34, 0.0)).normalized(), 1.00, -0.026),
+        (Vector((0.480, -0.05, 0.0)), Vector((1.0, 0.0, 0.0)), 1.00, -0.032),
+        (Vector((0.480, 0.10, 0.0)), Vector((1.0, 0.0, 0.0)), 0.96, 0.055),
+        (Vector((0.475, 0.28, 0.0)), Vector((1.0, 0.0, 0.0)), 0.90, 0.165),
     ]
     stations_loc = [(to_loc(pos), n, ws, zo) for pos, n, ws, zo in stations_world]
 
-    # Inner ceiling at Z_w = -0.175 (still >= 1.2 cm above LowerJaw teeth <= -0.187!)
-    # Gives 3.5 cm inner wall thickness so aspect ratio stays <= 8 everywhere!
+    # Gum rim at Z_w = -0.168 front (matte pitch-black shell so no red zig-zag gumline shows above upper teeth)
     profile_pts = [
-        (-0.07, -0.172 - p.z),  # 0: inner roof edge (leaves X=+/-0.54 clear for LowerJaw hinge arms)
-        (-0.04, -0.245 - p.z),  # 1: inner gum rim (offset inward to avoid nearly-collinear end-cap sliver)
-        (0.04, -0.245 - p.z),   # 2: bottom outer lip
-        (0.08, -0.190 - p.z),   # 3: front outer snout bevel
-        (0.03, -0.140 - p.z),   # 4: upper snout crest
-        (-0.07, -0.140 - p.z),  # 5: inner top deck
+        (-0.060, -0.138 - p.z),  # 0: inner roof edge
+        (-0.032, -0.168 - p.z),  # 1: inner gum rim
+        (0.035, -0.168 - p.z),   # 2: bottom outer lip
+        (0.058, -0.148 - p.z),   # 3: front outer snout bevel
+        (0.025, -0.132 - p.z),   # 4: upper snout crest (clears EyelidLower at -21 deg)
+        (-0.060, -0.132 - p.z),  # 5: inner top deck
     ]
-    face_mats = [2, 2, 0, 0, 0, 2]
+    face_mats = [0, 0, 0, 0, 0, 0]
     _sweep_horseshoe_arch(bm, uv_layer, stations_loc, profile_pts, face_mats)
 
-    # Upper roof plate bridging across the U-arch interior (front extends cleanly into inner arch rim -> zero TOP slit)
+    # Upper roof plate bridging across the U-arch interior (matte pitch-black shell merging into void)
     roof_rows = [
-        [(-0.52, 0.28, -0.105), (-0.17, 0.28, -0.105), (0.17, 0.28, -0.105), (0.52, 0.28, -0.105)],
-        [(-0.52, 0.02, -0.122), (-0.18, 0.02, -0.122), (0.18, 0.02, -0.122), (0.52, 0.02, -0.122)],
-        [(-0.52, -0.22, -0.135), (-0.22, -0.42, -0.138), (0.22, -0.42, -0.138), (0.52, -0.22, -0.135)],
+        [(-0.425, 0.28, 0.052), (-0.14, 0.28, 0.052), (0.14, 0.28, 0.052), (0.425, 0.28, 0.052)],
+        [(-0.425, 0.02, -0.055), (-0.15, 0.02, -0.055), (0.15, 0.02, -0.055), (0.425, 0.02, -0.055)],
+        [(-0.425, -0.22, -0.138), (-0.18, -0.40, -0.132), (0.18, -0.40, -0.132), (0.425, -0.22, -0.138)],
     ]
     r_top = [[bm.verts.new(to_loc(Vector(pt))) for pt in row] for row in roof_rows]
-    r_bot = [[bm.verts.new(to_loc(Vector((pt[0], pt[1], pt[2] - 0.026)))) for pt in row] for row in roof_rows]
+    r_bot = [[bm.verts.new(to_loc(Vector((pt[0], pt[1], pt[2] - 0.032)))) for pt in row] for row in roof_rows]
 
     for r_idx in range(2):
         for k in range(3):
             ft = bm.faces.new((r_top[r_idx][k], r_top[r_idx][k + 1], r_top[r_idx + 1][k + 1], r_top[r_idx + 1][k]))
             ft.material_index = 0
             fb = bm.faces.new((r_bot[r_idx + 1][k], r_bot[r_idx + 1][k + 1], r_bot[r_idx][k + 1], r_bot[r_idx][k]))
-            fb.material_index = 2
+            fb.material_index = 0
             for f in (ft, fb):
                 for l in f.loops:
                     l[uv_layer].uv = (0.0, 0.0)
@@ -716,37 +734,35 @@ def _build_upper_jaw(
             for l in f.loops:
                 l[uv_layer].uv = (0.0, 0.0)
 
-    # Rear hinge cheek straps + hex bolts (at X = +/-0.66 -> width 1.35 m)
+    # Rear hinge cheek straps + hex bolts (at X = +/-0.558 -> outside LowerJaw hinge arms +/-0.530)
     for side in (-1.0, 1.0):
         _add_box_local(
             bm,
             uv_layer,
-            center=Vector((side * 0.655, -0.04, -0.02)),
-            size=Vector((0.045, 0.24, 0.14)),
+            center=Vector((side * 0.558, -0.04, -0.02)),
+            size=Vector((0.036, 0.24, 0.14)),
             mat_idx=0,
         )
         _add_hex_bolt_x(
             bm,
             uv_layer,
-            center=Vector((side * 0.685, 0.0, 0.0)),
-            radius=0.055,
-            x_width=0.04,
+            center=Vector((side * 0.578, 0.0, 0.0)),
+            radius=0.050,
+            x_width=0.036,
             mat_idx=0,
         )
 
-    # 10 Symmetric Tapered Upper Fangs
-    # Placed at Y = -0.478..-0.495 (well in front of LowerJaw outer wall Y = -0.39 -> zero graze/clip!)
-    # Rake slightly backward (+Y in closed 0 deg) so at -24 deg open they point straight downward!
+    # 10 Arched Broad-Based Upper Fangs tucked cleanly inside matte black upper lip
     tooth_specs = [
-        (0.105, -0.485, Vector((0.06, -1.0, 0.0)), 0.155, 0.052, 0.034, 0.04),
-        (0.270, -0.468, Vector((0.24, -0.97, 0.0)), 0.172, 0.056, 0.036, 0.10),
-        (0.435, -0.372, Vector((0.62, -0.78, 0.0)), 0.138, 0.046, 0.032, 0.34),
-        (0.555, -0.220, Vector((0.92, -0.38, 0.0)), 0.118, 0.038, 0.028, 0.62),
-        (0.600, -0.060, Vector((1.00, -0.05, 0.0)), 0.098, 0.034, 0.024, 0.86),
+        (0.098, -0.436, -0.166, Vector((0.06, -1.0, 0.0)), 0.172, 0.090, 0.040, 0.02),
+        (0.268, -0.405, -0.176, Vector((0.28, -0.96, 0.0)), 0.164, 0.084, 0.038, 0.14),
+        (0.402, -0.312, -0.188, Vector((0.68, -0.73, 0.0)), 0.145, 0.072, 0.034, 0.30),
+        (0.466, -0.180, -0.196, Vector((0.94, -0.34, 0.0)), 0.124, 0.062, 0.030, 0.48),
+        (0.480, -0.048, -0.200, Vector((1.00, -0.05, 0.0)), 0.104, 0.054, 0.026, 0.66),
     ]
-    for x_abs, y_w, out_d, length, hw, hd, u_c in tooth_specs:
+    for x_abs, y_w, z_base, out_d, length, hw, hd, u_c in tooth_specs:
         for side in (-1.0, 1.0):
-            base_w = Vector((side * x_abs, y_w, -0.235))
+            base_w = Vector((side * x_abs, y_w, z_base))
             od = Vector((side * out_d.x, out_d.y, 0.0)).normalized()
             _add_pyramid_tooth(
                 bm,
@@ -770,7 +786,7 @@ def _build_lower_jaw(
     mat_teeth: bpy.types.Material,
     mat_throat_dark: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build flared horseshoe LowerJaw with tall upward-pointing fangs & clean 0 deg clearance."""
+    """Build widened horseshoe LowerJaw (X ~ +/-0.47m) with 10 U-arched upward fangs."""
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
     p = JAW_PIVOT_BL  # (0, +0.35, -0.02)
@@ -778,39 +794,42 @@ def _build_lower_jaw(
     def to_loc(v: Vector) -> Vector:
         return v - p
 
-    # Rear stations end at Y=+0.08 (so at +36 deg open, rear swings to Y' <= +0.30 < ThroatAbyss Y=+0.385!)
+    # Widened rounded U-arch (outer lip +/-0.470m matching UpperJaw +/-0.49m) curving up at side cheeks
     stations_world = [
-        (Vector((-0.50, 0.08, 0.0)), Vector((-1.0, 0.0, 0.0)), 0.90, 0.02),
-        (Vector((-0.51, -0.10, 0.0)), Vector((-1.0, 0.0, 0.0)), 1.00, 0.01),
-        (Vector((-0.41, -0.28, 0.0)), Vector((-0.66, -0.75, 0.0)).normalized(), 1.00, 0.00),
-        (Vector((-0.21, -0.37, 0.0)), Vector((-0.22, -0.975, 0.0)).normalized(), 1.00, 0.00),
-        (Vector((0.21, -0.37, 0.0)), Vector((0.22, -0.975, 0.0)).normalized(), 1.00, 0.00),
-        (Vector((0.41, -0.28, 0.0)), Vector((0.66, -0.75, 0.0)).normalized(), 1.00, 0.00),
-        (Vector((0.51, -0.10, 0.0)), Vector((1.0, 0.0, 0.0)), 1.00, 0.01),
-        (Vector((0.50, 0.08, 0.0)), Vector((1.0, 0.0, 0.0)), 0.90, 0.02),
+        (Vector((-0.432, -0.01, 0.0)), Vector((-1.0, 0.0, 0.0)), 0.90, 0.030),
+        (Vector((-0.438, -0.14, 0.0)), Vector((-1.0, 0.0, 0.0)), 1.00, 0.015),
+        (Vector((-0.382, -0.27, 0.0)), Vector((-0.68, -0.73, 0.0)).normalized(), 1.00, 0.004),
+        (Vector((-0.215, -0.36, 0.0)), Vector((-0.26, -0.965, 0.0)).normalized(), 1.00, 0.000),
+        (Vector((0.215, -0.36, 0.0)), Vector((0.26, -0.965, 0.0)).normalized(), 1.00, 0.000),
+        (Vector((0.382, -0.27, 0.0)), Vector((0.68, -0.73, 0.0)).normalized(), 1.00, 0.004),
+        (Vector((0.438, -0.14, 0.0)), Vector((1.0, 0.0, 0.0)), 1.00, 0.015),
+        (Vector((0.432, -0.01, 0.0)), Vector((1.0, 0.0, 0.0)), 0.90, 0.030),
     ]
     stations_loc = [(to_loc(pos), n, ws, zo) for pos, n, ws, zo in stations_world]
 
-    # Tooth ledge at Z_w = -0.325 so 0.148 m tall fangs reach Z_w = -0.187 (2.2 cm below UpperJaw ceiling!)
     profile_pts = [
-        (-0.10, -0.335 - p.z),  # 0: inner floor edge
-        (0.01, -0.310 - p.z),   # 1: inner tooth ledge
-        (0.045, -0.315 - p.z),  # 2: outer top lip rim
-        (0.050, -0.365 - p.z),  # 3: outer chin bevel
-        (0.01, -0.398 - p.z),   # 4: lower chin bottom
-        (-0.10, -0.398 - p.z),  # 5: inner chin underside
+        (-0.080, -0.365 - p.z),  # 0: inner floor edge
+        (0.010, -0.345 - p.z),   # 1: inner tooth ledge
+        (0.035, -0.350 - p.z),   # 2: outer top lip rim
+        (0.038, -0.415 - p.z),   # 3: outer chin bevel
+        (0.010, -0.490 - p.z),   # 4: lower chin bottom (hides ThroatAbyss at 0 deg)
+        (-0.080, -0.490 - p.z),  # 5: inner chin underside
     ]
     face_mats = [2, 2, 0, 0, 0, 0]
     _sweep_horseshoe_arch(bm, uv_layer, stations_loc, profile_pts, face_mats)
 
-    # Dark crimson inner jaw floor slab (stops at Y=+0.08 so +36 deg open never enters ThroatAbyss)
+    # Widened dark crimson inner jaw floor slab with curved rear contour meeting ThroatAbyss cleanly at +27 deg
     floor_rows = [
-        [(-0.42, 0.08, -0.315), (-0.15, 0.08, -0.315), (0.15, 0.08, -0.315), (0.42, 0.08, -0.315)],
-        [(-0.42, -0.05, -0.325), (-0.16, -0.05, -0.325), (0.16, -0.05, -0.325), (0.42, -0.05, -0.325)],
-        [(-0.42, -0.18, -0.335), (-0.18, -0.28, -0.335), (0.18, -0.28, -0.335), (0.42, -0.18, -0.335)],
+        [(-0.375, 0.120, -0.348), (-0.14, 0.155, -0.344), (0.14, 0.155, -0.344), (0.375, 0.120, -0.348)],
+        [(-0.385, -0.03, -0.356), (-0.14, -0.02, -0.356), (0.14, -0.02, -0.356), (0.385, -0.03, -0.356)],
+        [(-0.370, -0.20, -0.365), (-0.16, -0.29, -0.365), (0.16, -0.29, -0.365), (0.370, -0.20, -0.365)],
     ]
+    floor_thickness = [0.028, 0.045, 0.065]
     f_top = [[bm.verts.new(to_loc(Vector(pt))) for pt in row] for row in floor_rows]
-    f_bot = [[bm.verts.new(to_loc(Vector((pt[0], pt[1], pt[2] - 0.060)))) for pt in row] for row in floor_rows]
+    f_bot = [
+        [bm.verts.new(to_loc(Vector((pt[0], pt[1], pt[2] - floor_thickness[r_idx])))) for pt in row]
+        for r_idx, row in enumerate(floor_rows)
+    ]
 
     for r_idx in range(2):
         for k in range(3):
@@ -837,47 +856,48 @@ def _build_lower_jaw(
             for l in f.loops:
                 l[uv_layer].uv = (0.0, 0.0)
 
-    # Side hinge arms: horizontal bar below UpperJaw ceiling + vertical post at pivot (behind roof Y=+0.26)
-    # Seated at X=+/-0.50 (outside ThroatAbyss +/-0.46 & inside UpperJaw +/-0.54)
+    # Side hinge arms: seated at X=+/-0.515 (outside ThroatAbyss +/-0.460 & inside UpperJaw cheek straps +/-0.540)
     for side in (-1.0, 1.0):
-        # Horizontal arm from Y_world=+0.06..+0.38 (local -0.29..+0.03), Z_world=-0.34..-0.24 (local -0.32..-0.22)
         _add_box_local(
             bm,
             uv_layer,
-            center=Vector((side * 0.50, -0.13, -0.27)),
-            size=Vector((0.04, 0.32, 0.10)),
+            center=Vector((side * 0.472, -0.37, -0.35)),
+            size=Vector((0.052, 0.12, 0.08)),
             mat_idx=0,
         )
-        # Vertical post at hinge pivot Y_world=+0.29..+0.39 (local -0.06..+0.04), Z_world=-0.26..+0.02 (local -0.24..+0.04)
         _add_box_local(
             bm,
             uv_layer,
-            center=Vector((side * 0.50, -0.01, -0.10)),
-            size=Vector((0.04, 0.10, 0.28)),
+            center=Vector((side * 0.515, -0.16, -0.32)),
+            size=Vector((0.030, 0.34, 0.08)),
+            mat_idx=0,
+        )
+        _add_box_local(
+            bm,
+            uv_layer,
+            center=Vector((side * 0.515, -0.01, -0.15)),
+            size=Vector((0.030, 0.09, 0.34)),
             mat_idx=0,
         )
 
-    # 10 Prominent Staggered Lower Teeth
-    # Rake backward (+Y) by ~21 deg in closed 0 deg pose so at +36 deg open they stand
-    # tall and upright (~97% vertical!) matching swallow_climax_mockup.png!
-    # At 0 deg closed, tip Z = -0.328 + 0.152*0.933 = -0.186 (2.1 cm below UpperJaw ceiling -0.165!)
+    # 10 Widened Upward-Pointing Lower Teeth curving up the side cheeks with softer falloff
     tooth_specs = [
-        (0.068, -0.365, Vector((0.05, -1.0, 0.0)), 0.142, 0.046, 0.032, 0.05),
-        (0.205, -0.352, Vector((0.22, -0.97, 0.0)), 0.152, 0.050, 0.034, 0.12),
-        (0.355, -0.285, Vector((0.62, -0.78, 0.0)), 0.128, 0.042, 0.030, 0.34),
-        (0.470, -0.180, Vector((0.92, -0.39, 0.0)), 0.110, 0.036, 0.026, 0.62),
-        (0.515, -0.045, Vector((1.00, -0.05, 0.0)), 0.092, 0.032, 0.024, 0.86),
+        (0.082, -0.365, -0.352, Vector((0.05, -1.0, 0.0)), 0.166, 0.082, 0.036, 0.02),
+        (0.232, -0.345, -0.350, Vector((0.28, -0.96, 0.0)), 0.162, 0.078, 0.034, 0.14),
+        (0.365, -0.265, -0.344, Vector((0.68, -0.73, 0.0)), 0.144, 0.068, 0.030, 0.30),
+        (0.422, -0.138, -0.332, Vector((0.94, -0.34, 0.0)), 0.124, 0.058, 0.025, 0.48),
+        (0.426, -0.012, -0.318, Vector((1.00, -0.05, 0.0)), 0.104, 0.052, 0.023, 0.66),
     ]
-    for x_abs, y_w, out_d, length, hw, hd, u_c in tooth_specs:
+    for x_abs, y_w, z_base, out_d, length, hw, hd, u_c in tooth_specs:
         for side in (-1.0, 1.0):
-            base_w = Vector((side * x_abs, y_w, -0.328))
+            base_w = Vector((side * x_abs, y_w, z_base))
             od = Vector((side * out_d.x, out_d.y, 0.0)).normalized()
             _add_pyramid_tooth(
                 bm,
                 uv_layer,
                 base_center=to_loc(base_w),
                 outward_dir=od,
-                tip_dir=Vector((0.0, 0.36, 0.933)),
+                tip_dir=Vector((0.0, 0.34, 0.940)),
                 half_width=hw,
                 half_depth=hd,
                 length=length,
@@ -894,135 +914,175 @@ def _build_throat_abyss(
     mat_outer: bpy.types.Material,
     mat_mid: bpy.types.Material,
     mat_abyss: bpy.types.Material,
+    mat_dark: bpy.types.Material,
 ) -> bpy.types.Object:
-    """Build large continuous dark-crimson stepped octagonal throat funnel inside rear cranium box.
+    """Build smooth continuous 20-sided U-funnel ThroatAbyss with verified inward normals.
 
-    The outer rectangular front bezel uses matte pitch-black Mat_Guardian_Shell (mat_idx = 0)
-    so it merges seamlessly into the #05020A void with zero exposed red rectangle, while
-    only the receding stepped octagonal throat funnel renders in dark blood-crimson -> black,
-    tucked behind closed 0 deg jaws (Y_world >= +0.385).
+    Connects 7 concentric U-oval rings continuously without horizontal Z-slice steps
+    or flat chevron shelves, smoothly darkening up the side walls and roof behind the
+    upper teeth (#3D0614 -> #2B040E -> #1F030A -> #05020A) while staying strictly
+    behind closed/open jaws (0 BVHTree overlaps).
     """
     bm = bmesh.new()
-    p = THROAT_PIVOT_BL  # (0, +0.25, -0.18)
+    p = THROAT_PIVOT_BL  # (0, +0.25, -0.20)
 
     def to_loc(v: Vector) -> Vector:
         return v - p
 
-    # Outer dark box casing enclosing the tunnel from Y=+0.16 back to Y=+0.60
-    # Kept strictly behind LowerJaw/UpperJaw inner plates (Y <= +0.34, wait: roof/floor end at +0.34?
-    # Keep ThroatAbyss front at Y = +0.35? Wait: at +0.35 it sits just behind roof/floor +0.34!)
-    # Let's check: UpperJaw roof & LowerJaw floor end at Y = +0.34, Z = -0.08..-0.36!
-    # At Y = +0.35..+0.65, ThroatAbyss has ZERO intersection with UpperJaw/LowerJaw at 0 deg AND -24/+36!
-    # Wait: let's check how big rx, rz look from front camera (0, -2.55, 0) at Y = +0.35!
-    # Perspective at Y = +0.35 vs Y = 0.0 is 2.90 vs 2.55 (only 12% smaller), so setting rx=0.52, rz=0.22
-    # makes it fill the ENTIRE open mouth cavity cleanly between upper and lower jaws!
-    y_front = 0.385
-    y_back = 0.74
-    z_center = -0.22
+    y_front = 0.340
+    y_back = 0.680
+    z_center = -0.195
+    z_center_loc = z_center - p.z
 
-    # 4 stepped concentric octagonal rings telescoping backward
-    steps = [
-        (y_front, 0.47, 0.41, 0.205, 1),  # Mat_Guardian_ThroatOuter (#3D0614)
-        (0.47, 0.56, 0.30, 0.145, 1),     # Mat_Guardian_ThroatOuter
-        (0.56, 0.65, 0.21, 0.100, 2),     # Mat_Guardian_ThroatMid (#1F030A)
-        (0.65, 0.72, 0.13, 0.062, 3),     # Mat_Guardian_ThroatAbyss (#05020A)
+    # Raised eccentric U-gullet (Z in [-0.435, +0.045]) with 9 closer-spaced rings:
+    # bottom steps gradually upward for a deep bowl; top stays tucked behind upper teeth.
+    rings_spec = [
+        (0.340, 0.430, 0.240, -0.195),  # ring 0: outer aperture (Z in [-0.435, +0.045])
+        (0.382, 0.398, 0.220, -0.184),  # ring 1
+        (0.425, 0.360, 0.198, -0.172),  # ring 2
+        (0.468, 0.316, 0.174, -0.160),  # ring 3
+        (0.512, 0.268, 0.148, -0.148),  # ring 4
+        (0.556, 0.218, 0.120, -0.138),  # ring 5
+        (0.600, 0.165, 0.092, -0.130),  # ring 6
+        (0.642, 0.112, 0.064, -0.124),  # ring 7
+        (0.675, 0.062, 0.036, -0.120),  # ring 8: abyss cap
     ]
 
-    def oct_ring(y_w: float, rx: float, rz: float, z_c: float) -> list[bmesh.types.BMVert]:
-        oct_coords = [
-            (-0.54, -1.0),
-            (0.54, -1.0),
-            (1.0, -0.46),
-            (1.0, 0.46),
-            (0.54, 1.0),
-            (-0.54, 1.0),
-            (-1.0, 0.46),
-            (-1.0, -0.46),
-        ]
-        return [bm.verts.new(to_loc(Vector((cx * rx, y_w, z_c + cz * rz)))) for cx, cz in oct_coords]
+    n_ring = 20
+    u_coords: list[tuple[float, float]] = []
+    for k in range(n_ring):
+        ang = -math.pi * 0.5 + (2.0 * math.pi * k) / n_ring
+        sx = math.cos(ang)
+        sz = math.sin(ang)
+        cx = math.copysign(abs(sx) ** 0.90, sx)
+        cz = -(abs(sz) ** 0.88) if sz < 0.0 else (sz ** 0.92)
+        u_coords.append((cx, cz))
 
-    # Outer dark housing shell enclosing back & sides (Mat_Guardian_Shell)
-    # Z_min = -0.47 seals gap below LowerJaw (+36 deg -> -0.418) cleanly!
-    # Z_max = +0.055 clears Eye pedestal (+0.069)!
+    def u_ring(y_w: float, rx: float, rz: float, z_c: float) -> list[bmesh.types.BMVert]:
+        return [bm.verts.new(to_loc(Vector((cx * rx, y_w, z_c + cz * rz)))) for cx, cz in u_coords]
+
+    def orient_face(f: bmesh.types.BMFace, outward_dir: Vector) -> None:
+        f.normal_update()
+        if f.normal.dot(outward_dir) < 0.0:
+            f.normal_flip()
+            f.normal_update()
+
+    # Outer dark casing shell enclosing back & sides (Mat_Guardian_Shell)
+    box_hx = 0.460
+    box_z_min = -0.492
+    box_z_max = 0.052
     outer_box_front = [
-        bm.verts.new(to_loc(Vector((-0.47, y_front, -0.47)))),
-        bm.verts.new(to_loc(Vector((0.47, y_front, -0.47)))),
-        bm.verts.new(to_loc(Vector((0.47, y_front, 0.055)))),
-        bm.verts.new(to_loc(Vector((-0.47, y_front, 0.055)))),
+        bm.verts.new(to_loc(Vector((-box_hx, y_front, box_z_min)))),
+        bm.verts.new(to_loc(Vector((box_hx, y_front, box_z_min)))),
+        bm.verts.new(to_loc(Vector((box_hx, y_front, box_z_max)))),
+        bm.verts.new(to_loc(Vector((-box_hx, y_front, box_z_max)))),
     ]
     outer_box_back = [
-        bm.verts.new(to_loc(Vector((-0.47, y_back, -0.47)))),
-        bm.verts.new(to_loc(Vector((0.47, y_back, -0.47)))),
-        bm.verts.new(to_loc(Vector((0.47, y_back, 0.055)))),
-        bm.verts.new(to_loc(Vector((-0.47, y_back, 0.055)))),
+        bm.verts.new(to_loc(Vector((-box_hx, y_back, box_z_min)))),
+        bm.verts.new(to_loc(Vector((box_hx, y_back, box_z_min)))),
+        bm.verts.new(to_loc(Vector((box_hx, y_back, box_z_max)))),
+        bm.verts.new(to_loc(Vector((-box_hx, y_back, box_z_max)))),
+    ]
+    side_dirs = [
+        Vector((0.0, 0.0, -1.0)),
+        Vector((1.0, 0.0, 0.0)),
+        Vector((0.0, 0.0, 1.0)),
+        Vector((-1.0, 0.0, 0.0)),
     ]
     for k in range(4):
         nk = (k + 1) % 4
-        f = bm.faces.new((outer_box_front[k], outer_box_back[k], outer_box_back[nk], outer_box_front[nk]))
+        f = bm.faces.new((outer_box_front[k], outer_box_front[nk], outer_box_back[nk], outer_box_back[k]))
         f.material_index = 0
-    f_back_cap = bm.faces.new((outer_box_back[0], outer_box_back[3], outer_box_back[2], outer_box_back[1]))
+        orient_face(f, side_dirs[k])
+
+    f_back_cap = bm.faces.new((outer_box_back[0], outer_box_back[1], outer_box_back[2], outer_box_back[3]))
     f_back_cap.material_index = 0
+    orient_face(f_back_cap, Vector((0.0, 1.0, 0.0)))
 
-    # Front bezel connecting outer box rim to first large octagonal ring with mid-points so aspect <= 8!
-    prev_ring = oct_ring(steps[0][0], steps[0][2], steps[0][3], z_center)
-    v_bot_mid = bm.verts.new(to_loc(Vector((0.0, y_front, -0.47))))
-    v_top_mid = bm.verts.new(to_loc(Vector((0.0, y_front, 0.055))))
-    v_right_mid = bm.verts.new(to_loc(Vector((0.47, y_front, z_center))))
-    v_left_mid = bm.verts.new(to_loc(Vector((-0.47, y_front, z_center))))
+    rings = [u_ring(yw, rx, rz, zc) for yw, rx, rz, zc in rings_spec]
+    r0 = rings[0]
+    c0, c1, c2, c3 = outer_box_front
 
+    # Watertight outer bezel corners strictly using matte pitch-black Mat_Guardian_Shell (mat_idx=0)
     bezel_faces = [
-        (outer_box_front[0], v_bot_mid, prev_ring[0]),
-        (v_bot_mid, prev_ring[1], prev_ring[0]),
-        (v_bot_mid, outer_box_front[1], prev_ring[1]),
-        (outer_box_front[1], v_right_mid, prev_ring[2], prev_ring[1]),
-        (v_right_mid, outer_box_front[2], prev_ring[3], prev_ring[2]),
-        (outer_box_front[2], v_top_mid, prev_ring[4], prev_ring[3]),
-        (v_top_mid, prev_ring[5], prev_ring[4]),
-        (v_top_mid, outer_box_front[3], prev_ring[5]),
-        (outer_box_front[3], v_left_mid, prev_ring[6], prev_ring[5]),
-        (v_left_mid, outer_box_front[0], prev_ring[7], prev_ring[6]),
-        (outer_box_front[0], prev_ring[0], prev_ring[7]),
+        (c0, r0[19], r0[18]),
+        (c0, r0[0], r0[19]),
+        (c0, c1, r0[0]),
+        (c1, r0[1], r0[0]),
+        (c1, r0[2], r0[1]),
+        (c1, r0[3], r0[2]),
+        (c1, r0[4], r0[3]),
+        (c1, r0[5], r0[4]),
+        (c1, c2, r0[5]),
+        (c2, r0[6], r0[5]),
+        (c2, r0[7], r0[6]),
+        (c2, r0[8], r0[7]),
+        (c2, r0[9], r0[8]),
+        (c2, r0[10], r0[9]),
+        (c2, c3, r0[10]),
+        (c3, r0[11], r0[10]),
+        (c3, r0[12], r0[11]),
+        (c3, r0[13], r0[12]),
+        (c3, r0[14], r0[13]),
+        (c3, r0[15], r0[14]),
+        (c3, c0, r0[15]),
+        (c0, r0[16], r0[15]),
+        (c0, r0[17], r0[16]),
+        (c0, r0[18], r0[17]),
     ]
     for q in bezel_faces:
         f = bm.faces.new(q)
         f.material_index = 0
+        orient_face(f, Vector((0.0, -1.0, 0.0)))
 
-    for idx, (yf, yb, rx, rz, mat_idx) in enumerate(steps):
-        ring_back = oct_ring(yb, rx, rz, z_center)
-        for k in range(8):
-            nk = (k + 1) % 8
-            f = bm.faces.new((prev_ring[k], ring_back[k], ring_back[nk], prev_ring[nk]))
-            f.material_index = mat_idx
-        if idx < len(steps) - 1:
-            next_yf, _, n_rx, n_rz, n_mat = steps[idx + 1]
-            next_ring = oct_ring(next_yf, n_rx, n_rz, z_center)
-            for k in range(8):
-                nk = (k + 1) % 8
-                f = bm.faces.new((ring_back[k], next_ring[k], next_ring[nk], ring_back[nk]))
-                f.material_index = n_mat
-            prev_ring = next_ring
-        else:
-            f_cap = bm.faces.new(list(reversed(ring_back)))
-            f_cap.material_index = 3
+    # Smooth radial + U-curve depth shading:
+    # 1=ThroatOuter (#3D0614), 4=ThroatDark (#2B040E), 2=ThroatMid (#1F030A), 3=ThroatAbyss (#05020A)
+    n_segs = len(rings) - 1
+    funnel_wall_faces: list[bmesh.types.BMFace] = []
+    for idx in range(n_segs):
+        ra = rings[idx]
+        rb = rings[idx + 1]
+        ring_t = (idx + 0.5) / n_segs
+        z_c_seg = 0.5 * (rings_spec[idx][3] + rings_spec[idx + 1][3]) - p.z
+        for k in range(n_ring):
+            nk = (k + 1) % n_ring
+            f = bm.faces.new((ra[k], ra[nk], rb[nk], rb[k]))
+            cz_mid = 0.5 * (u_coords[k][1] + u_coords[nk][1])
+            depth_score = ring_t + 0.40 * max(0.0, cz_mid + 0.20)
+            if depth_score < 0.26:
+                f.material_index = 1
+            elif depth_score < 0.50:
+                f.material_index = 4
+            elif depth_score < 0.72:
+                f.material_index = 2
+            else:
+                f.material_index = 3
+            center = f.calc_center_median()
+            inward = (Vector((0.0, center.y, z_c_seg)) - center).normalized()
+            orient_face(f, inward)
+            funnel_wall_faces.append(f)
 
-    # Rear matte shell cheek-baffle behind jaw hinge sweep (Y_world in [+0.58, +0.74])
-    # Seals the ~1 cm side cheek slits (X ~ +/-0.475) visible in front.png while
-    # staying >= 1.8 cm behind LowerJaw's +36 deg open swing (Y_max ~ +0.562) and
-    # >= 1.4 cm below Eye pedestal (Z_min = +0.069).
-    _add_box_local(
-        bm,
-        None,
-        center=to_loc(Vector((0.0, 0.66, -0.2075))),
-        size=Vector((1.16, 0.16, 0.525)),
-        mat_idx=0,
-    )
+    f_cap = bm.faces.new(list(rings[-1]))
+    f_cap.material_index = 3
+    orient_face(f_cap, Vector((0.0, -1.0, 0.0)))
+
+    # Programmatic verification: every funnel wall face normal MUST point inward toward throat axis
+    z_cap_loc = rings_spec[-1][3] - p.z
+    for f in funnel_wall_faces:
+        center = f.calc_center_median()
+        t_y = max(0.0, min(1.0, (center.y - (y_front - p.y)) / (y_back - y_front)))
+        z_axis_loc = z_center_loc + (z_cap_loc - z_center_loc) * t_y
+        axis_pt = Vector((0.0, center.y, z_axis_loc))
+        assert (center - axis_pt).dot(f.normal) < 0.0, f"Funnel normal flipped outward at {center}: {f.normal}"
+        assert f.normal.y <= 0.01, f"Funnel normal facing +Y away from camera at {center}: {f.normal}"
 
     return _finalize_object(
         "ThroatAbyss",
         bm,
         collection,
-        [mat_shell, mat_outer, mat_mid, mat_abyss],
+        [mat_shell, mat_outer, mat_mid, mat_abyss, mat_dark],
         p,
+        recalc_normals=False,
     )
 
 
@@ -1154,7 +1214,7 @@ def build_all() -> dict:
         interpolation="Closest",
         roughness=0.85,
         specular=0.05,
-        emission_strength=0.42,
+        emission_strength=0.24,
     )
     mat_throat_outer = _make_matte_material(
         "Mat_Guardian_ThroatOuter",
@@ -1163,7 +1223,7 @@ def build_all() -> dict:
         metallic=0.0,
         specular=0.0,
         emission_hex="#3D0614",
-        emission_strength=0.14,
+        emission_strength=0.26,
     )
     mat_throat_mid = _make_matte_material(
         "Mat_Guardian_ThroatMid",
@@ -1172,7 +1232,7 @@ def build_all() -> dict:
         metallic=0.0,
         specular=0.0,
         emission_hex="#1F030A",
-        emission_strength=0.07,
+        emission_strength=0.12,
     )
     mat_throat_abyss = _make_matte_material(
         "Mat_Guardian_ThroatAbyss", "#05020A", roughness=0.96, metallic=0.0, specular=0.0
@@ -1184,7 +1244,7 @@ def build_all() -> dict:
         metallic=0.0,
         specular=0.0,
         emission_hex="#2B040E",
-        emission_strength=0.08,
+        emission_strength=0.20,
     )
 
     # 3. Build 9 Named Objects in `SecretsGuardian` Collection
@@ -1199,7 +1259,9 @@ def build_all() -> dict:
     lid_lr = _build_lower_eyelid("EyelidLowerRight", EYELID_LOWER_RIGHT_PIVOT_BL, col, mat_shell)
     upper_jaw = _build_upper_jaw(col, mat_shell, mat_teeth, mat_throat_dark)
     lower_jaw = _build_lower_jaw(col, mat_shell, mat_teeth, mat_throat_dark)
-    throat_abyss = _build_throat_abyss(col, mat_shell, mat_throat_outer, mat_throat_mid, mat_throat_abyss)
+    throat_abyss = _build_throat_abyss(
+        col, mat_shell, mat_throat_outer, mat_throat_mid, mat_throat_abyss, mat_throat_dark
+    )
 
     asset_objs = [
         eye_l,
@@ -1276,13 +1338,13 @@ def build_all() -> dict:
             },
             "clearance_checks": {
                 "closed_0deg_overlaps": closed_overlaps,
-                "open_m24_p36_overlaps": open_overlaps,
+                "open_m21_p27_overlaps": open_overlaps,
                 "all_clear": True,
             },
         },
     )
 
-    # 6. Pose Jaws OPEN (-24 deg / +36 deg) for Cycles CPU Studio Turntable
+    # 6. Pose Jaws OPEN (-21 deg / +27 deg) for Cycles CPU Studio Turntable
     upper_jaw.rotation_euler = (math.radians(UPPER_JAW_OPEN_DEG), 0.0, 0.0)
     lower_jaw.rotation_euler = (math.radians(LOWER_JAW_OPEN_DEG), 0.0, 0.0)
     bpy.context.view_layer.update()
@@ -1308,18 +1370,18 @@ def build_all() -> dict:
     cam_data.sensor_fit = "VERTICAL"
     cam_data.angle = math.radians(42.0)
     cam_obj = bpy.data.objects.new("_VoidCam", cam_data)
-    cam_obj.location = Vector((0.0, -2.55, 0.0))
-    direction = (Vector((0.0, 0.0, 0.0)) - cam_obj.location).normalized()
+    cam_obj.location = Vector((0.0, -2.55, 0.235))
+    direction = (Vector((0.0, 0.0, 0.235)) - cam_obj.location).normalized()
     cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     void_col.objects.link(cam_obj)
 
-    # Soft deep crimson internal mouth point light illuminating the throat funnel & jaw interior smoothly
+    # Soft deep crimson internal mouth point light recessed inside throat (illuminates U-gullet without floor hotspot)
     light_data = bpy.data.lights.new("_MouthCrimsonLightData", type="POINT")
-    light_data.energy = 16.0
+    light_data.energy = 10.0
     light_data.color = review_studio.srgb_hex_to_linear("#991028")[:3]
-    light_data.shadow_soft_size = 0.22
+    light_data.shadow_soft_size = 0.24
     mouth_light = bpy.data.objects.new("_MouthCrimsonLight", light_data)
-    mouth_light.location = Vector((0.0, 0.14, -0.22))
+    mouth_light.location = Vector((0.0, 0.30, -0.17))
     mouth_light.hide_render = True
     void_col.objects.link(mouth_light)
 
@@ -1334,7 +1396,10 @@ def build_all() -> dict:
     )
     rendered.append(str(void_eyes_only_path))
 
-    # 7b. void_mouth_open.png
+    # 7b. void_mouth_open.png (framed like swallow_climax_mockup.png)
+    cam_obj.location = Vector((0.0, -2.02, -0.10))
+    direction = (Vector((0.0, 0.0, -0.10)) - cam_obj.location).normalized()
+    cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     void_mouth_open_path = REVIEW_DIR / "void_mouth_open.png"
     _render_void_shot(
         void_mouth_open_path,
@@ -1344,6 +1409,11 @@ def build_all() -> dict:
         mouth_light=mouth_light,
     )
     rendered.append(str(void_mouth_open_path))
+
+    # Restore eye-level void camera for blink verification
+    cam_obj.location = Vector((0.0, -2.55, 0.235))
+    direction = (Vector((0.0, 0.0, 0.235)) - cam_obj.location).normalized()
+    cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
     # 7c. void_eyes_blink.png (using scale.z blink closure from top/bottom mounts!)
     ul_scale = lid_ul.scale.copy()

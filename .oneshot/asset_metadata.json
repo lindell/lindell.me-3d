@@ -587,26 +587,26 @@
   },
   "secrets_guardian": {
     "export_path": "public/assets/models/secrets_guardian.glb",
-    "glb_bytes": 73460,
+    "glb_bytes": 101104,
     "forward_axis_three": "+Z",
     "bounds_yup": {
       "min": [
-        -0.705,
-        -0.47,
-        -0.74
+        -0.596,
+        -0.492,
+        -0.68
       ],
       "max": [
-        0.705,
-        0.525,
-        0.57
+        0.596,
+        0.492,
+        0.508
       ],
       "size": [
-        1.41,
-        0.995,
-        1.31
+        1.192,
+        0.984,
+        1.188
       ]
     },
-    "total_triangles": 816,
+    "total_triangles": 1080,
     "named_nodes": [
       "EyeLeft",
       "EyelidLowerLeft",
@@ -683,11 +683,11 @@
         "doubleSided": false,
         "alphaMode": "OPAQUE",
         "emissiveFactor_linear": [
-          0.42,
-          0.42,
-          0.42
+          0.24,
+          0.24,
+          0.24
         ],
-        "emissive_srgb_hex": "#ADADAD",
+        "emissive_srgb_hex": "#868686",
         "emissiveStrength": 1.0,
         "baseColorTexture": "tex_guardian_tooth",
         "metallicRoughnessTexture": null,
@@ -708,11 +708,11 @@
         "doubleSided": false,
         "alphaMode": "OPAQUE",
         "emissiveFactor_linear": [
-          0.00193,
-          0.0001,
-          0.00035
+          0.00483,
+          0.00024,
+          0.00088
         ],
-        "emissive_srgb_hex": "#060001",
+        "emissive_srgb_hex": "#0F0103",
         "emissiveStrength": 1.0,
         "baseColorTexture": null,
         "metallicRoughnessTexture": null,
@@ -733,11 +733,11 @@
         "doubleSided": false,
         "alphaMode": "OPAQUE",
         "emissiveFactor_linear": [
-          0.00653,
-          0.00025,
-          0.00098
+          0.01213,
+          0.00047,
+          0.00182
         ],
-        "emissive_srgb_hex": "#130103",
+        "emissive_srgb_hex": "#1D0206",
         "emissiveStrength": 1.0,
         "baseColorTexture": null,
         "metallicRoughnessTexture": null,
@@ -758,11 +758,11 @@
         "doubleSided": false,
         "alphaMode": "OPAQUE",
         "emissiveFactor_linear": [
-          0.00096,
-          6e-05,
-          0.00021
+          0.00164,
+          0.00011,
+          0.00036
         ],
-        "emissive_srgb_hex": "#030001",
+        "emissive_srgb_hex": "#050001",
         "emissiveStrength": 1.0,
         "baseColorTexture": null,
         "metallicRoughnessTexture": null,
@@ -797,6 +797,67 @@
     ],
     "animations": [],
     "warnings": [],
-    "extra": {}
+    "extra": {
+      "jaw_rest_pose_deg": {
+        "UpperJaw": 0.0,
+        "LowerJaw": 0.0
+      },
+      "jaw_open_pose_deg": {
+        "UpperJaw": -21.0,
+        "LowerJaw": 27.0
+      },
+      "hinge_pivots_three": {
+        "EyeLeft": [
+          -0.308,
+          0.34,
+          0.26
+        ],
+        "EyeRight": [
+          0.308,
+          0.34,
+          0.26
+        ],
+        "EyelidUpperLeft": [
+          -0.308,
+          0.492,
+          0.31
+        ],
+        "EyelidUpperRight": [
+          0.308,
+          0.492,
+          0.31
+        ],
+        "EyelidLowerLeft": [
+          -0.308,
+          0.175,
+          0.286
+        ],
+        "EyelidLowerRight": [
+          0.308,
+          0.175,
+          0.286
+        ],
+        "UpperJaw": [
+          0.0,
+          -0.02,
+          -0.35
+        ],
+        "LowerJaw": [
+          0.0,
+          -0.02,
+          -0.35
+        ],
+        "ThroatAbyss": [
+          0.0,
+          -0.2,
+          -0.25
+        ]
+      },
+      "blink_animation_hint": {
+        "method": "scale_y",
+        "upper_eyelids_scale_y": 2.6,
+        "lower_eyelids_scale_y": 4.6
+      }
+    }
   }
 }
