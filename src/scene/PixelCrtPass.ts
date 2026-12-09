@@ -196,44 +196,44 @@ const SCREEN_OVERLAY_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     vec2 centered = vUv * 2.0 - 1.0;
 
-    // Classic convex CRT barrel curvature — bows text rows & scanlines gently outward
-    // while keeping all 40x16 characters comfortably inside the rounded glass aperture.
-    vec2 curveK = vec2(0.11, 0.14);
-    vec2 warpedCentered = centered * (0.955 + curveK * centered.yx * centered.yx);
+    // Subtle classic CRT barrel curvature — gently bows glass & scanlines without
+    // making text lines feel distorted or hard to read.
+    vec2 curveK = vec2(0.035, 0.045);
+    vec2 warpedCentered = centered * (0.985 + curveK * centered.yx * centered.yx);
     vec2 warpedUv = warpedCentered * 0.5 + 0.5;
 
-    // Soft superellipse rounded CRT tube corner mask
+    // Gentle rounded CRT tube corner mask at the extreme bezel corners
     vec2 absC = abs(warpedCentered);
-    float cornerDist = pow(pow(absC.x, 8.0) + pow(absC.y, 8.0), 0.125);
-    float tubeMask = 1.0 - smoothstep(0.985, 1.015, cornerDist);
+    float cornerDist = pow(pow(absC.x, 12.0) + pow(absC.y, 12.0), 1.0 / 12.0);
+    float tubeMask = 1.0 - smoothstep(0.992, 1.018, cornerDist);
 
     // Sharp pixel-art anti-aliased texel sampling on warped UVs: keeps 1px retro bitmap
-    // strokes razor-sharp and uniform along the convex curve without blur or shimmer.
+    // strokes razor-sharp and uniform along the subtle curve without blur or shimmer.
     vec2 texel = warpedUv * uTexSize;
     vec2 seam = floor(texel + 0.5);
     vec2 fw = max(fwidth(texel), vec2(1e-4));
     vec2 sharpUv = clamp((seam + clamp((texel - seam) / fw, -0.5, 0.5)) / uTexSize, 0.0, 1.0);
 
     vec3 texCol = texture2D(uScreenTex, sharpUv).rgb;
-    vec3 outerGlass = vec3(0.004, 0.001, 0.010);
+    vec3 outerGlass = vec3(0.006, 0.002, 0.012);
     vec3 col = mix(outerGlass, texCol, tubeMask);
 
-    // View-dependent convex 3D CRT glass dome shading driven by smooth mesh normals
+    // Subtle view-dependent convex 3D CRT glass dome shading driven by smooth mesh normals
     vec3 N = normalize(vViewNormal);
     vec3 V = normalize(-vViewPos);
     float ndotv = clamp(dot(N, V), 0.0, 1.0);
 
-    // Curved overhead/upper-left specular highlight across the glass bulge
+    // Soft curved overhead/upper-left glass reflection sheen
     vec3 L = normalize(vec3(-0.30, 0.46, 0.84));
     vec3 H = normalize(L + V);
     float specBroad = pow(max(dot(N, H), 0.0), 12.0);
     float specTight = pow(max(dot(N, H), 0.0), 56.0);
-    col += (vec3(0.030, 0.018, 0.052) * specBroad + vec3(0.048, 0.036, 0.068) * specTight);
+    col += (vec3(0.018, 0.011, 0.032) * specBroad + vec3(0.024, 0.018, 0.036) * specTight);
 
-    // Subtle convex Fresnel rim darkening + glass edge vignette
-    float fresnel = pow(1.0 - ndotv, 2.2);
-    float vig = 1.0 - 0.24 * smoothstep(0.40, 1.35, dot(centered, centered));
-    col *= vig * (1.0 - 0.35 * fresnel);
+    // Light convex Fresnel edge darkening + soft glass vignette
+    float fresnel = pow(1.0 - ndotv, 2.4);
+    float vig = 1.0 - 0.16 * smoothstep(0.45, 1.38, dot(centered, centered));
+    col *= vig * (1.0 - 0.18 * fresnel);
 
     gl_FragColor = vec4(col, 1.0);
 

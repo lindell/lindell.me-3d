@@ -48,7 +48,7 @@
     "degenerate_triangles": 0,
     "sliver_triangles": 75,
     "non_manifold_edges": 0,
-    "smooth_shaded_triangles": 342,
+    "smooth_shaded_triangles": 206,
     "is_fully_flat_shaded": false
   },
   "materials": [
@@ -387,7 +387,7 @@
   "screen_center_three": [
     0.0,
     0.875,
-    0.123
+    0.105
   ],
   "screen_size_m": [
     0.62,

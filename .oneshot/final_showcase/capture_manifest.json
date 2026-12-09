@@ -18,7 +18,7 @@
     "cssHeight": 720
   },
   "metrics": {
-    "fps": 56,
+    "fps": 59,
     "drawCalls": 50,
     "triangles": 52808,
     "geometries": 25,
@@ -37,9 +37,10 @@
       0
     ],
     "loadedAssets": [
-      "retro_workstation",
       "vaporwave_palm",
-      "floating_monolith"
+      "retro_workstation",
+      "floating_monolith",
+      "secrets_guardian"
     ],
     "activeAnimations": [
       "power_led_pulse",
@@ -58,7 +59,9 @@
     "audioEnabled": false,
     "helpOpen": false,
     "cvVisible": false,
-    "lastCommand": "ls"
+    "lastCommand": "ls",
+    "secretsTrapPhase": "IDLE",
+    "secretsTrapTime": 0
   },
   "views": [
     "intro_start",
