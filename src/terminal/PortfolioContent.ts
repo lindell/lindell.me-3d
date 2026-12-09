@@ -1,5 +1,8 @@
+export type ProjectCardId = 'jsbarcode' | 'multi-gitter' | 'sr-restored' | 'home-assistant';
+
 export type FileAction =
   | { type: 'open_cv' }
+  | { type: 'open_projects'; projectId?: ProjectCardId }
   | { type: 'open_url'; url: string; label: string }
   | { type: 'trigger_secrets_trap' };
 
@@ -68,11 +71,7 @@ export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
   },
   {
     path: `${HOME_DIR}/projects/multi-gitter.md`,
-    openAction: {
-      type: 'open_url',
-      url: 'https://github.com/lindell/multi-gitter',
-      label: 'multi-gitter',
-    },
+    action: { type: 'open_projects', projectId: 'multi-gitter' },
     content: [
       '# multi-gitter',
       '',
@@ -84,16 +83,12 @@ export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
       'Repo:',
       'https://github.com/lindell/multi-gitter',
       '',
-      "Tip: run 'open projects/multi-gitter.md'",
+      "Tip: run 'projects' or 'cat projects'",
     ].join('\n'),
   },
   {
     path: `${HOME_DIR}/projects/jsbarcode.md`,
-    openAction: {
-      type: 'open_url',
-      url: 'https://github.com/lindell/JsBarcode',
-      label: 'JsBarcode',
-    },
+    action: { type: 'open_projects', projectId: 'jsbarcode' },
     content: [
       '# JsBarcode',
       '',
@@ -105,7 +100,40 @@ export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
       'Repo:',
       'https://github.com/lindell/JsBarcode',
       '',
-      "Tip: run 'open projects/jsbarcode.md'",
+      "Tip: run 'projects' or 'cat projects'",
+    ].join('\n'),
+  },
+  {
+    path: `${HOME_DIR}/projects/sr-restored.md`,
+    action: { type: 'open_projects', projectId: 'sr-restored' },
+    content: [
+      '# sr-restored',
+      '',
+      'Restores open RSS podcast feeds',
+      'for Sveriges Radio programs via',
+      'sr-restored.se so you can listen',
+      'in any podcast app.',
+      '',
+      'Repo:',
+      'https://github.com/lindell/sr-restored',
+      '',
+      "Tip: run 'projects' or 'cat projects'",
+    ].join('\n'),
+  },
+  {
+    path: `${HOME_DIR}/projects/home-assistant.md`,
+    action: { type: 'open_projects', projectId: 'home-assistant' },
+    content: [
+      '# Home Assistant Integrations',
+      '',
+      'Custom media player integrations',
+      'for streaming Swedish TV directly',
+      'in Home Assistant.',
+      '',
+      'SVT Play:',
+      'https://github.com/lindell/home-assistant-svt-play',
+      'TV4 Play:',
+      'https://github.com/lindell/home-assistant-tv4-play',
     ].join('\n'),
   },
   {

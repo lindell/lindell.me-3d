@@ -113,10 +113,15 @@ try {
     out.catCv = b.runCommand('cat cv.html');
     out.cvCmd = b.runCommand('cv');
     out.openCv = b.runCommand('open cv.html');
+    out.catRawMultiGitter = b.runCommand('cat --raw projects/multi-gitter.md');
+    out.eventsBeforeOpenProjects = [...events];
     out.catMultiGitter = b.runCommand('cat projects/multi-gitter.md');
-    out.eventsBeforeOpenUrl = [...events];
     out.openMultiGitter = b.runCommand('open projects/multi-gitter.md');
+    out.catProjectsDir = b.runCommand('cat projects');
+    out.openProjectsDir = b.runCommand('open projects');
+    out.projectsCmd = b.runCommand('projects');
     out.catGithubUrl = b.runCommand('cat links/github.url');
+    b.setView('terminal');
     out.catAbout = b.runCommand('cat about.txt');
     out.manLs = b.runCommand('man ls');
     out.neofetch = b.runCommand('neofetch');
@@ -170,17 +175,23 @@ try {
   const openCvEvents = fsChecks.events.filter((e) => e.type === 'open_cv');
   assert.equal(openCvEvents.length, 3, 'cat cv.html, cv, and open cv.html must each emit open_cv');
 
-  assert.ok(fsChecks.out.catMultiGitter.includes('https://github.com/lindell/multi-gitter'));
+  assert.ok(fsChecks.out.catRawMultiGitter.includes('https://github.com/lindell/multi-gitter'));
   assert.equal(
-    fsChecks.out.eventsBeforeOpenUrl.some((e) => e.type === 'open_url'),
+    fsChecks.out.eventsBeforeOpenProjects.some((e) => e.type === 'open_projects'),
     false,
-    'cat projects/multi-gitter.md must NOT emit open_url'
+    'cat --raw projects/multi-gitter.md must NOT emit open_projects'
+  );
+  const openProjectsEvents = fsChecks.events.filter((e) => e.type === 'open_projects');
+  assert.equal(
+    openProjectsEvents.length,
+    5,
+    'cat/open projects/multi-gitter.md, cat/open projects, and projects must each emit open_projects'
   );
   const openUrlEvents = fsChecks.events.filter((e) => e.type === 'open_url');
   assert.deepEqual(
     openUrlEvents.map((e) => e.url),
-    ['https://github.com/lindell/multi-gitter', 'https://github.com/lindell'],
-    'open projects/multi-gitter.md and cat links/github.url must emit exact URLs'
+    ['https://github.com/lindell'],
+    'cat links/github.url must emit exact URL'
   );
 
   assert.ok(fsChecks.out.catAbout.includes('Google') && fsChecks.out.catAbout.includes('Stockholm'));
@@ -231,8 +242,8 @@ try {
   assert.equal(afterTabCmd.lastCommand, 'neofetch');
   assert.ok(afterTabCmd.text.includes('johan@lindell.me'));
 
-  // Real Tab path autocomplete: "cat pro" + Tab + "jsb" + Tab + Enter
-  await typeText(browser, 'cat pro');
+  // Real Tab path autocomplete: "cat --raw pro" + Tab + "jsb" + Tab + Enter
+  await typeText(browser, 'cat --raw pro');
   await browser.pressKey('Tab');
   await typeText(browser, 'jsb');
   await browser.pressKey('Tab');
@@ -241,7 +252,7 @@ try {
     lastCommand: window.__ONESHOT__.getState().lastCommand,
     text: window.__ONESHOT__.getTerminalText(),
   }));
-  assert.equal(afterTabPath.lastCommand, 'cat projects/jsbarcode.md');
+  assert.equal(afterTabPath.lastCommand, 'cat --raw projects/jsbarcode.md');
   assert.ok(afterTabPath.text.includes('JsBarcode'));
 
   // Real Tab command completion after a pipe: "cat cv" + Tab + "| gr" + Tab + "-i google" + Enter

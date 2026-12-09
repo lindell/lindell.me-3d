@@ -2,8 +2,16 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { prefersReducedMotion } from './motionPreference';
 
-export type SceneMode = 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT' | 'SECRETS_TRAP';
+export type SceneMode =
+  | 'LOADING'
+  | 'INTRO'
+  | 'TERMINAL'
+  | 'CV_VIEW'
+  | 'PROJECTS_VIEW'
+  | 'ORBIT'
+  | 'SECRETS_TRAP';
 export type ViewName = 'intro_start' | 'terminal' | 'cv_view' | 'orbit';
+export type CameraPresetName = ViewName | 'projects_view';
 
 export interface CameraPreset {
   pos: [number, number, number];
@@ -11,7 +19,13 @@ export interface CameraPreset {
   fov: number;
 }
 
-export const CAMERA_PRESETS: Record<ViewName, CameraPreset> = {
+export const PROJECTS_VIEW_PRESET: CameraPreset = {
+  pos: [1.45, 1.14, 0.4],
+  target: [1.65, 1.14, -2.06],
+  fov: 36,
+};
+
+export const CAMERA_PRESETS: Record<CameraPresetName, CameraPreset> = {
   intro_start: {
     pos: [0.0, 4.6, 38.0],
     target: [0.0, 1.05, 0.0],
@@ -27,6 +41,7 @@ export const CAMERA_PRESETS: Record<ViewName, CameraPreset> = {
     target: [-2.42, 1.14, -1.37],
     fov: 36,
   },
+  projects_view: PROJECTS_VIEW_PRESET,
   orbit: {
     pos: [-0.15, 1.18, 4.15],
     target: [-1.05, 1.06, 0.0],
@@ -46,7 +61,7 @@ interface ActiveTransition {
   fromPos: THREE.Vector3;
   fromTarget: THREE.Vector3;
   fromFov: number;
-  toView: ViewName;
+  toView: CameraPresetName;
   toMode: SceneMode;
   duration: number;
   elapsed: number;
@@ -80,7 +95,7 @@ export class CameraRig {
   private readonly onModeChanged?: (mode: SceneMode) => void;
 
   private mode: SceneMode = 'LOADING';
-  private activeView: ViewName = 'terminal';
+  private activeView: CameraPresetName = 'terminal';
   private customCameraActive = false;
   private transition: ActiveTransition | null = null;
   private disposed = false;
@@ -104,7 +119,7 @@ export class CameraRig {
     return this.mode;
   }
 
-  public getActiveView(): ViewName {
+  public getActiveView(): CameraPresetName {
     return this.activeView;
   }
 
@@ -116,7 +131,7 @@ export class CameraRig {
     return this.transition !== null;
   }
 
-  public getPresetForViewport(viewName: ViewName): CameraPreset {
+  public getPresetForViewport(viewName: CameraPresetName): CameraPreset {
     if (viewName === 'terminal' && this.camera.aspect < 0.85) {
       return MOBILE_TERMINAL_PRESET;
     }
@@ -132,7 +147,7 @@ export class CameraRig {
   /**
    * Immediately snaps camera, target, FOV, and OrbitControls to the named preset.
    */
-  public snapToView(viewName: ViewName): void {
+  public snapToView(viewName: CameraPresetName): void {
     this.transition = null;
     this.customCameraActive = false;
     this.activeView = viewName;
@@ -156,6 +171,8 @@ export class CameraRig {
         this.setMode('INTRO');
       } else if (viewName === 'cv_view') {
         this.setMode('CV_VIEW');
+      } else if (viewName === 'projects_view') {
+        this.setMode('PROJECTS_VIEW');
       } else {
         this.setMode('TERMINAL');
       }
@@ -198,10 +215,13 @@ export class CameraRig {
   }
 
   /**
-   * Smoothly transitions the camera into `TERMINAL`, `CV_VIEW`, or `ORBIT`.
+   * Smoothly transitions the camera into `TERMINAL`, `CV_VIEW`, `PROJECTS_VIEW`, or `ORBIT`.
    * Respects `prefers-reduced-motion: reduce` by snapping directly to `targetView`.
    */
-  public transitionTo(targetView: 'terminal' | 'cv_view' | 'orbit', durationSeconds: number): void {
+  public transitionTo(
+    targetView: 'terminal' | 'cv_view' | 'projects_view' | 'orbit',
+    durationSeconds: number
+  ): void {
     if (prefersReducedMotion()) {
       this.snapToView(targetView);
       return;
@@ -210,7 +230,13 @@ export class CameraRig {
     this.orbitControls.enabled = false;
 
     const targetMode: SceneMode =
-      targetView === 'cv_view' ? 'CV_VIEW' : targetView === 'orbit' ? 'ORBIT' : 'TERMINAL';
+      targetView === 'cv_view'
+        ? 'CV_VIEW'
+        : targetView === 'projects_view'
+          ? 'PROJECTS_VIEW'
+          : targetView === 'orbit'
+            ? 'ORBIT'
+            : 'TERMINAL';
 
     this.activeView = targetView;
     this.transition = {
@@ -224,6 +250,14 @@ export class CameraRig {
       easing: 'cubicInOut',
     };
     this.setMode(targetMode);
+  }
+
+  public transitionToProjectsView(durationSeconds = 0.85): void {
+    this.transitionTo('projects_view', durationSeconds);
+  }
+
+  public snapToProjectsView(): void {
+    this.snapToView('projects_view');
   }
 
   /**

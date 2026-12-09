@@ -6,22 +6,27 @@ import { CrtPreset, PixelCrtPass } from './PixelCrtPass';
 import {
   CAMERA_PRESETS,
   CameraPreset,
+  CameraPresetName,
   CameraRig,
   SceneMode,
   ViewName,
 } from './CameraRig';
 import { FloatingCvView } from './FloatingCvView';
+import { FloatingProjectsView } from './FloatingProjectsView';
+import { ProjectCardId } from '../terminal/PortfolioContent';
 import { VirtualFs } from '../terminal/VirtualFs';
 import {
   executeShellCommand,
   ShellEvent,
   StyledLine,
+  TerminalClickAction,
 } from '../terminal/ShellCommands';
 import {
   TERMINAL_CANVAS_H,
   TERMINAL_CANVAS_W,
   TERMINAL_COLS,
   TerminalRenderer,
+  VisibleTerminalItem,
 } from '../terminal/TerminalRenderer';
 import { InputController } from '../interaction/InputController';
 import { RaycastController } from '../interaction/RaycastController';
@@ -30,7 +35,13 @@ import { prefersReducedMotion } from './motionPreference';
 import { VaporwaveAudio } from '../audio/VaporwaveAudio';
 import { SecretsTrapController, SecretsTrapPhase } from './SecretsTrapController';
 
-export { CAMERA_PRESETS, type CameraPreset, type SceneMode, type ViewName };
+export {
+  CAMERA_PRESETS,
+  type CameraPreset,
+  type CameraPresetName,
+  type SceneMode,
+  type ViewName,
+};
 
 export interface SceneStateSnapshot {
   mode: SceneMode;
@@ -40,6 +51,8 @@ export interface SceneStateSnapshot {
   audioEnabled: boolean;
   helpOpen: boolean;
   cvVisible: boolean;
+  projectsVisible: boolean;
+  barcodeClockText: string;
   lastCommand: string;
   secretsTrapPhase: SecretsTrapPhase;
   secretsTrapTime: number;
@@ -86,6 +99,7 @@ export class VaporwaveScene {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly cameraRig: CameraRig;
   private readonly floatingCvView: FloatingCvView;
+  private readonly floatingProjectsView: FloatingProjectsView;
   private readonly raycastController: RaycastController;
 
   private readonly pixelPass: PixelCrtPass;
@@ -105,6 +119,8 @@ export class VaporwaveScene {
   private readonly loadedModels: THREE.Object3D[] = [];
   private readonly loadedAssetNames: string[] = [];
   private readonly crtHitTargets: THREE.Object3D[] = [];
+  private readonly keyboardHitTargets: THREE.Object3D[] = [];
+  private screenHitTarget: THREE.Mesh | null = null;
 
   private screenMaterial: THREE.MeshBasicMaterial | null = null;
   private powerLedMaterial: THREE.MeshStandardMaterial | null = null;
@@ -129,6 +145,8 @@ export class VaporwaveScene {
   private palette = 'vaporwave';
   private lastCommand = 'ls';
   private stateChangeListener: (() => void) | null = null;
+  private visibleItemsChangeListener: (() => void) | null = null;
+  private emptyTabHandler: ((reverse: boolean) => boolean) | null = null;
 
   private readonly handleResizeBound: () => void;
   private readonly handleEscapeKeyBound: (e: KeyboardEvent) => void;
@@ -184,14 +202,44 @@ export class VaporwaveScene {
       },
     });
 
+    this.floatingProjectsView = new FloatingProjectsView({
+      width,
+      height,
+      onClose: () => {
+        this.closeProjectsView();
+      },
+      onCardHover: () => {
+        this.playUiTick();
+      },
+      onCardClick: () => {
+        this.playUiTick();
+      },
+    });
+
     this.raycastController = new RaycastController({
       canvasEl: this.renderer.domElement,
       camera: this.camera,
       getHitTargets: () => this.crtHitTargets,
+      getScreenTarget: () => this.screenHitTarget,
+      getKeyboardHitTargets: () => this.keyboardHitTargets,
       isOrbitMode: () => this.cameraRig.getMode() === 'ORBIT' && !this.cameraRig.isTransitioning(),
+      isTerminalMode: () =>
+        this.cameraRig.getMode() === 'TERMINAL' && !this.cameraRig.isTransitioning() && !this.disposed,
       onMonitorClick: () => {
         this.returnToTerminal();
       },
+      onOrbitKeyboardClick: (isTouch) => {
+        this.returnToTerminal();
+        this.triggerKeyFeedback(false);
+        if (isTouch) {
+          this.inputController.openOnscreenKeyboard(true);
+        }
+      },
+      onScreenHover: (u, v) => this.handleScreenHover(u, v),
+      onScreenHoverLeave: () => this.handleScreenHoverLeave(),
+      onScreenClick: (u, v, isTouch) => this.handleScreenClick(u, v, isTouch),
+      onKeyboardClick: (isTouch) => this.handleKeyboardClick(isTouch),
+      onBackgroundClick: (isTouch) => this.handleBackgroundClick(isTouch),
     });
 
     this.envTarget = this.buildSunsetEnvironment();
@@ -228,6 +276,9 @@ export class VaporwaveScene {
 
     this.virtualFs = new VirtualFs();
     this.terminalRenderer = new TerminalRenderer();
+    this.terminalRenderer.setOnVisibleItemsChange(() => {
+      this.visibleItemsChangeListener?.();
+    });
     this.pixelPass = new PixelCrtPass(this.renderer, width, height);
     this.pixelPass.setVoidOverlay(
       this.secretsTrap.voidScene,
@@ -272,6 +323,10 @@ export class VaporwaveScene {
       onKeystrokeFeedback: (isSubmit?: boolean) => {
         this.triggerKeyFeedback(isSubmit);
       },
+      onEmptyTab: (reverse: boolean) => {
+        if (this.helpOpen) return false;
+        return this.emptyTabHandler?.(reverse) ?? false;
+      },
     });
 
     this.handleResizeBound = () => this.onResize();
@@ -286,13 +341,27 @@ export class VaporwaveScene {
       if (this.helpOpen) {
         e.preventDefault();
         this.setHelpOpen(false);
-        this.inputController.focus();
+        if (mode === 'TERMINAL') {
+          this.inputController.focus();
+        }
         this.stateChangeListener?.();
+        return;
+      }
+      if (
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement.classList.contains('terminal-a11y-item')
+      ) {
+        e.preventDefault();
+        this.setFocusedTerminalItem(null);
+        this.inputController.focus();
         return;
       }
       if (mode === 'CV_VIEW') {
         e.preventDefault();
         this.closeCvView();
+      } else if (mode === 'PROJECTS_VIEW') {
+        e.preventDefault();
+        this.closeProjectsView();
       } else if (mode === 'ORBIT') {
         e.preventDefault();
         this.returnToTerminal();
@@ -456,6 +525,7 @@ export class VaporwaveScene {
     mainWell.castShadow = false;
     mainWell.receiveShadow = true;
     workstation.add(mainWell);
+    this.keyboardHitTargets.push(mainWell);
 
     // Back function/number row keywell recess (stops left of the LED block at x = 0.201)
     const backWell = new THREE.Mesh(new THREE.PlaneGeometry(0.471, 0.025), keywellMat);
@@ -465,6 +535,7 @@ export class VaporwaveScene {
     backWell.castShadow = false;
     backWell.receiveShadow = true;
     workstation.add(backWell);
+    this.keyboardHitTargets.push(backWell);
   }
 
   /**
@@ -513,9 +584,13 @@ export class VaporwaveScene {
       if (obj.name === 'ScreenSurface' || isObjectOrChildNamed(obj, 'CRT_MonitorBody')) {
         this.crtHitTargets.push(obj);
       }
+      if (isObjectOrChildNamed(obj, 'MechanicalKeyboard')) {
+        this.keyboardHitTargets.push(obj);
+      }
 
       if (obj.name === 'ScreenSurface') {
         screenMesh = obj;
+        this.screenHitTarget = obj;
         obj.castShadow = false;
         obj.receiveShadow = false;
         const oldMat = obj.material;
@@ -637,6 +712,156 @@ export class VaporwaveScene {
     this.stateChangeListener = listener;
   }
 
+  public setOnVisibleTerminalItemsChange(listener: (() => void) | null): void {
+    this.visibleItemsChangeListener = listener;
+  }
+
+  public setEmptyTabHandler(handler: ((reverse: boolean) => boolean) | null): void {
+    this.emptyTabHandler = handler;
+  }
+
+  public getVisibleTerminalItems(): readonly VisibleTerminalItem[] {
+    return this.terminalRenderer.getVisibleItems();
+  }
+
+  public setFocusedTerminalItem(itemId: string | null): void {
+    if (this.terminalRenderer.setFocusedItemId(itemId)) {
+      this.terminalRenderer.renderIfDirty();
+      this.render();
+    }
+  }
+
+  public activateTerminalItem(itemId: string, fromTouch = false): boolean {
+    const item = this.terminalRenderer.getVisibleItems().find((it) => it.id === itemId);
+    if (!item) return false;
+    this.executeTerminalAction(item.action, fromTouch);
+    return true;
+  }
+
+  private handleScreenHover(u: number, v: number): boolean {
+    const hit = this.terminalRenderer.hitTestScreenUv(u, v, 0);
+    const nextId = hit ? hit.id : null;
+    if (this.terminalRenderer.setHoveredItemId(nextId)) {
+      this.terminalRenderer.renderIfDirty();
+      this.render();
+    }
+    return hit !== null;
+  }
+
+  private handleScreenHoverLeave(): void {
+    if (this.terminalRenderer.setHoveredItemId(null)) {
+      this.terminalRenderer.renderIfDirty();
+      this.render();
+    }
+  }
+
+  private handleScreenClick(u: number, v: number, isTouch: boolean): void {
+    const hit = this.terminalRenderer.hitTestScreenUv(u, v, isTouch ? 3.5 : 1.0);
+    if (hit) {
+      this.executeTerminalAction(hit.action, isTouch);
+      return;
+    }
+    if (isTouch) {
+      this.inputController.openOnscreenKeyboard(true);
+    } else {
+      this.inputController.focus();
+    }
+  }
+
+  private handleKeyboardClick(isTouch: boolean): void {
+    this.triggerKeyFeedback(false);
+    this.inputController.openOnscreenKeyboard(isTouch);
+  }
+
+  private handleBackgroundClick(isTouch: boolean): void {
+    if (isTouch) {
+      this.inputController.blur();
+    } else {
+      this.inputController.focus();
+    }
+  }
+
+  private formatPathForCommand(absPath: string): string {
+    const cwd = this.virtualFs.getCwd();
+    const home = this.virtualFs.getHome();
+    let formatted: string;
+
+    if (absPath === home) {
+      formatted = '~';
+    } else if (cwd !== '/' && absPath.startsWith(`${cwd}/`)) {
+      formatted = absPath.slice(cwd.length + 1);
+    } else if (cwd === '/' && absPath.startsWith('/') && absPath.length > 1) {
+      formatted = absPath.slice(1);
+    } else if (absPath.startsWith(`${home}/`)) {
+      formatted = `~${absPath.slice(home.length)}`;
+    } else {
+      formatted = absPath;
+    }
+
+    if (/[\s|>'"]/.test(formatted)) {
+      return `"${formatted.replace(/(["\\])/g, '\\$1')}"`;
+    }
+    return formatted;
+  }
+
+  private executeTerminalAction(action: TerminalClickAction, fromTouch: boolean): void {
+    if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') {
+      return;
+    }
+
+    this.terminalRenderer.setHoveredItemId(null);
+    this.terminalRenderer.setFocusedItemId(null);
+    this.raycastController.resetCursor();
+    this.triggerKeyFeedback(true);
+
+    if (action.type === 'run_command') {
+      this.executeInteractiveCommand(action.command, true);
+    } else if (action.type === 'open_file') {
+      const pathArg = this.formatPathForCommand(action.absPath);
+      this.executeInteractiveCommand(`cat ${pathArg}`, true);
+    } else if (action.type === 'cd_and_ls') {
+      const prevCwd = this.virtualFs.getCwd();
+      if (action.absPath === prevCwd) {
+        this.executeInteractiveCommand('ls', true);
+      } else {
+        const pathArg = this.formatPathForCommand(action.absPath);
+        this.executeInteractiveCommand(`cd ${pathArg}`, true);
+        if (this.virtualFs.getCwd() === action.absPath) {
+          this.executeInteractiveCommand('ls', false);
+        }
+      }
+    } else if (action.type === 'open_url') {
+      this.triggerExternalOpen(action.url);
+      this.terminalRenderer.appendLines([
+        [
+          { text: '[OPENING] ', color: 'prompt' },
+          {
+            text: action.url,
+            color: 'text',
+            action: { type: 'open_url', url: action.url, label: action.label },
+          },
+        ],
+      ]);
+      this.audio.playCmdEnter();
+      this.terminalRenderer.renderIfDirty();
+      this.render();
+      window.dispatchEvent(
+        new CustomEvent('lindell:shell-event', {
+          detail: { type: 'open_url', url: action.url, label: action.label },
+        })
+      );
+    }
+
+    if (this.cameraRig.getMode() === 'TERMINAL') {
+      if (fromTouch) {
+        this.inputController.blur();
+      } else {
+        this.inputController.focus();
+      }
+    }
+    this.stateChangeListener?.();
+  }
+
   public triggerKeyFeedback(isSubmit = false): void {
     this.keyboardDipOffset = 0.004;
     this.ledKeyPulse = 0.55;
@@ -654,6 +879,10 @@ export class VaporwaveScene {
   }
 
   public openCvView(): void {
+    this.helpOpen = false;
+    if (this.floatingProjectsView.isVisible()) {
+      this.floatingProjectsView.setVisible(false, false);
+    }
     this.raycastController.resetCursor();
     this.cameraRig.transitionTo('cv_view', 0.85);
     this.floatingCvView.setVisible(true, false);
@@ -670,9 +899,39 @@ export class VaporwaveScene {
     this.stateChangeListener?.();
   }
 
+  public openProjectsView(projectId?: ProjectCardId): void {
+    if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') return;
+    this.helpOpen = false;
+    if (this.floatingCvView.isVisible()) {
+      this.floatingCvView.setVisible(false, false);
+    }
+    this.raycastController.resetCursor();
+    this.cameraRig.transitionTo('projects_view', 0.85);
+    this.floatingProjectsView.setVisible(true, false, projectId);
+    this.audio.playCamWhoosh();
+    this.stateChangeListener?.();
+  }
+
+  public closeProjectsView(): void {
+    if (
+      this.cameraRig.getMode() !== 'PROJECTS_VIEW' &&
+      !this.floatingProjectsView.isVisible()
+    ) {
+      return;
+    }
+    this.floatingProjectsView.setVisible(false, false);
+    this.cameraRig.transitionTo('terminal', 0.85);
+    this.audio.playCamWhoosh();
+    this.inputController.focus();
+    this.stateChangeListener?.();
+  }
+
   public enterOrbitMode(): void {
     if (this.floatingCvView.isVisible()) {
       this.floatingCvView.setVisible(false, false);
+    }
+    if (this.floatingProjectsView.isVisible()) {
+      this.floatingProjectsView.setVisible(false, false);
     }
     this.cameraRig.transitionTo('orbit', 0.85);
     this.audio.playCamWhoosh();
@@ -682,10 +941,15 @@ export class VaporwaveScene {
   public returnToTerminal(): void {
     this.raycastController.resetCursor();
     const wasCv = this.cameraRig.getMode() === 'CV_VIEW' || this.floatingCvView.isVisible();
+    const wasProjects =
+      this.cameraRig.getMode() === 'PROJECTS_VIEW' || this.floatingProjectsView.isVisible();
     if (wasCv) {
       this.floatingCvView.setVisible(false, false);
     }
-    this.cameraRig.transitionTo('terminal', wasCv ? 0.85 : 0.75);
+    if (wasProjects) {
+      this.floatingProjectsView.setVisible(false, false);
+    }
+    this.cameraRig.transitionTo('terminal', wasCv || wasProjects ? 0.85 : 0.75);
     this.audio.playCamWhoosh();
     this.inputController.focus();
     this.stateChangeListener?.();
@@ -701,6 +965,7 @@ export class VaporwaveScene {
 
   public startRebootSwoop(): void {
     this.floatingCvView.setVisible(false, true);
+    this.floatingProjectsView.setVisible(false, true);
     this.raycastController.resetCursor();
     this.cameraRig.startIntroSwoop();
     this.audio.playCamWhoosh();
@@ -715,6 +980,7 @@ export class VaporwaveScene {
     }
     this.helpOpen = false;
     this.floatingCvView.setVisible(false, true);
+    this.floatingProjectsView.setVisible(false, true);
     this.raycastController.resetCursor();
     this.cameraRig.snapToView('terminal');
     this.cameraRig.setSecretsTrapActive(true);
@@ -771,6 +1037,8 @@ export class VaporwaveScene {
       this.terminalRenderer.clearScreen();
     } else if (event.type === 'open_cv') {
       this.openCvView();
+    } else if (event.type === 'open_projects') {
+      this.openProjectsView(event.projectId);
     } else if (event.type === 'mode_change' && event.mode === 'ORBIT') {
       this.enterOrbitMode();
     } else if (event.type === 'mode_change' && event.mode === 'TERMINAL') {
@@ -849,13 +1117,23 @@ export class VaporwaveScene {
     this.helpOpen = false;
     const mode = this.cameraRig.getMode();
     const trimmed = cmd.trim();
-    const opensCvOrReboot =
+    const opensOverlayOrReboot =
       trimmed === 'cat cv.html' ||
       trimmed === 'open cv.html' ||
       trimmed === 'cv' ||
+      trimmed === 'projects' ||
+      trimmed === 'cat projects' ||
+      trimmed === 'cat projects/' ||
+      trimmed === 'open projects' ||
+      trimmed === 'open projects/' ||
+      trimmed.startsWith('cat projects/') ||
+      trimmed.startsWith('open projects/') ||
       trimmed === 'reboot';
 
-    if ((mode === 'ORBIT' || mode === 'CV_VIEW') && !opensCvOrReboot) {
+    if (
+      (mode === 'ORBIT' || mode === 'CV_VIEW' || mode === 'PROJECTS_VIEW') &&
+      !opensOverlayOrReboot
+    ) {
       this.returnToTerminal();
     }
 
@@ -951,6 +1229,7 @@ export class VaporwaveScene {
         );
         this.paletteController.update(clampedDt);
         this.floatingCvView.update(clampedDt, this.elapsedSeconds);
+        this.floatingProjectsView.update(clampedDt, this.elapsedSeconds);
         this.updateAmbient(this.elapsedSeconds);
         this.render();
       }
@@ -968,6 +1247,7 @@ export class VaporwaveScene {
 
   public setDeterministic(enabled: boolean): void {
     this.deterministic = enabled;
+    this.floatingProjectsView.setDeterministic(enabled);
     if (enabled) {
       this.updateAmbient(this.elapsedSeconds);
       this.render();
@@ -986,6 +1266,7 @@ export class VaporwaveScene {
     );
     this.paletteController.update(dt);
     this.floatingCvView.update(dt, this.elapsedSeconds);
+    this.floatingProjectsView.update(dt, this.elapsedSeconds);
     this.updateAmbient(this.elapsedSeconds);
     this.render();
   }
@@ -994,15 +1275,17 @@ export class VaporwaveScene {
     if (this.disposed) return;
     this.pixelPass.render(this.scene, this.camera);
     this.floatingCvView.render(this.camera);
+    this.floatingProjectsView.render(this.camera);
   }
 
   public getViews(): ViewName[] {
     return ['intro_start', 'terminal', 'cv_view', 'orbit'];
   }
 
-  public applyCameraPreset(viewName: ViewName): void {
+  public applyCameraPreset(viewName: CameraPresetName): void {
     this.cameraRig.snapToView(viewName);
     this.floatingCvView.setVisible(viewName === 'cv_view', true);
+    this.floatingProjectsView.setVisible(viewName === 'projects_view', true);
   }
 
   public setView(name: string): boolean {
@@ -1013,7 +1296,7 @@ export class VaporwaveScene {
       this.secretsTrap.reset(this.pixelPass);
       this.audio.stopOminousSequence();
     }
-    const viewName = name as ViewName;
+    const viewName = name as CameraPresetName;
     this.applyCameraPreset(viewName);
     this.render();
     this.stateChangeListener?.();
@@ -1054,6 +1337,8 @@ export class VaporwaveScene {
     this.inputController.reset();
     this.terminalRenderer.reset();
     this.floatingCvView.setVisible(false, true);
+    this.floatingProjectsView.setVisible(false, true);
+    this.floatingProjectsView.resetClock();
     this.raycastController.resetCursor();
     this.cameraRig.snapToView('terminal');
     this.helpOpen = false;
@@ -1072,6 +1357,8 @@ export class VaporwaveScene {
       audioEnabled: this.audioEnabled,
       helpOpen: this.helpOpen,
       cvVisible: this.floatingCvView.isVisible(),
+      projectsVisible: this.floatingProjectsView.isVisible(),
+      barcodeClockText: this.floatingProjectsView.getBarcodeClockText(),
       lastCommand: this.lastCommand,
       secretsTrapPhase: this.secretsTrap.getPhase(),
       secretsTrapTime: Number(this.secretsTrap.getTime().toFixed(4)),
@@ -1109,6 +1396,7 @@ export class VaporwaveScene {
         'cursor_blink',
         'camera_rig_swoop',
         'cv_levitation',
+        'projects_levitation',
       ],
     };
   }
@@ -1134,6 +1422,7 @@ export class VaporwaveScene {
     this.renderer.setSize(width, height);
     this.pixelPass.setSize(width, height);
     this.floatingCvView.setSize(width, height);
+    this.floatingProjectsView.setSize(width, height);
     this.render();
   }
 
@@ -1173,9 +1462,12 @@ export class VaporwaveScene {
     }
     this.loadedModels.length = 0;
     this.crtHitTargets.length = 0;
+    this.keyboardHitTargets.length = 0;
+    this.screenHitTarget = null;
 
     this.raycastController.dispose();
     this.floatingCvView.dispose();
+    this.floatingProjectsView.dispose();
     this.cameraRig.dispose();
     this.secretsTrap.dispose();
     this.inputController.dispose();

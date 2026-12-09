@@ -1,0 +1,6 @@
+src/scene/FloatingProjectsView.ts
+src/ui/Code128Barcode.ts
+src/ui/TerminalA11yLinks.ts
+tests/capture_feat_002_projects_showcase.mjs
+tests/test_clickable_terminal.mjs
+tests/test_feat_002_projects_showcase.mjs

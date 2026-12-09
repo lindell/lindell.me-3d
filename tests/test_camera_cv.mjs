@@ -262,7 +262,7 @@ try {
   });
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'TERMINAL');
 
-  // 10. Action-on-view external links & mailto
+  // 10. Action-on-view external links, mailto & projects showcase transition
   const linkRes = await browser.evaluate(() => {
     const openedUrls = [];
     const origOpen = window.open;
@@ -273,13 +273,22 @@ try {
     const b = window.__ONESHOT__;
     const ghOut = b.runCommand('cat links/github.url');
     const liOut = b.runCommand('open links/linkedin.url');
-    const mgOut = b.runCommand('open projects/multi-gitter.md');
-    const jsbOut = b.runCommand('open projects/jsbarcode.md');
     const mailOut = b.runCommand('cat links/email.url');
+    const mgOut = b.runCommand('open projects/multi-gitter.md');
+    const mgState = b.getState();
+    const jsbOut = b.runCommand('open projects/jsbarcode.md');
+    const jsbState = b.getState();
+    document.querySelector('[data-project-card="multi-gitter"]')?.click();
+    document.querySelector('[data-project-card="jsbarcode"]')?.click();
+    b.setView('terminal');
     window.open = origOpen;
-    return { openedUrls, ghOut, liOut, mgOut, jsbOut, mailOut };
+    return { openedUrls, ghOut, liOut, mgOut, mgState, jsbOut, jsbState, mailOut };
   });
 
+  assert.equal(linkRes.mgState.mode, 'PROJECTS_VIEW');
+  assert.equal(linkRes.mgState.projectsVisible, true);
+  assert.equal(linkRes.jsbState.mode, 'PROJECTS_VIEW');
+  assert.equal(linkRes.jsbState.projectsVisible, true);
   assert.deepEqual(linkRes.openedUrls, [
     'https://github.com/lindell',
     'https://www.linkedin.com/in/johan-lindell/',

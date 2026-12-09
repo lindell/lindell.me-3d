@@ -59,7 +59,7 @@ async function bootstrap(): Promise<void> {
   }
 
   window.addEventListener(
-    'beforeunload',
+    'pagehide',
     () => {
       hud.dispose();
       scene.dispose();

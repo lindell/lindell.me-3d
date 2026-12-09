@@ -8,7 +8,7 @@ export const HELP_DRAWER_CHIPS: readonly HelpCommandChipSpec[] = [
   { cmd: 'ls', label: 'ls', hint: 'list files' },
   { cmd: 'cat cv.html', label: 'cat cv.html', hint: 'float CV' },
   { cmd: 'cat about.txt', label: 'cat about.txt', hint: 'bio' },
-  { cmd: 'ls projects', label: 'ls projects', hint: 'repos' },
+  { cmd: 'projects', label: 'projects', hint: 'float projects' },
   { cmd: 'open links/github.url', label: 'open links/github.url', hint: 'GitHub' },
   { cmd: 'neofetch', label: 'neofetch', hint: 'sys info' },
   { cmd: 'palette midnight', label: 'palette midnight', hint: 'night' },

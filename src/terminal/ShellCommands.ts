@@ -1,18 +1,28 @@
-import { FileAction } from './PortfolioContent';
+import { FileAction, HOME_DIR, ProjectCardId } from './PortfolioContent';
 import { ParsedStage, parseShellLine } from './ShellParser';
 import { FsNode, VirtualFs } from './VirtualFs';
 
+const PROJECTS_DIR = `${HOME_DIR}/projects`;
+
 export type TerminalColorRole = 'text' | 'prompt' | 'header' | 'dir' | 'error' | 'muted';
+
+export type TerminalClickAction =
+  | { type: 'run_command'; command: string; label?: string }
+  | { type: 'cd_and_ls'; absPath: string; displayPath: string }
+  | { type: 'open_file'; absPath: string; displayPath: string }
+  | { type: 'open_url'; url: string; label?: string };
 
 export interface StyledSegment {
   text: string;
   color: TerminalColorRole;
+  action?: TerminalClickAction;
 }
 
 export type StyledLine = StyledSegment[];
 
 export type ShellEvent =
   | { type: 'open_cv' }
+  | { type: 'open_projects'; projectId?: ProjectCardId }
   | { type: 'open_url'; url: string; label?: string }
   | { type: 'mode_change'; mode: 'ORBIT' | 'TERMINAL' }
   | { type: 'palette'; palette?: string }
@@ -45,6 +55,7 @@ export const BUILTIN_COMMANDS: readonly string[] = [
   'open',
   'xdg-open',
   'cv',
+  'projects',
   'tree',
   'grep',
   'find',
@@ -120,6 +131,15 @@ const MAN_PAGES: Record<string, { summary: string; usage: string; details: strin
     summary: 'open interactive floating CV',
     usage: 'cv',
     details: ['Shortcut for open ~/cv.html.'],
+  },
+  projects: {
+    summary: 'open interactive floating projects showcase',
+    usage: 'projects',
+    details: [
+      'Pans camera 90 deg right to showcase',
+      'JsBarcode, multi-gitter, sr-restored,',
+      'and Home Assistant integrations.',
+    ],
   },
   tree: {
     summary: 'list directory hierarchy',
@@ -228,12 +248,133 @@ const MAN_PAGES: Record<string, { summary: string; usage: string; details: strin
   },
 };
 
-function seg(text: string, color: TerminalColorRole = 'text'): StyledSegment {
-  return { text, color };
+function seg(
+  text: string,
+  color: TerminalColorRole = 'text',
+  action?: TerminalClickAction
+): StyledSegment {
+  return action ? { text, color, action } : { text, color };
 }
 
 function line(text: string, color: TerminalColorRole = 'text'): StyledLine {
   return [seg(text, color)];
+}
+
+function joinAbsPath(baseDir: string, childName: string): string {
+  if (childName === '.') return baseDir;
+  if (childName === '..') {
+    if (baseDir === '/') return '/';
+    const idx = baseDir.lastIndexOf('/');
+    return idx <= 0 ? '/' : baseDir.slice(0, idx);
+  }
+  return baseDir === '/' ? `/${childName}` : `${baseDir}/${childName}`;
+}
+
+function fileOrDirAction(
+  absPath: string,
+  displayPath: string,
+  isDir: boolean
+): TerminalClickAction {
+  return isDir
+    ? { type: 'cd_and_ls', absPath, displayPath }
+    : { type: 'open_file', absPath, displayPath };
+}
+
+const CLICKABLE_TEXT_PATTERN =
+  /(https?:\/\/[^\s'"<>]+|mailto:[^\s'"<>]+|'open [^']+')/g;
+
+function linkifyTextLine(text: string, color: TerminalColorRole = 'text'): StyledLine {
+  const segs: StyledLine = [];
+  CLICKABLE_TEXT_PATTERN.lastIndex = 0;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = CLICKABLE_TEXT_PATTERN.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      segs.push(seg(text.slice(lastIndex, match.index), color));
+    }
+    const token = match[0];
+    if (token.startsWith("'") && token.endsWith("'")) {
+      const innerCmd = token.slice(1, -1);
+      segs.push(seg("'", color));
+      segs.push(
+        seg(innerCmd, 'prompt', {
+          type: 'run_command',
+          command: innerCmd,
+          label: `Run ${innerCmd}`,
+        })
+      );
+      segs.push(seg("'", color));
+    } else {
+      segs.push(
+        seg(token, 'prompt', {
+          type: 'open_url',
+          url: token,
+          label: `Open ${token}`,
+        })
+      );
+    }
+    lastIndex = match.index + token.length;
+  }
+
+  if (lastIndex < text.length || segs.length === 0) {
+    segs.push(seg(text.slice(lastIndex), color));
+  }
+  return segs;
+}
+
+const DIRECT_RUN_HELP_COMMANDS = new Set([
+  'ls',
+  'pwd',
+  'tree',
+  'cv',
+  'projects',
+  'neofetch',
+  'whoami',
+  'uname',
+  'history',
+  'clear',
+  'look',
+  'palette',
+  'crt',
+  'reboot',
+]);
+
+function makeHelpCommandLine(prefix: string, commands: readonly string[]): StyledLine {
+  const segs: StyledLine = [seg(prefix, 'prompt')];
+  for (let i = 0; i < commands.length; i++) {
+    if (i > 0) segs.push(seg(' ', 'text'));
+    const cmd = commands[i];
+    const runCmd = DIRECT_RUN_HELP_COMMANDS.has(cmd) ? cmd : `man ${cmd}`;
+    segs.push(
+      seg(cmd, 'text', {
+        type: 'run_command',
+        command: runCmd,
+        label: DIRECT_RUN_HELP_COMMANDS.has(cmd) ? `Run ${cmd}` : `Show manual for ${cmd}`,
+      })
+    );
+  }
+  return segs;
+}
+
+function makeOptionListLine(
+  prefix: string,
+  commandPrefix: string,
+  options: readonly string[]
+): StyledLine {
+  const segs: StyledLine = [seg(prefix, 'muted')];
+  for (let i = 0; i < options.length; i++) {
+    if (i > 0) segs.push(seg(', ', 'muted'));
+    const opt = options[i];
+    segs.push(
+      seg(opt, 'text', {
+        type: 'run_command',
+        command: `${commandPrefix} ${opt}`,
+        label: `Run ${commandPrefix} ${opt}`,
+      })
+    );
+  }
+  return segs;
 }
 
 function linesToPlainText(lines: StyledLine[]): string {
@@ -266,19 +407,30 @@ function triggerFileAction(
     ctx.emitEvent({ type: 'open_cv' });
     return [line('[CV] Opening floating live CV...', 'header')];
   }
+  if (action.type === 'open_projects') {
+    ctx.emitEvent({ type: 'open_projects', projectId: action.projectId });
+    return [line('[PROJECTS] Opening floating projects showcase...', 'header')];
+  }
   if (action.type === 'trigger_secrets_trap') {
     ctx.emitEvent({ type: 'secrets_trap' });
     return [line('[ACCESSING /tmp/secrets.txt...]', 'error')];
   }
   ctx.emitEvent({ type: 'open_url', url: action.url, label: action.label });
   return [
-    [seg('[OPENING] ', 'prompt'), seg(action.url, 'text')],
+    [
+      seg('[OPENING] ', 'prompt'),
+      seg(action.url, 'text', {
+        type: 'open_url',
+        url: action.url,
+        label: action.label ? `Open ${action.label}` : `Open ${action.url}`,
+      }),
+    ],
     line('Allow popups if tab did not open.', 'muted'),
   ];
 }
 
 function formatShortListing(
-  entries: Array<{ name: string; isDir: boolean }>,
+  entries: Array<{ name: string; isDir: boolean; absPath: string }>,
   columns: number
 ): StyledLine[] {
   if (entries.length === 0) return [];
@@ -298,7 +450,9 @@ function formatShortListing(
       currentRow.push(seg('  ', 'text'));
       currentCol += 2;
     }
-    currentRow.push(seg(label, entry.isDir ? 'dir' : 'text'));
+    currentRow.push(
+      seg(label, entry.isDir ? 'dir' : 'text', fileOrDirAction(entry.absPath, label, entry.isDir))
+    );
     currentCol += label.length;
   }
 
@@ -346,11 +500,13 @@ function runLs(args: string[], ctx: ShellExecutionContext): StageRunOutput {
     }
 
     if (node.type === 'file') {
+      const fileAbs = ctx.fs.resolvePath(target);
+      const fileAction = fileOrDirAction(fileAbs, node.name, false);
       if (longFmt) {
         const sizeStr = String(node.content.length).padStart(5);
-        out.push([seg(`-rw-r--r-- ${sizeStr} `, 'muted'), seg(node.name, 'text')]);
+        out.push([seg(`-rw-r--r-- ${sizeStr} `, 'muted'), seg(node.name, 'text', fileAction)]);
       } else {
-        out.push([seg(node.name, 'text')]);
+        out.push([seg(node.name, 'text', fileAction)]);
       }
       continue;
     }
@@ -367,16 +523,18 @@ function runLs(args: string[], ctx: ShellExecutionContext): StageRunOutput {
       continue;
     }
 
-    const items: Array<{ name: string; isDir: boolean; size: number }> = [];
+    const baseDirAbs = ctx.fs.resolvePath(target);
+    const items: Array<{ name: string; isDir: boolean; size: number; absPath: string }> = [];
     if (showAll) {
-      items.push({ name: '.', isDir: true, size: 0 });
-      items.push({ name: '..', isDir: true, size: 0 });
+      items.push({ name: '.', isDir: true, size: 0, absPath: joinAbsPath(baseDirAbs, '.') });
+      items.push({ name: '..', isDir: true, size: 0, absPath: joinAbsPath(baseDirAbs, '..') });
     }
     for (const child of dirRes.value) {
       items.push({
         name: child.name,
         isDir: child.type === 'dir',
         size: child.type === 'file' ? child.content.length : 0,
+        absPath: joinAbsPath(baseDirAbs, child.name),
       });
     }
 
@@ -387,7 +545,11 @@ function runLs(args: string[], ctx: ShellExecutionContext): StageRunOutput {
         const displayName = item.isDir ? `${item.name}/` : item.name;
         out.push([
           seg(`${perm} ${sizeStr} `, 'muted'),
-          seg(displayName, item.isDir ? 'dir' : 'text'),
+          seg(
+            displayName,
+            item.isDir ? 'dir' : 'text',
+            fileOrDirAction(item.absPath, displayName, item.isDir)
+          ),
         ]);
       }
     } else {
@@ -443,6 +605,14 @@ function runCat(
       continue;
     }
 
+    if (!isStreamedOut && !rawMode) {
+      const targetNode = ctx.fs.stat(target);
+      if (targetNode?.type === 'dir' && ctx.fs.resolvePath(target) === PROJECTS_DIR) {
+        out.push(...triggerFileAction({ type: 'open_projects' }, ctx));
+        continue;
+      }
+    }
+
     const res = ctx.fs.readFile(target);
     if (!res.ok || !res.value) {
       out.push(line(`cat: ${res.error ?? 'error'}`, 'error'));
@@ -458,7 +628,7 @@ function runCat(
 
     const fileLines = file.content.split('\n');
     for (const l of fileLines) {
-      out.push(line(l, 'text'));
+      out.push(linkifyTextLine(l, 'text'));
     }
   }
 
@@ -485,6 +655,13 @@ function runOpen(args: string[], ctx: ShellExecutionContext): StageRunOutput {
   }
 
   if (node.type === 'dir') {
+    if (ctx.fs.resolvePath(target) === PROJECTS_DIR) {
+      return {
+        lines: triggerFileAction({ type: 'open_projects' }, ctx),
+        hadError: false,
+        cleared: false,
+      };
+    }
     return runLs([target], ctx);
   }
 
@@ -498,7 +675,7 @@ function runOpen(args: string[], ctx: ShellExecutionContext): StageRunOutput {
   }
 
   return {
-    lines: node.content.split('\n').map((l) => line(l, 'text')),
+    lines: node.content.split('\n').map((l) => linkifyTextLine(l, 'text')),
     hadError: false,
     cleared: false,
   };
@@ -515,7 +692,16 @@ function runTree(args: string[], ctx: ShellExecutionContext): StageRunOutput {
     };
   }
 
-  const out: StyledLine[] = [line(target, rootNode.type === 'dir' ? 'dir' : 'text')];
+  const rootAbs = ctx.fs.resolvePath(target);
+  const out: StyledLine[] = [
+    [
+      seg(
+        target,
+        rootNode.type === 'dir' ? 'dir' : 'text',
+        fileOrDirAction(rootAbs, target, rootNode.type === 'dir')
+      ),
+    ],
+  ];
   if (rootNode.type === 'file') {
     return { lines: out, hadError: false, cleared: false };
   }
@@ -523,7 +709,7 @@ function runTree(args: string[], ctx: ShellExecutionContext): StageRunOutput {
   let dirCount = 0;
   let fileCount = 0;
 
-  const walk = (node: FsNode, prefix: string): void => {
+  const walk = (node: FsNode, prefix: string, nodeAbs: string): void => {
     if (node.type !== 'dir') return;
     const children = [...node.children.values()]
       .filter((c) => !c.name.startsWith('.'))
@@ -534,21 +720,23 @@ function runTree(args: string[], ctx: ShellExecutionContext): StageRunOutput {
       const isLast = i === children.length - 1;
       const connector = isLast ? '└── ' : '├── ';
       const isDir = child.type === 'dir';
+      const childAbs = joinAbsPath(nodeAbs, child.name);
+      const displayLabel = isDir ? `${child.name}/` : child.name;
       if (isDir) dirCount++;
       else fileCount++;
 
       out.push([
         seg(prefix + connector, 'muted'),
-        seg(isDir ? `${child.name}/` : child.name, isDir ? 'dir' : 'text'),
+        seg(displayLabel, isDir ? 'dir' : 'text', fileOrDirAction(childAbs, displayLabel, isDir)),
       ]);
 
       if (isDir) {
-        walk(child, prefix + (isLast ? '    ' : '│   '));
+        walk(child, prefix + (isLast ? '    ' : '│   '), childAbs);
       }
     }
   };
 
-  walk(rootNode, '');
+  walk(rootNode, '', rootAbs);
   out.push(line(`${dirCount} dirs, ${fileCount} files`, 'muted'));
   return { lines: out, hadError: false, cleared: false };
 }
@@ -684,12 +872,16 @@ function runFind(args: string[], ctx: ShellExecutionContext): StageRunOutput {
   }
 
   const nameRegex = nameGlob ? globToRegExp(nameGlob) : null;
+  const startAbs = ctx.fs.resolvePath(startTarget);
   const out: StyledLine[] = [];
 
-  const visit = (node: FsNode, displayPath: string): void => {
+  const visit = (node: FsNode, displayPath: string, absPath: string): void => {
     const base = node.name || '/';
     if (!nameRegex || nameRegex.test(base)) {
-      out.push(line(displayPath, node.type === 'dir' ? 'dir' : 'text'));
+      const isDir = node.type === 'dir';
+      out.push([
+        seg(displayPath, isDir ? 'dir' : 'text', fileOrDirAction(absPath, displayPath, isDir)),
+      ]);
     }
     if (node.type === 'dir') {
       const children = [...node.children.values()].sort((a, b) =>
@@ -702,12 +894,12 @@ function runFind(args: string[], ctx: ShellExecutionContext): StageRunOutput {
             : displayPath.endsWith('/')
               ? `${displayPath}${child.name}`
               : `${displayPath}/${child.name}`;
-        visit(child, nextPath);
+        visit(child, nextPath, joinAbsPath(absPath, child.name));
       }
     }
   };
 
-  visit(startNode, startTarget);
+  visit(startNode, startTarget, startAbs);
   return { lines: out, hadError: false, cleared: false };
 }
 
@@ -823,6 +1015,13 @@ function runStage(
         cleared: false,
       };
 
+    case 'projects':
+      return {
+        lines: triggerFileAction({ type: 'open_projects' }, ctx),
+        hadError: false,
+        cleared: false,
+      };
+
     case 'tree':
       return runTree(args, ctx);
 
@@ -920,11 +1119,11 @@ function runStage(
       return {
         lines: [
           line('LINDELL.ME OS // COMMANDS', 'header'),
-          [seg('Files:  ', 'prompt'), seg('ls cd pwd cat tree find', 'text')],
-          [seg('        ', 'prompt'), seg('grep echo mkdir touch rm', 'text')],
-          [seg('Info:   ', 'prompt'), seg('cv neofetch whoami uname', 'text')],
-          [seg('        ', 'prompt'), seg('open man history clear', 'text')],
-          [seg('World:  ', 'prompt'), seg('look palette crt reboot', 'text')],
+          makeHelpCommandLine('Files:  ', ['ls', 'cd', 'pwd', 'cat', 'tree', 'find']),
+          makeHelpCommandLine('        ', ['grep', 'echo', 'mkdir', 'touch', 'rm']),
+          makeHelpCommandLine('Info:   ', ['cv', 'projects', 'neofetch', 'whoami']),
+          makeHelpCommandLine('        ', ['uname', 'open', 'man', 'history', 'clear']),
+          makeHelpCommandLine('World:  ', ['look', 'palette', 'crt', 'reboot']),
           line('Keys: Tab Up/Down Ctrl+C/L Shift+PgUp', 'muted'),
         ],
         hadError: false,
@@ -976,7 +1175,7 @@ function runStage(
         return {
           lines: [
             [seg('Active palette: ', 'prompt'), seg(ctx.palette, 'text')],
-            line(`Options: ${VALID_PALETTES.join(', ')}`, 'muted'),
+            makeOptionListLine('Options: ', 'palette', VALID_PALETTES),
           ],
           hadError: false,
           cleared: false,
@@ -987,7 +1186,7 @@ function runStage(
         return {
           lines: [
             line(`palette: unknown theme '${args[0]}'`, 'error'),
-            line(`Valid: ${VALID_PALETTES.join(', ')}`, 'muted'),
+            makeOptionListLine('Valid: ', 'palette', VALID_PALETTES),
           ],
           hadError: true,
           cleared: false,
@@ -1006,7 +1205,7 @@ function runStage(
         return {
           lines: [
             [seg('Active CRT preset: ', 'prompt'), seg(ctx.crtPreset, 'text')],
-            line(`Options: ${VALID_CRT_PRESETS.join(', ')}`, 'muted'),
+            makeOptionListLine('Options: ', 'crt', VALID_CRT_PRESETS),
           ],
           hadError: false,
           cleared: false,
@@ -1017,7 +1216,7 @@ function runStage(
         return {
           lines: [
             line(`crt: unknown preset '${args[0]}'`, 'error'),
-            line(`Valid: ${VALID_CRT_PRESETS.join(', ')}`, 'muted'),
+            makeOptionListLine('Valid: ', 'crt', VALID_CRT_PRESETS),
           ],
           hadError: true,
           cleared: false,

@@ -1,0 +1,3013 @@
+diff --git a/src/interaction/InputController.ts b/src/interaction/InputController.ts
+index 8664322..97e5eab 100644
+--- a/src/interaction/InputController.ts
++++ b/src/interaction/InputController.ts
+@@ -13,8 +13,11 @@ export interface InputControllerOptions {
+   onScroll: (deltaLines: number) => void;
+   onPrintCandidates: (lines: StyledLine[]) => void;
+   onKeystrokeFeedback: (isSubmit?: boolean) => void;
++  onEmptyTab?: (reverse: boolean) => boolean;
+ }
+ 
++const MOBILE_SENTINEL = '\u200B';
++
+ function longestCommonPrefix(items: string[]): string {
+   if (items.length === 0) return '';
+   let prefix = items[0];
+@@ -33,6 +36,10 @@ function isInteractiveElement(el: Element | null): boolean {
+   return tag === 'BUTTON' || tag === 'A' || tag === 'SELECT' || tag === 'TEXTAREA';
+ }
+ 
++function isTerminalA11yItem(el: Element | null): boolean {
++  return Boolean(el && el.classList.contains('terminal-a11y-item'));
++}
++
+ /**
+  * Manages hidden accessible `#terminal-input`, line editing, history navigation,
+  * Tab autocomplete, Ctrl+C/Ctrl+L shortcuts, wheel scrollback, and tactile feedback.
+@@ -46,20 +53,16 @@ export class InputController {
+   private history: string[] = [];
+   private historyIndex = -1;
+   private draftBuffer = '';
++  private mobileSentinelActive = false;
++  private handledKeydownAction: 'backspace' | 'enter' | null = null;
+   private disposed = false;
+ 
+-  private readonly onCanvasClickBound: () => void;
+-  private readonly onTouchStartBound: (e: TouchEvent) => void;
+-  private readonly onTouchEndBound: (e: TouchEvent) => void;
+   private readonly onWheelBound: (e: WheelEvent) => void;
+   private readonly onWindowKeyDownBound: (e: KeyboardEvent) => void;
+   private readonly onInputKeyDownBound: (e: KeyboardEvent) => void;
++  private readonly onBeforeInputBound: (e: Event) => void;
+   private readonly onInputEventBound: () => void;
+ 
+-  private touchStartX = 0;
+-  private touchStartY = 0;
+-  private touchTracking = false;
+-
+   constructor(opts: InputControllerOptions) {
+     this.opts = opts;
+ 
+@@ -75,42 +78,14 @@ export class InputController {
+ 
+     this.inputEl.tabIndex = -1;
+     this.inputEl.setAttribute('aria-label', 'Terminal command input');
++    this.inputEl.setAttribute('inputmode', 'text');
++    this.inputEl.setAttribute('enterkeyhint', 'go');
+     this.inputEl.setAttribute('autocomplete', 'off');
+     this.inputEl.setAttribute('autocapitalize', 'off');
+     this.inputEl.setAttribute('autocorrect', 'off');
+     this.inputEl.setAttribute('spellcheck', 'false');
+     this.inputEl.value = '';
+ 
+-    this.onCanvasClickBound = () => {
+-      if (this.opts.isTerminalActive()) {
+-        this.focus();
+-      }
+-    };
+-
+-    this.onTouchStartBound = (e: TouchEvent) => {
+-      if (!this.opts.isTerminalActive() || e.touches.length !== 1) {
+-        this.touchTracking = false;
+-        return;
+-      }
+-      this.touchTracking = true;
+-      this.touchStartX = e.touches[0].clientX;
+-      this.touchStartY = e.touches[0].clientY;
+-    };
+-
+-    this.onTouchEndBound = (e: TouchEvent) => {
+-      if (!this.touchTracking || !this.opts.isTerminalActive()) {
+-        this.touchTracking = false;
+-        return;
+-      }
+-      this.touchTracking = false;
+-      const touch = e.changedTouches[0];
+-      if (!touch) return;
+-      const dist = Math.hypot(touch.clientX - this.touchStartX, touch.clientY - this.touchStartY);
+-      if (dist <= 12) {
+-        this.focus();
+-      }
+-    };
+-
+     this.onWheelBound = (e: WheelEvent) => {
+       if (!this.opts.isTerminalActive()) return;
+       e.preventDefault();
+@@ -122,7 +97,29 @@ export class InputController {
+     this.onWindowKeyDownBound = (e: KeyboardEvent) => {
+       if (!this.opts.isTerminalActive()) return;
+       if (e.target === this.inputEl) return;
+-      if (isInteractiveElement(document.activeElement)) return;
++
++      const active = document.activeElement;
++      if (isInteractiveElement(active)) {
++        // When a tabbable terminal item button is focused, keep Tab/Enter/Space/Escape native,
++        // but allow typing normal characters to jump straight back into the shell prompt.
++        if (
++          isTerminalA11yItem(active) &&
++          e.key.length === 1 &&
++          e.key !== ' ' &&
++          !e.ctrlKey &&
++          !e.metaKey &&
++          !e.altKey
++        ) {
++          this.focus();
++          e.preventDefault();
++          this.insertText(e.key);
++        }
++        return;
++      }
++
++      if (e.key === 'Tab' && this.buffer.length === 0) {
++        return;
++      }
+ 
+       // Focus input and handle immediately so the very first keystroke is never lost
+       this.focus();
+@@ -137,30 +134,86 @@ export class InputController {
+ 
+     this.onInputKeyDownBound = (e: KeyboardEvent) => {
+       if (!this.opts.isTerminalActive()) return;
++      this.handledKeydownAction = null;
++      if (e.key !== 'Unidentified' && e.key !== 'Process') {
++        this.mobileSentinelActive = false;
++      }
+       this.handleSpecialKey(e);
+     };
+ 
++    this.onBeforeInputBound = (rawEvent: Event) => {
++      if (!this.opts.isTerminalActive()) return;
++      const e = rawEvent as InputEvent;
++      if (e.inputType === 'deleteContentBackward') {
++        if (this.handledKeydownAction === 'backspace') {
++          this.handledKeydownAction = null;
++          return;
++        }
++        e.preventDefault();
++        this.deleteBackward();
++        this.syncInputSentinel();
++        return;
++      }
++      if (e.inputType === 'insertLineBreak') {
++        if (this.handledKeydownAction === 'enter') {
++          this.handledKeydownAction = null;
++          return;
++        }
++        e.preventDefault();
++        this.submitCurrentBuffer();
++      }
++    };
++
+     this.onInputEventBound = () => {
+       if (!this.opts.isTerminalActive()) {
+         this.inputEl.value = '';
+         return;
+       }
+-      const typed = this.inputEl.value;
++      const raw = this.inputEl.value;
++      if (this.mobileSentinelActive) {
++        if (raw === '') {
++          if (this.handledKeydownAction !== 'backspace') {
++            this.deleteBackward();
++          }
++          this.handledKeydownAction = null;
++          this.syncInputSentinel();
++          return;
++        }
++        const typed = raw.replace(/\u200B/g, '');
++        this.syncInputSentinel();
++        if (typed.length > 0) {
++          this.insertText(typed);
++        }
++        return;
++      }
++
+       this.inputEl.value = '';
++      const typed = raw.replace(/\u200B/g, '');
+       if (typed.length > 0) {
+         this.insertText(typed);
+       }
+     };
+ 
+-    this.opts.canvasEl.addEventListener('click', this.onCanvasClickBound);
+-    this.opts.canvasEl.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
+-    this.opts.canvasEl.addEventListener('touchend', this.onTouchEndBound, { passive: true });
+     this.opts.canvasEl.addEventListener('wheel', this.onWheelBound, { passive: false });
+     window.addEventListener('keydown', this.onWindowKeyDownBound);
+     this.inputEl.addEventListener('keydown', this.onInputKeyDownBound);
++    this.inputEl.addEventListener('beforeinput', this.onBeforeInputBound);
+     this.inputEl.addEventListener('input', this.onInputEventBound);
+   }
+ 
++  private syncInputSentinel(): void {
++    if (this.mobileSentinelActive) {
++      this.inputEl.value = MOBILE_SENTINEL;
++      try {
++        this.inputEl.setSelectionRange(1, 1);
++      } catch {
++        // Ignore unsupported selection range
++      }
++    } else {
++      this.inputEl.value = '';
++    }
++  }
++
+   public focus(): void {
+     if (this.disposed) return;
+     try {
+@@ -170,6 +223,39 @@ export class InputController {
+     }
+   }
+ 
++  public blur(): void {
++    if (this.disposed) return;
++    if (document.activeElement === this.inputEl) {
++      this.inputEl.blur();
++    }
++  }
++
++  /**
++   * Reliably opens the mobile onscreen keyboard from a user gesture (click/tap).
++   * Blurs first if already focused so iOS Safari and Android Chrome re-show a
++   * previously dismissed or programmatically-focused soft keyboard.
++   */
++  public openOnscreenKeyboard(useMobileSentinel = false): void {
++    if (this.disposed) return;
++    this.mobileSentinelActive = useMobileSentinel;
++    if (document.activeElement === this.inputEl) {
++      this.inputEl.blur();
++    }
++    try {
++      this.inputEl.focus({ preventScroll: true });
++    } catch {
++      this.inputEl.focus();
++    }
++    this.syncInputSentinel();
++    const vk = (navigator as Navigator & { virtualKeyboard?: { show?: () => void } })
++      .virtualKeyboard;
++    try {
++      vk?.show?.();
++    } catch {
++      // Ignore unsupported VirtualKeyboard API
++    }
++  }
++
+   public getHistory(): readonly string[] {
+     return this.history;
+   }
+@@ -190,6 +276,8 @@ export class InputController {
+     this.history = [];
+     this.historyIndex = -1;
+     this.draftBuffer = '';
++    this.mobileSentinelActive = false;
++    this.handledKeydownAction = null;
+     this.inputEl.value = '';
+     this.opts.onBufferChange(this.buffer, this.cursorPos);
+   }
+@@ -209,6 +297,27 @@ export class InputController {
+     this.opts.onKeystrokeFeedback();
+   }
+ 
++  private deleteBackward(): void {
++    if (this.cursorPos > 0) {
++      const next =
++        this.buffer.slice(0, this.cursorPos - 1) + this.buffer.slice(this.cursorPos);
++      this.setBuffer(next, this.cursorPos - 1);
++      this.opts.onKeystrokeFeedback();
++    }
++  }
++
++  private submitCurrentBuffer(): void {
++    const submitted = this.buffer;
++    this.buffer = '';
++    this.cursorPos = 0;
++    this.historyIndex = -1;
++    this.draftBuffer = '';
++    this.syncInputSentinel();
++    this.pushHistory(submitted);
++    this.opts.onSubmit(submitted);
++    this.opts.onKeystrokeFeedback(true);
++  }
++
+   private handleSpecialKey(e: KeyboardEvent): boolean {
+     if (e.ctrlKey && !e.metaKey && !e.altKey) {
+       const lower = e.key.toLowerCase();
+@@ -245,26 +354,15 @@ export class InputController {
+     switch (e.key) {
+       case 'Enter': {
+         e.preventDefault();
+-        const submitted = this.buffer;
+-        this.buffer = '';
+-        this.cursorPos = 0;
+-        this.historyIndex = -1;
+-        this.draftBuffer = '';
+-        this.inputEl.value = '';
+-        this.pushHistory(submitted);
+-        this.opts.onSubmit(submitted);
+-        this.opts.onKeystrokeFeedback(true);
++        this.handledKeydownAction = 'enter';
++        this.submitCurrentBuffer();
+         return true;
+       }
+ 
+       case 'Backspace': {
+         e.preventDefault();
+-        if (this.cursorPos > 0) {
+-          const next =
+-            this.buffer.slice(0, this.cursorPos - 1) + this.buffer.slice(this.cursorPos);
+-          this.setBuffer(next, this.cursorPos - 1);
+-          this.opts.onKeystrokeFeedback();
+-        }
++        this.handledKeydownAction = 'backspace';
++        this.deleteBackward();
+         return true;
+       }
+ 
+@@ -338,6 +436,13 @@ export class InputController {
+       }
+ 
+       case 'Tab': {
++        if (this.buffer.length === 0) {
++          if (this.opts.onEmptyTab?.(e.shiftKey)) {
++            e.preventDefault();
++            return true;
++          }
++          return false;
++        }
+         e.preventDefault();
+         this.handleTabCompletion();
+         this.opts.onKeystrokeFeedback();
+@@ -445,12 +550,10 @@ export class InputController {
+   public dispose(): void {
+     if (this.disposed) return;
+     this.disposed = true;
+-    this.opts.canvasEl.removeEventListener('click', this.onCanvasClickBound);
+-    this.opts.canvasEl.removeEventListener('touchstart', this.onTouchStartBound);
+-    this.opts.canvasEl.removeEventListener('touchend', this.onTouchEndBound);
+     this.opts.canvasEl.removeEventListener('wheel', this.onWheelBound);
+     window.removeEventListener('keydown', this.onWindowKeyDownBound);
+     this.inputEl.removeEventListener('keydown', this.onInputKeyDownBound);
++    this.inputEl.removeEventListener('beforeinput', this.onBeforeInputBound);
+     this.inputEl.removeEventListener('input', this.onInputEventBound);
+     if (this.inputEl.parentElement) {
+       this.inputEl.parentElement.removeChild(this.inputEl);
+diff --git a/src/interaction/RaycastController.ts b/src/interaction/RaycastController.ts
+index 04f7e07..01cc8d0 100644
+--- a/src/interaction/RaycastController.ts
++++ b/src/interaction/RaycastController.ts
+@@ -4,15 +4,28 @@ export interface RaycastControllerOptions {
+   canvasEl: HTMLCanvasElement;
+   camera: THREE.Camera;
+   getHitTargets: () => readonly THREE.Object3D[];
++  getScreenTarget: () => THREE.Object3D | null;
++  getKeyboardHitTargets: () => readonly THREE.Object3D[];
+   isOrbitMode: () => boolean;
+-  onMonitorClick: () => void;
++  isTerminalMode: () => boolean;
++  onMonitorClick: (isTouch: boolean) => void;
++  onOrbitKeyboardClick: (isTouch: boolean) => void;
++  onScreenHover: (u: number, v: number) => boolean;
++  onScreenHoverLeave: () => void;
++  onScreenClick: (u: number, v: number, isTouch: boolean) => void;
++  onKeyboardClick: (isTouch: boolean) => void;
++  onBackgroundClick: (isTouch: boolean) => void;
+ }
+ 
+ const CLICK_DRAG_THRESHOLD_PX = 6;
++const TOUCH_DRAG_THRESHOLD_PX = 12;
+ 
+ /**
+- * Handles CRT monitor hover cursor feedback (`pointer`) and raycast click-to-return
+- * from `ORBIT` mode back to `TERMINAL` mode, ignoring OrbitControls drag gestures.
++ * Unified 3D raycast interaction controller:
++ * - In `ORBIT` mode: CRT monitor & keyboard hover (`pointer` vs `grab`) and click-to-return.
++ * - In `TERMINAL` mode: CRT screen UV hover/click for clickable terminal items,
++ *   3D `MechanicalKeyboard` hover/click/tap (opening the onscreen keyboard on mobile),
++ *   and background click/tap handling.
+  */
+ export class RaycastController {
+   private readonly opts: RaycastControllerOptions;
+@@ -22,69 +35,189 @@ export class RaycastController {
+   private downX = 0;
+   private downY = 0;
+   private pointerDownActive = false;
++  private pointerDownType = '';
++  private touchStartX = 0;
++  private touchStartY = 0;
++  private touchTracking = false;
++  private lastTouchTapAt = -Infinity;
+   private disposed = false;
+ 
+   private readonly onPointerMoveBound: (e: PointerEvent) => void;
++  private readonly onPointerLeaveBound: () => void;
+   private readonly onPointerDownBound: (e: PointerEvent) => void;
+   private readonly onPointerUpBound: (e: PointerEvent) => void;
++  private readonly onTouchStartBound: (e: TouchEvent) => void;
++  private readonly onTouchEndBound: (e: TouchEvent) => void;
++  private readonly onClickBound: (e: MouseEvent) => void;
+ 
+   constructor(opts: RaycastControllerOptions) {
+     this.opts = opts;
+ 
+     this.onPointerMoveBound = (e: PointerEvent) => {
+-      if (this.disposed || !this.opts.isOrbitMode()) {
+-        if (this.opts.canvasEl.style.cursor !== '') {
+-          this.opts.canvasEl.style.cursor = '';
++      if (this.disposed) return;
++
++      if (this.opts.isOrbitMode()) {
++        this.opts.onScreenHoverLeave();
++        const hit =
++          this.raycastObjects(e.clientX, e.clientY, this.opts.getHitTargets()) !== null ||
++          this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets()) !== null;
++        this.opts.canvasEl.style.cursor = hit ? 'pointer' : 'grab';
++        return;
++      }
++
++      if (this.opts.isTerminalMode()) {
++        if (e.pointerType === 'touch') return;
++        const screenHit = this.raycastScreen(e.clientX, e.clientY);
++        if (screenHit && screenHit.uv) {
++          const hoveredItem = this.opts.onScreenHover(screenHit.uv.x, screenHit.uv.y);
++          this.opts.canvasEl.style.cursor = hoveredItem ? 'pointer' : '';
++          return;
+         }
++        this.opts.onScreenHoverLeave();
++        const kbHit = this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets());
++        this.opts.canvasEl.style.cursor = kbHit ? 'pointer' : '';
+         return;
+       }
+-      const hit = this.raycastMonitor(e.clientX, e.clientY);
+-      this.opts.canvasEl.style.cursor = hit ? 'pointer' : 'grab';
++
++      this.opts.onScreenHoverLeave();
++      if (this.opts.canvasEl.style.cursor !== '') {
++        this.opts.canvasEl.style.cursor = '';
++      }
++    };
++
++    this.onPointerLeaveBound = () => {
++      if (this.disposed) return;
++      this.opts.onScreenHoverLeave();
++      this.resetCursor();
+     };
+ 
+     this.onPointerDownBound = (e: PointerEvent) => {
+-      if (this.disposed || !this.opts.isOrbitMode()) {
+-        this.pointerDownActive = false;
+-        return;
+-      }
+-      if (e.button !== 0) return;
++      if (this.disposed) return;
++      if (e.pointerType === 'mouse' && e.button !== 0) return;
+       this.pointerDownActive = true;
++      this.pointerDownType = e.pointerType;
+       this.downX = e.clientX;
+       this.downY = e.clientY;
+     };
+ 
+     this.onPointerUpBound = (e: PointerEvent) => {
+       if (this.disposed || !this.pointerDownActive) return;
++      const pointerType = this.pointerDownType || e.pointerType;
++      const isTouch = pointerType === 'touch';
++      const maxDist = isTouch ? TOUCH_DRAG_THRESHOLD_PX : CLICK_DRAG_THRESHOLD_PX;
++      const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
++
++      if (!this.opts.isOrbitMode()) {
++        // Terminal clicks are handled synchronously inside the trusted `click` event
++        // (ensuring iOS Safari & Android Chrome open the onscreen keyboard reliably).
++        if (dist > maxDist) {
++          this.pointerDownActive = false;
++        }
++        return;
++      }
++
+       this.pointerDownActive = false;
+-      if (!this.opts.isOrbitMode()) return;
++      if (dist > maxDist) return;
+ 
+-      const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
+-      if (dist > CLICK_DRAG_THRESHOLD_PX) return;
++      if (this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets())) {
++        this.opts.canvasEl.style.cursor = '';
++        this.opts.onOrbitKeyboardClick(isTouch);
++        return;
++      }
+ 
+-      if (this.raycastMonitor(e.clientX, e.clientY)) {
++      if (this.raycastObjects(e.clientX, e.clientY, this.opts.getHitTargets())) {
+         this.opts.canvasEl.style.cursor = '';
+-        this.opts.onMonitorClick();
++        this.opts.onMonitorClick(isTouch);
++      }
++    };
++
++    this.onTouchStartBound = (e: TouchEvent) => {
++      if (this.disposed || e.touches.length !== 1) {
++        this.touchTracking = false;
++        return;
+       }
++      this.touchTracking = true;
++      this.touchStartX = e.touches[0].clientX;
++      this.touchStartY = e.touches[0].clientY;
++    };
++
++    this.onTouchEndBound = (e: TouchEvent) => {
++      if (this.disposed || !this.touchTracking) {
++        this.touchTracking = false;
++        return;
++      }
++      this.touchTracking = false;
++      const touch = e.changedTouches[0];
++      if (!touch) return;
++      const dist = Math.hypot(touch.clientX - this.touchStartX, touch.clientY - this.touchStartY);
++      if (dist <= TOUCH_DRAG_THRESHOLD_PX) {
++        this.lastTouchTapAt = performance.now();
++      }
++    };
++
++    this.onClickBound = (e: MouseEvent) => {
++      if (this.disposed || !this.opts.isTerminalMode()) return;
++
++      const isTouch =
++        this.pointerDownType === 'touch' || performance.now() - this.lastTouchTapAt < 500;
++      const maxDist = isTouch ? TOUCH_DRAG_THRESHOLD_PX : CLICK_DRAG_THRESHOLD_PX;
++
++      if (this.pointerDownActive) {
++        const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
++        this.pointerDownActive = false;
++        if (dist > maxDist) return;
++      }
++
++      const screenHit = this.raycastScreen(e.clientX, e.clientY);
++      if (screenHit && screenHit.uv) {
++        this.opts.onScreenClick(screenHit.uv.x, screenHit.uv.y, isTouch);
++        return;
++      }
++
++      const kbHit = this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets());
++      if (kbHit) {
++        this.opts.onKeyboardClick(isTouch);
++        return;
++      }
++
++      this.opts.onBackgroundClick(isTouch);
+     };
+ 
+     this.opts.canvasEl.addEventListener('pointermove', this.onPointerMoveBound);
++    this.opts.canvasEl.addEventListener('pointerleave', this.onPointerLeaveBound);
+     this.opts.canvasEl.addEventListener('pointerdown', this.onPointerDownBound);
+     this.opts.canvasEl.addEventListener('pointerup', this.onPointerUpBound);
++    this.opts.canvasEl.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
++    this.opts.canvasEl.addEventListener('touchend', this.onTouchEndBound, { passive: true });
++    this.opts.canvasEl.addEventListener('click', this.onClickBound);
+   }
+ 
+-  private raycastMonitor(clientX: number, clientY: number): boolean {
+-    const targets = this.opts.getHitTargets();
+-    if (targets.length === 0) return false;
+-
++  private setRayFromClient(clientX: number, clientY: number): boolean {
+     const rect = this.opts.canvasEl.getBoundingClientRect();
+     if (rect.width <= 0 || rect.height <= 0) return false;
+-
+     this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+     this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+-
+     this.raycaster.setFromCamera(this.pointerNdc, this.opts.camera);
++    return true;
++  }
++
++  private raycastObjects(
++    clientX: number,
++    clientY: number,
++    targets: readonly THREE.Object3D[]
++  ): THREE.Intersection | null {
++    if (targets.length === 0) return null;
++    if (!this.setRayFromClient(clientX, clientY)) return null;
+     const hits = this.raycaster.intersectObjects(targets as THREE.Object3D[], false);
+-    return hits.length > 0;
++    return hits.length > 0 ? hits[0] : null;
++  }
++
++  private raycastScreen(clientX: number, clientY: number): THREE.Intersection | null {
++    const screenTarget = this.opts.getScreenTarget();
++    if (!screenTarget) return null;
++    if (!this.setRayFromClient(clientX, clientY)) return null;
++    const hits = this.raycaster.intersectObject(screenTarget, false);
++    return hits.length > 0 ? hits[0] : null;
+   }
+ 
+   public resetCursor(): void {
+@@ -96,7 +229,11 @@ export class RaycastController {
+     this.disposed = true;
+     this.resetCursor();
+     this.opts.canvasEl.removeEventListener('pointermove', this.onPointerMoveBound);
++    this.opts.canvasEl.removeEventListener('pointerleave', this.onPointerLeaveBound);
+     this.opts.canvasEl.removeEventListener('pointerdown', this.onPointerDownBound);
+     this.opts.canvasEl.removeEventListener('pointerup', this.onPointerUpBound);
++    this.opts.canvasEl.removeEventListener('touchstart', this.onTouchStartBound);
++    this.opts.canvasEl.removeEventListener('touchend', this.onTouchEndBound);
++    this.opts.canvasEl.removeEventListener('click', this.onClickBound);
+   }
+ }
+diff --git a/src/main.ts b/src/main.ts
+index 4bae79a..1a77295 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -59,7 +59,7 @@ async function bootstrap(): Promise<void> {
+   }
+ 
+   window.addEventListener(
+-    'beforeunload',
++    'pagehide',
+     () => {
+       hud.dispose();
+       scene.dispose();
+diff --git a/src/scene/CameraRig.ts b/src/scene/CameraRig.ts
+index 111f6fd..2e5538a 100644
+--- a/src/scene/CameraRig.ts
++++ b/src/scene/CameraRig.ts
+@@ -2,8 +2,16 @@ import * as THREE from 'three';
+ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+ import { prefersReducedMotion } from './motionPreference';
+ 
+-export type SceneMode = 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT' | 'SECRETS_TRAP';
++export type SceneMode =
++  | 'LOADING'
++  | 'INTRO'
++  | 'TERMINAL'
++  | 'CV_VIEW'
++  | 'PROJECTS_VIEW'
++  | 'ORBIT'
++  | 'SECRETS_TRAP';
+ export type ViewName = 'intro_start' | 'terminal' | 'cv_view' | 'orbit';
++export type CameraPresetName = ViewName | 'projects_view';
+ 
+ export interface CameraPreset {
+   pos: [number, number, number];
+@@ -11,7 +19,13 @@ export interface CameraPreset {
+   fov: number;
+ }
+ 
+-export const CAMERA_PRESETS: Record<ViewName, CameraPreset> = {
++export const PROJECTS_VIEW_PRESET: CameraPreset = {
++  pos: [1.45, 1.14, 0.4],
++  target: [1.65, 1.14, -2.06],
++  fov: 36,
++};
++
++export const CAMERA_PRESETS: Record<CameraPresetName, CameraPreset> = {
+   intro_start: {
+     pos: [0.0, 4.6, 38.0],
+     target: [0.0, 1.05, 0.0],
+@@ -27,6 +41,7 @@ export const CAMERA_PRESETS: Record<ViewName, CameraPreset> = {
+     target: [-2.42, 1.14, -1.37],
+     fov: 36,
+   },
++  projects_view: PROJECTS_VIEW_PRESET,
+   orbit: {
+     pos: [-0.15, 1.18, 4.15],
+     target: [-1.05, 1.06, 0.0],
+@@ -46,7 +61,7 @@ interface ActiveTransition {
+   fromPos: THREE.Vector3;
+   fromTarget: THREE.Vector3;
+   fromFov: number;
+-  toView: ViewName;
++  toView: CameraPresetName;
+   toMode: SceneMode;
+   duration: number;
+   elapsed: number;
+@@ -80,7 +95,7 @@ export class CameraRig {
+   private readonly onModeChanged?: (mode: SceneMode) => void;
+ 
+   private mode: SceneMode = 'LOADING';
+-  private activeView: ViewName = 'terminal';
++  private activeView: CameraPresetName = 'terminal';
+   private customCameraActive = false;
+   private transition: ActiveTransition | null = null;
+   private disposed = false;
+@@ -104,7 +119,7 @@ export class CameraRig {
+     return this.mode;
+   }
+ 
+-  public getActiveView(): ViewName {
++  public getActiveView(): CameraPresetName {
+     return this.activeView;
+   }
+ 
+@@ -116,7 +131,7 @@ export class CameraRig {
+     return this.transition !== null;
+   }
+ 
+-  public getPresetForViewport(viewName: ViewName): CameraPreset {
++  public getPresetForViewport(viewName: CameraPresetName): CameraPreset {
+     if (viewName === 'terminal' && this.camera.aspect < 0.85) {
+       return MOBILE_TERMINAL_PRESET;
+     }
+@@ -132,7 +147,7 @@ export class CameraRig {
+   /**
+    * Immediately snaps camera, target, FOV, and OrbitControls to the named preset.
+    */
+-  public snapToView(viewName: ViewName): void {
++  public snapToView(viewName: CameraPresetName): void {
+     this.transition = null;
+     this.customCameraActive = false;
+     this.activeView = viewName;
+@@ -156,6 +171,8 @@ export class CameraRig {
+         this.setMode('INTRO');
+       } else if (viewName === 'cv_view') {
+         this.setMode('CV_VIEW');
++      } else if (viewName === 'projects_view') {
++        this.setMode('PROJECTS_VIEW');
+       } else {
+         this.setMode('TERMINAL');
+       }
+@@ -198,10 +215,13 @@ export class CameraRig {
+   }
+ 
+   /**
+-   * Smoothly transitions the camera into `TERMINAL`, `CV_VIEW`, or `ORBIT`.
++   * Smoothly transitions the camera into `TERMINAL`, `CV_VIEW`, `PROJECTS_VIEW`, or `ORBIT`.
+    * Respects `prefers-reduced-motion: reduce` by snapping directly to `targetView`.
+    */
+-  public transitionTo(targetView: 'terminal' | 'cv_view' | 'orbit', durationSeconds: number): void {
++  public transitionTo(
++    targetView: 'terminal' | 'cv_view' | 'projects_view' | 'orbit',
++    durationSeconds: number
++  ): void {
+     if (prefersReducedMotion()) {
+       this.snapToView(targetView);
+       return;
+@@ -210,7 +230,13 @@ export class CameraRig {
+     this.orbitControls.enabled = false;
+ 
+     const targetMode: SceneMode =
+-      targetView === 'cv_view' ? 'CV_VIEW' : targetView === 'orbit' ? 'ORBIT' : 'TERMINAL';
++      targetView === 'cv_view'
++        ? 'CV_VIEW'
++        : targetView === 'projects_view'
++          ? 'PROJECTS_VIEW'
++          : targetView === 'orbit'
++            ? 'ORBIT'
++            : 'TERMINAL';
+ 
+     this.activeView = targetView;
+     this.transition = {
+@@ -226,6 +252,14 @@ export class CameraRig {
+     this.setMode(targetMode);
+   }
+ 
++  public transitionToProjectsView(durationSeconds = 0.85): void {
++    this.transitionTo('projects_view', durationSeconds);
++  }
++
++  public snapToProjectsView(): void {
++    this.snapToView('projects_view');
++  }
++
+   /**
+    * Enters or exits the dedicated `SECRETS_TRAP` mode, disabling OrbitControls
+    * and cancelling active camera transitions.
+diff --git a/src/scene/VaporwaveScene.ts b/src/scene/VaporwaveScene.ts
+index aa3de23..4891a0c 100644
+--- a/src/scene/VaporwaveScene.ts
++++ b/src/scene/VaporwaveScene.ts
+@@ -6,22 +6,27 @@ import { CrtPreset, PixelCrtPass } from './PixelCrtPass';
+ import {
+   CAMERA_PRESETS,
+   CameraPreset,
++  CameraPresetName,
+   CameraRig,
+   SceneMode,
+   ViewName,
+ } from './CameraRig';
+ import { FloatingCvView } from './FloatingCvView';
++import { FloatingProjectsView } from './FloatingProjectsView';
++import { ProjectCardId } from '../terminal/PortfolioContent';
+ import { VirtualFs } from '../terminal/VirtualFs';
+ import {
+   executeShellCommand,
+   ShellEvent,
+   StyledLine,
++  TerminalClickAction,
+ } from '../terminal/ShellCommands';
+ import {
+   TERMINAL_CANVAS_H,
+   TERMINAL_CANVAS_W,
+   TERMINAL_COLS,
+   TerminalRenderer,
++  VisibleTerminalItem,
+ } from '../terminal/TerminalRenderer';
+ import { InputController } from '../interaction/InputController';
+ import { RaycastController } from '../interaction/RaycastController';
+@@ -30,7 +35,13 @@ import { prefersReducedMotion } from './motionPreference';
+ import { VaporwaveAudio } from '../audio/VaporwaveAudio';
+ import { SecretsTrapController, SecretsTrapPhase } from './SecretsTrapController';
+ 
+-export { CAMERA_PRESETS, type CameraPreset, type SceneMode, type ViewName };
++export {
++  CAMERA_PRESETS,
++  type CameraPreset,
++  type CameraPresetName,
++  type SceneMode,
++  type ViewName,
++};
+ 
+ export interface SceneStateSnapshot {
+   mode: SceneMode;
+@@ -40,6 +51,8 @@ export interface SceneStateSnapshot {
+   audioEnabled: boolean;
+   helpOpen: boolean;
+   cvVisible: boolean;
++  projectsVisible: boolean;
++  barcodeClockText: string;
+   lastCommand: string;
+   secretsTrapPhase: SecretsTrapPhase;
+   secretsTrapTime: number;
+@@ -86,6 +99,7 @@ export class VaporwaveScene {
+   private readonly camera: THREE.PerspectiveCamera;
+   private readonly cameraRig: CameraRig;
+   private readonly floatingCvView: FloatingCvView;
++  private readonly floatingProjectsView: FloatingProjectsView;
+   private readonly raycastController: RaycastController;
+ 
+   private readonly pixelPass: PixelCrtPass;
+@@ -105,6 +119,8 @@ export class VaporwaveScene {
+   private readonly loadedModels: THREE.Object3D[] = [];
+   private readonly loadedAssetNames: string[] = [];
+   private readonly crtHitTargets: THREE.Object3D[] = [];
++  private readonly keyboardHitTargets: THREE.Object3D[] = [];
++  private screenHitTarget: THREE.Mesh | null = null;
+ 
+   private screenMaterial: THREE.MeshBasicMaterial | null = null;
+   private powerLedMaterial: THREE.MeshStandardMaterial | null = null;
+@@ -129,6 +145,8 @@ export class VaporwaveScene {
+   private palette = 'vaporwave';
+   private lastCommand = 'ls';
+   private stateChangeListener: (() => void) | null = null;
++  private visibleItemsChangeListener: (() => void) | null = null;
++  private emptyTabHandler: ((reverse: boolean) => boolean) | null = null;
+ 
+   private readonly handleResizeBound: () => void;
+   private readonly handleEscapeKeyBound: (e: KeyboardEvent) => void;
+@@ -184,14 +202,44 @@ export class VaporwaveScene {
+       },
+     });
+ 
++    this.floatingProjectsView = new FloatingProjectsView({
++      width,
++      height,
++      onClose: () => {
++        this.closeProjectsView();
++      },
++      onCardHover: () => {
++        this.playUiTick();
++      },
++      onCardClick: () => {
++        this.playUiTick();
++      },
++    });
++
+     this.raycastController = new RaycastController({
+       canvasEl: this.renderer.domElement,
+       camera: this.camera,
+       getHitTargets: () => this.crtHitTargets,
++      getScreenTarget: () => this.screenHitTarget,
++      getKeyboardHitTargets: () => this.keyboardHitTargets,
+       isOrbitMode: () => this.cameraRig.getMode() === 'ORBIT' && !this.cameraRig.isTransitioning(),
++      isTerminalMode: () =>
++        this.cameraRig.getMode() === 'TERMINAL' && !this.cameraRig.isTransitioning() && !this.disposed,
+       onMonitorClick: () => {
+         this.returnToTerminal();
+       },
++      onOrbitKeyboardClick: (isTouch) => {
++        this.returnToTerminal();
++        this.triggerKeyFeedback(false);
++        if (isTouch) {
++          this.inputController.openOnscreenKeyboard(true);
++        }
++      },
++      onScreenHover: (u, v) => this.handleScreenHover(u, v),
++      onScreenHoverLeave: () => this.handleScreenHoverLeave(),
++      onScreenClick: (u, v, isTouch) => this.handleScreenClick(u, v, isTouch),
++      onKeyboardClick: (isTouch) => this.handleKeyboardClick(isTouch),
++      onBackgroundClick: (isTouch) => this.handleBackgroundClick(isTouch),
+     });
+ 
+     this.envTarget = this.buildSunsetEnvironment();
+@@ -228,6 +276,9 @@ export class VaporwaveScene {
+ 
+     this.virtualFs = new VirtualFs();
+     this.terminalRenderer = new TerminalRenderer();
++    this.terminalRenderer.setOnVisibleItemsChange(() => {
++      this.visibleItemsChangeListener?.();
++    });
+     this.pixelPass = new PixelCrtPass(this.renderer, width, height);
+     this.pixelPass.setVoidOverlay(
+       this.secretsTrap.voidScene,
+@@ -272,6 +323,10 @@ export class VaporwaveScene {
+       onKeystrokeFeedback: (isSubmit?: boolean) => {
+         this.triggerKeyFeedback(isSubmit);
+       },
++      onEmptyTab: (reverse: boolean) => {
++        if (this.helpOpen) return false;
++        return this.emptyTabHandler?.(reverse) ?? false;
++      },
+     });
+ 
+     this.handleResizeBound = () => this.onResize();
+@@ -286,13 +341,27 @@ export class VaporwaveScene {
+       if (this.helpOpen) {
+         e.preventDefault();
+         this.setHelpOpen(false);
+-        this.inputController.focus();
++        if (mode === 'TERMINAL') {
++          this.inputController.focus();
++        }
+         this.stateChangeListener?.();
+         return;
+       }
++      if (
++        document.activeElement instanceof HTMLElement &&
++        document.activeElement.classList.contains('terminal-a11y-item')
++      ) {
++        e.preventDefault();
++        this.setFocusedTerminalItem(null);
++        this.inputController.focus();
++        return;
++      }
+       if (mode === 'CV_VIEW') {
+         e.preventDefault();
+         this.closeCvView();
++      } else if (mode === 'PROJECTS_VIEW') {
++        e.preventDefault();
++        this.closeProjectsView();
+       } else if (mode === 'ORBIT') {
+         e.preventDefault();
+         this.returnToTerminal();
+@@ -456,6 +525,7 @@ export class VaporwaveScene {
+     mainWell.castShadow = false;
+     mainWell.receiveShadow = true;
+     workstation.add(mainWell);
++    this.keyboardHitTargets.push(mainWell);
+ 
+     // Back function/number row keywell recess (stops left of the LED block at x = 0.201)
+     const backWell = new THREE.Mesh(new THREE.PlaneGeometry(0.471, 0.025), keywellMat);
+@@ -465,6 +535,7 @@ export class VaporwaveScene {
+     backWell.castShadow = false;
+     backWell.receiveShadow = true;
+     workstation.add(backWell);
++    this.keyboardHitTargets.push(backWell);
+   }
+ 
+   /**
+@@ -513,9 +584,13 @@ export class VaporwaveScene {
+       if (obj.name === 'ScreenSurface' || isObjectOrChildNamed(obj, 'CRT_MonitorBody')) {
+         this.crtHitTargets.push(obj);
+       }
++      if (isObjectOrChildNamed(obj, 'MechanicalKeyboard')) {
++        this.keyboardHitTargets.push(obj);
++      }
+ 
+       if (obj.name === 'ScreenSurface') {
+         screenMesh = obj;
++        this.screenHitTarget = obj;
+         obj.castShadow = false;
+         obj.receiveShadow = false;
+         const oldMat = obj.material;
+@@ -637,6 +712,156 @@ export class VaporwaveScene {
+     this.stateChangeListener = listener;
+   }
+ 
++  public setOnVisibleTerminalItemsChange(listener: (() => void) | null): void {
++    this.visibleItemsChangeListener = listener;
++  }
++
++  public setEmptyTabHandler(handler: ((reverse: boolean) => boolean) | null): void {
++    this.emptyTabHandler = handler;
++  }
++
++  public getVisibleTerminalItems(): readonly VisibleTerminalItem[] {
++    return this.terminalRenderer.getVisibleItems();
++  }
++
++  public setFocusedTerminalItem(itemId: string | null): void {
++    if (this.terminalRenderer.setFocusedItemId(itemId)) {
++      this.terminalRenderer.renderIfDirty();
++      this.render();
++    }
++  }
++
++  public activateTerminalItem(itemId: string, fromTouch = false): boolean {
++    const item = this.terminalRenderer.getVisibleItems().find((it) => it.id === itemId);
++    if (!item) return false;
++    this.executeTerminalAction(item.action, fromTouch);
++    return true;
++  }
++
++  private handleScreenHover(u: number, v: number): boolean {
++    const hit = this.terminalRenderer.hitTestScreenUv(u, v, 0);
++    const nextId = hit ? hit.id : null;
++    if (this.terminalRenderer.setHoveredItemId(nextId)) {
++      this.terminalRenderer.renderIfDirty();
++      this.render();
++    }
++    return hit !== null;
++  }
++
++  private handleScreenHoverLeave(): void {
++    if (this.terminalRenderer.setHoveredItemId(null)) {
++      this.terminalRenderer.renderIfDirty();
++      this.render();
++    }
++  }
++
++  private handleScreenClick(u: number, v: number, isTouch: boolean): void {
++    const hit = this.terminalRenderer.hitTestScreenUv(u, v, isTouch ? 3.5 : 1.0);
++    if (hit) {
++      this.executeTerminalAction(hit.action, isTouch);
++      return;
++    }
++    if (isTouch) {
++      this.inputController.openOnscreenKeyboard(true);
++    } else {
++      this.inputController.focus();
++    }
++  }
++
++  private handleKeyboardClick(isTouch: boolean): void {
++    this.triggerKeyFeedback(false);
++    this.inputController.openOnscreenKeyboard(isTouch);
++  }
++
++  private handleBackgroundClick(isTouch: boolean): void {
++    if (isTouch) {
++      this.inputController.blur();
++    } else {
++      this.inputController.focus();
++    }
++  }
++
++  private formatPathForCommand(absPath: string): string {
++    const cwd = this.virtualFs.getCwd();
++    const home = this.virtualFs.getHome();
++    let formatted: string;
++
++    if (absPath === home) {
++      formatted = '~';
++    } else if (cwd !== '/' && absPath.startsWith(`${cwd}/`)) {
++      formatted = absPath.slice(cwd.length + 1);
++    } else if (cwd === '/' && absPath.startsWith('/') && absPath.length > 1) {
++      formatted = absPath.slice(1);
++    } else if (absPath.startsWith(`${home}/`)) {
++      formatted = `~${absPath.slice(home.length)}`;
++    } else {
++      formatted = absPath;
++    }
++
++    if (/[\s|>'"]/.test(formatted)) {
++      return `"${formatted.replace(/(["\\])/g, '\\$1')}"`;
++    }
++    return formatted;
++  }
++
++  private executeTerminalAction(action: TerminalClickAction, fromTouch: boolean): void {
++    if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') {
++      return;
++    }
++
++    this.terminalRenderer.setHoveredItemId(null);
++    this.terminalRenderer.setFocusedItemId(null);
++    this.raycastController.resetCursor();
++    this.triggerKeyFeedback(true);
++
++    if (action.type === 'run_command') {
++      this.executeInteractiveCommand(action.command, true);
++    } else if (action.type === 'open_file') {
++      const pathArg = this.formatPathForCommand(action.absPath);
++      this.executeInteractiveCommand(`cat ${pathArg}`, true);
++    } else if (action.type === 'cd_and_ls') {
++      const prevCwd = this.virtualFs.getCwd();
++      if (action.absPath === prevCwd) {
++        this.executeInteractiveCommand('ls', true);
++      } else {
++        const pathArg = this.formatPathForCommand(action.absPath);
++        this.executeInteractiveCommand(`cd ${pathArg}`, true);
++        if (this.virtualFs.getCwd() === action.absPath) {
++          this.executeInteractiveCommand('ls', false);
++        }
++      }
++    } else if (action.type === 'open_url') {
++      this.triggerExternalOpen(action.url);
++      this.terminalRenderer.appendLines([
++        [
++          { text: '[OPENING] ', color: 'prompt' },
++          {
++            text: action.url,
++            color: 'text',
++            action: { type: 'open_url', url: action.url, label: action.label },
++          },
++        ],
++      ]);
++      this.audio.playCmdEnter();
++      this.terminalRenderer.renderIfDirty();
++      this.render();
++      window.dispatchEvent(
++        new CustomEvent('lindell:shell-event', {
++          detail: { type: 'open_url', url: action.url, label: action.label },
++        })
++      );
++    }
++
++    if (this.cameraRig.getMode() === 'TERMINAL') {
++      if (fromTouch) {
++        this.inputController.blur();
++      } else {
++        this.inputController.focus();
++      }
++    }
++    this.stateChangeListener?.();
++  }
++
+   public triggerKeyFeedback(isSubmit = false): void {
+     this.keyboardDipOffset = 0.004;
+     this.ledKeyPulse = 0.55;
+@@ -654,6 +879,10 @@ export class VaporwaveScene {
+   }
+ 
+   public openCvView(): void {
++    this.helpOpen = false;
++    if (this.floatingProjectsView.isVisible()) {
++      this.floatingProjectsView.setVisible(false, false);
++    }
+     this.raycastController.resetCursor();
+     this.cameraRig.transitionTo('cv_view', 0.85);
+     this.floatingCvView.setVisible(true, false);
+@@ -670,10 +899,40 @@ export class VaporwaveScene {
+     this.stateChangeListener?.();
+   }
+ 
++  public openProjectsView(projectId?: ProjectCardId): void {
++    if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') return;
++    this.helpOpen = false;
++    if (this.floatingCvView.isVisible()) {
++      this.floatingCvView.setVisible(false, false);
++    }
++    this.raycastController.resetCursor();
++    this.cameraRig.transitionTo('projects_view', 0.85);
++    this.floatingProjectsView.setVisible(true, false, projectId);
++    this.audio.playCamWhoosh();
++    this.stateChangeListener?.();
++  }
++
++  public closeProjectsView(): void {
++    if (
++      this.cameraRig.getMode() !== 'PROJECTS_VIEW' &&
++      !this.floatingProjectsView.isVisible()
++    ) {
++      return;
++    }
++    this.floatingProjectsView.setVisible(false, false);
++    this.cameraRig.transitionTo('terminal', 0.85);
++    this.audio.playCamWhoosh();
++    this.inputController.focus();
++    this.stateChangeListener?.();
++  }
++
+   public enterOrbitMode(): void {
+     if (this.floatingCvView.isVisible()) {
+       this.floatingCvView.setVisible(false, false);
+     }
++    if (this.floatingProjectsView.isVisible()) {
++      this.floatingProjectsView.setVisible(false, false);
++    }
+     this.cameraRig.transitionTo('orbit', 0.85);
+     this.audio.playCamWhoosh();
+     this.stateChangeListener?.();
+@@ -682,10 +941,15 @@ export class VaporwaveScene {
+   public returnToTerminal(): void {
+     this.raycastController.resetCursor();
+     const wasCv = this.cameraRig.getMode() === 'CV_VIEW' || this.floatingCvView.isVisible();
++    const wasProjects =
++      this.cameraRig.getMode() === 'PROJECTS_VIEW' || this.floatingProjectsView.isVisible();
+     if (wasCv) {
+       this.floatingCvView.setVisible(false, false);
+     }
+-    this.cameraRig.transitionTo('terminal', wasCv ? 0.85 : 0.75);
++    if (wasProjects) {
++      this.floatingProjectsView.setVisible(false, false);
++    }
++    this.cameraRig.transitionTo('terminal', wasCv || wasProjects ? 0.85 : 0.75);
+     this.audio.playCamWhoosh();
+     this.inputController.focus();
+     this.stateChangeListener?.();
+@@ -701,6 +965,7 @@ export class VaporwaveScene {
+ 
+   public startRebootSwoop(): void {
+     this.floatingCvView.setVisible(false, true);
++    this.floatingProjectsView.setVisible(false, true);
+     this.raycastController.resetCursor();
+     this.cameraRig.startIntroSwoop();
+     this.audio.playCamWhoosh();
+@@ -715,6 +980,7 @@ export class VaporwaveScene {
+     }
+     this.helpOpen = false;
+     this.floatingCvView.setVisible(false, true);
++    this.floatingProjectsView.setVisible(false, true);
+     this.raycastController.resetCursor();
+     this.cameraRig.snapToView('terminal');
+     this.cameraRig.setSecretsTrapActive(true);
+@@ -771,6 +1037,8 @@ export class VaporwaveScene {
+       this.terminalRenderer.clearScreen();
+     } else if (event.type === 'open_cv') {
+       this.openCvView();
++    } else if (event.type === 'open_projects') {
++      this.openProjectsView(event.projectId);
+     } else if (event.type === 'mode_change' && event.mode === 'ORBIT') {
+       this.enterOrbitMode();
+     } else if (event.type === 'mode_change' && event.mode === 'TERMINAL') {
+@@ -849,13 +1117,23 @@ export class VaporwaveScene {
+     this.helpOpen = false;
+     const mode = this.cameraRig.getMode();
+     const trimmed = cmd.trim();
+-    const opensCvOrReboot =
++    const opensOverlayOrReboot =
+       trimmed === 'cat cv.html' ||
+       trimmed === 'open cv.html' ||
+       trimmed === 'cv' ||
++      trimmed === 'projects' ||
++      trimmed === 'cat projects' ||
++      trimmed === 'cat projects/' ||
++      trimmed === 'open projects' ||
++      trimmed === 'open projects/' ||
++      trimmed.startsWith('cat projects/') ||
++      trimmed.startsWith('open projects/') ||
+       trimmed === 'reboot';
+ 
+-    if ((mode === 'ORBIT' || mode === 'CV_VIEW') && !opensCvOrReboot) {
++    if (
++      (mode === 'ORBIT' || mode === 'CV_VIEW' || mode === 'PROJECTS_VIEW') &&
++      !opensOverlayOrReboot
++    ) {
+       this.returnToTerminal();
+     }
+ 
+@@ -951,6 +1229,7 @@ export class VaporwaveScene {
+         );
+         this.paletteController.update(clampedDt);
+         this.floatingCvView.update(clampedDt, this.elapsedSeconds);
++        this.floatingProjectsView.update(clampedDt, this.elapsedSeconds);
+         this.updateAmbient(this.elapsedSeconds);
+         this.render();
+       }
+@@ -968,6 +1247,7 @@ export class VaporwaveScene {
+ 
+   public setDeterministic(enabled: boolean): void {
+     this.deterministic = enabled;
++    this.floatingProjectsView.setDeterministic(enabled);
+     if (enabled) {
+       this.updateAmbient(this.elapsedSeconds);
+       this.render();
+@@ -986,6 +1266,7 @@ export class VaporwaveScene {
+     );
+     this.paletteController.update(dt);
+     this.floatingCvView.update(dt, this.elapsedSeconds);
++    this.floatingProjectsView.update(dt, this.elapsedSeconds);
+     this.updateAmbient(this.elapsedSeconds);
+     this.render();
+   }
+@@ -994,15 +1275,17 @@ export class VaporwaveScene {
+     if (this.disposed) return;
+     this.pixelPass.render(this.scene, this.camera);
+     this.floatingCvView.render(this.camera);
++    this.floatingProjectsView.render(this.camera);
+   }
+ 
+   public getViews(): ViewName[] {
+     return ['intro_start', 'terminal', 'cv_view', 'orbit'];
+   }
+ 
+-  public applyCameraPreset(viewName: ViewName): void {
++  public applyCameraPreset(viewName: CameraPresetName): void {
+     this.cameraRig.snapToView(viewName);
+     this.floatingCvView.setVisible(viewName === 'cv_view', true);
++    this.floatingProjectsView.setVisible(viewName === 'projects_view', true);
+   }
+ 
+   public setView(name: string): boolean {
+@@ -1013,7 +1296,7 @@ export class VaporwaveScene {
+       this.secretsTrap.reset(this.pixelPass);
+       this.audio.stopOminousSequence();
+     }
+-    const viewName = name as ViewName;
++    const viewName = name as CameraPresetName;
+     this.applyCameraPreset(viewName);
+     this.render();
+     this.stateChangeListener?.();
+@@ -1054,6 +1337,8 @@ export class VaporwaveScene {
+     this.inputController.reset();
+     this.terminalRenderer.reset();
+     this.floatingCvView.setVisible(false, true);
++    this.floatingProjectsView.setVisible(false, true);
++    this.floatingProjectsView.resetClock();
+     this.raycastController.resetCursor();
+     this.cameraRig.snapToView('terminal');
+     this.helpOpen = false;
+@@ -1072,6 +1357,8 @@ export class VaporwaveScene {
+       audioEnabled: this.audioEnabled,
+       helpOpen: this.helpOpen,
+       cvVisible: this.floatingCvView.isVisible(),
++      projectsVisible: this.floatingProjectsView.isVisible(),
++      barcodeClockText: this.floatingProjectsView.getBarcodeClockText(),
+       lastCommand: this.lastCommand,
+       secretsTrapPhase: this.secretsTrap.getPhase(),
+       secretsTrapTime: Number(this.secretsTrap.getTime().toFixed(4)),
+@@ -1109,6 +1396,7 @@ export class VaporwaveScene {
+         'cursor_blink',
+         'camera_rig_swoop',
+         'cv_levitation',
++        'projects_levitation',
+       ],
+     };
+   }
+@@ -1134,6 +1422,7 @@ export class VaporwaveScene {
+     this.renderer.setSize(width, height);
+     this.pixelPass.setSize(width, height);
+     this.floatingCvView.setSize(width, height);
++    this.floatingProjectsView.setSize(width, height);
+     this.render();
+   }
+ 
+@@ -1173,9 +1462,12 @@ export class VaporwaveScene {
+     }
+     this.loadedModels.length = 0;
+     this.crtHitTargets.length = 0;
++    this.keyboardHitTargets.length = 0;
++    this.screenHitTarget = null;
+ 
+     this.raycastController.dispose();
+     this.floatingCvView.dispose();
++    this.floatingProjectsView.dispose();
+     this.cameraRig.dispose();
+     this.secretsTrap.dispose();
+     this.inputController.dispose();
+diff --git a/src/styles/main.css b/src/styles/main.css
+index 6508ae0..ed11e1c 100644
+--- a/src/styles/main.css
++++ b/src/styles/main.css
+@@ -60,11 +60,33 @@ body {
+   padding: 0;
+   margin: 0;
+   border: 0;
++  font-size: 16px;
++  line-height: 1;
++  color: transparent;
++  background: transparent;
++  caret-color: transparent;
+   opacity: 0;
+   pointer-events: none;
+   z-index: -1;
+ }
+ 
++#terminal-a11y-links {
++  position: fixed;
++  width: 1px;
++  height: 1px;
++  margin: -1px;
++  padding: 0;
++  overflow: hidden;
++  clip: rect(0, 0, 0, 0);
++  white-space: nowrap;
++  border: 0;
++  pointer-events: none;
++}
++
++#terminal-a11y-links[hidden] {
++  display: none;
++}
++
+ #ui-overlay {
+   position: fixed;
+   inset: 0;
+@@ -409,9 +431,20 @@ body.is-secrets-trap #help-drawer {
+   #loading-overlay,
+   .loading-fill,
+   #cv-floating-frame,
+-  .cv-btn {
++  .cv-btn,
++  #projects-mobile-layer,
++  .projects-css3d-slot,
++  .project-card,
++  .project-inline-link,
++  .projects-close-pill {
+     transition-duration: 0.01ms !important;
+   }
++
++  .project-card:hover,
++  .project-card:focus-visible,
++  .project-card.is-focused-project {
++    transform: none;
++  }
+ }
+ 
+ @media (max-width: 600px) {
+@@ -454,6 +487,27 @@ body.is-secrets-trap #help-drawer {
+   #secrets-warning-canvas {
+     width: 302px;
+   }
++
++  #projects-mobile-layer .project-card {
++    padding: 15px 16px 14px;
++  }
++
++  #projects-mobile-layer .project-card-title {
++    font-size: 16.5px;
++  }
++
++  #projects-mobile-layer .project-card-desc {
++    font-size: 12px;
++  }
++
++  #projects-mobile-layer .barcode-clock-box {
++    padding: 8px 14px 6px;
++  }
++
++  #projects-mobile-layer .barcode-clock-live-pill {
++    right: -6px;
++    bottom: -10px;
++  }
+ }
+ 
+ #cv-css3d-layer {
+@@ -565,3 +619,335 @@ body.is-secrets-trap #help-drawer {
+   border-radius: 4px;
+   background: #ffffff;
+ }
++
++#projects-css3d-layer {
++  position: fixed;
++  inset: 0;
++  z-index: 10;
++  width: 100%;
++  height: 100%;
++  overflow: hidden;
++  pointer-events: none;
++}
++
++#projects-mobile-layer {
++  position: fixed;
++  inset: 54px 0 0 0;
++  z-index: 15;
++  overflow-y: auto;
++  overflow-x: hidden;
++  padding: 12px 16px 24px;
++  pointer-events: none;
++  background: transparent;
++  transition: opacity 180ms ease;
++}
++
++#projects-mobile-layer[hidden] {
++  display: none;
++}
++
++.projects-mobile-stack {
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  gap: 14px;
++  width: 100%;
++  max-width: 356px;
++  margin: 0 auto;
++  padding-bottom: 12px;
++  pointer-events: none;
++}
++
++.projects-css3d-slot {
++  transition: opacity 180ms ease;
++}
++
++.project-card {
++  position: relative;
++  display: flex;
++  flex-direction: column;
++  width: 100%;
++  height: 100%;
++  padding: 17px 20px 15px;
++  border-radius: 10px;
++  border: 1.5px solid transparent;
++  background:
++    linear-gradient(rgba(13, 6, 24, 0.94), rgba(13, 6, 24, 0.94)) padding-box,
++    linear-gradient(135deg, #ff7eb6 0%, #b77bff 55%, #8b6ce0 100%) border-box;
++  box-shadow:
++    0 0 16px rgba(255, 126, 182, 0.45),
++    0 0 32px rgba(139, 108, 224, 0.34);
++  color: #f0e6ff;
++  text-decoration: none;
++  cursor: pointer;
++  transition:
++    transform 150ms ease,
++    box-shadow 150ms ease,
++    border-color 150ms ease,
++    background 150ms ease;
++}
++
++.project-card--jsbarcode {
++  border-color: #6cffcc;
++  background:
++    linear-gradient(rgba(13, 6, 24, 0.94), rgba(13, 6, 24, 0.94)) padding-box,
++    linear-gradient(135deg, #6cffcc, #6cffcc) border-box;
++  box-shadow:
++    0 0 18px rgba(108, 255, 204, 0.55),
++    0 0 36px rgba(108, 255, 204, 0.28);
++}
++
++.project-card:hover,
++.project-card:focus-visible,
++.project-card.is-focused-project {
++  transform: translateY(-2px);
++  border-color: #6cffcc;
++  background:
++    linear-gradient(rgba(13, 6, 24, 0.96), rgba(13, 6, 24, 0.96)) padding-box,
++    linear-gradient(135deg, #6cffcc, #6cffcc) border-box;
++  box-shadow:
++    0 0 22px rgba(108, 255, 204, 0.65),
++    0 0 42px rgba(108, 255, 204, 0.35);
++}
++
++.project-card:focus-visible {
++  outline: 2px solid var(--mint);
++  outline-offset: 2px;
++}
++
++.project-card-header {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 10px;
++  margin-bottom: 8px;
++}
++
++.project-card-title-wrap {
++  display: inline-flex;
++  align-items: baseline;
++  gap: 7px;
++  min-width: 0;
++}
++
++.project-card-title {
++  font-size: 18px;
++  font-weight: 700;
++  line-height: 1.2;
++  color: #f0e6ff;
++  letter-spacing: -0.01em;
++}
++
++.project-card-arrow {
++  font-size: 13px;
++  line-height: 1;
++  color: #ff7eb6;
++  flex-shrink: 0;
++}
++
++.project-card--jsbarcode .project-card-arrow {
++  color: #6cffcc;
++}
++
++.project-badge {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  padding: 4px 9px;
++  border-radius: 999px;
++  font-size: 9.5px;
++  font-weight: 700;
++  line-height: 1;
++  letter-spacing: 0.07em;
++  text-transform: uppercase;
++  color: #0d0618;
++  flex-shrink: 0;
++}
++
++.project-badge--mint {
++  background: #6cffcc;
++}
++
++.project-badge--lavender {
++  background: #b49bff;
++}
++
++.project-badge--pink {
++  background: #ff7eb6;
++}
++
++.project-card-desc {
++  margin: 0;
++  font-size: 12.5px;
++  line-height: 1.45;
++  color: #d8ccf0;
++}
++
++.project-card-footer {
++  margin-top: auto;
++  padding-top: 10px;
++  font-size: 11.5px;
++  line-height: 1.2;
++  color: #b49bff;
++}
++
++.project-card-footer-arrow {
++  color: #b49bff;
++}
++
++.barcode-clock-box {
++  position: relative;
++  margin-top: auto;
++  background: #f7f4ff;
++  border-radius: 8px;
++  padding: 9px 18px 6px;
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  justify-content: center;
++  gap: 4px;
++}
++
++.barcode-clock-svg {
++  display: block;
++  width: 100%;
++  height: 46px;
++}
++
++.barcode-clock-meta {
++  position: relative;
++  width: 100%;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  min-height: 18px;
++}
++
++.barcode-clock-time {
++  font-size: 14px;
++  font-weight: 600;
++  line-height: 1.1;
++  letter-spacing: 0.08em;
++  color: #0d0618;
++}
++
++.barcode-clock-live-pill {
++  position: absolute;
++  right: -10px;
++  bottom: -11px;
++  display: inline-flex;
++  align-items: center;
++  gap: 5px;
++  padding: 3px 8px;
++  border-radius: 999px;
++  background: #0d0618;
++  border: 1px solid rgba(108, 255, 204, 0.55);
++  font-size: 8.5px;
++  font-weight: 700;
++  line-height: 1;
++  letter-spacing: 0.07em;
++  text-transform: uppercase;
++  color: #6cffcc;
++  box-shadow: 0 2px 8px rgba(13, 6, 24, 0.65);
++}
++
++.barcode-clock-live-dot {
++  width: 5px;
++  height: 5px;
++  border-radius: 50%;
++  background: #6cffcc;
++  box-shadow: 0 0 6px #6cffcc;
++}
++
++.project-pill-row {
++  margin-top: auto;
++  padding-top: 10px;
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  flex-wrap: wrap;
++}
++
++.project-inline-link {
++  display: inline-flex;
++  align-items: center;
++  gap: 5px;
++  padding: 5px 11px;
++  border-radius: 999px;
++  border: 1px solid rgba(180, 155, 255, 0.45);
++  background: rgba(13, 6, 24, 0.86);
++  color: #d8ccf0;
++  text-decoration: none;
++  font-size: 11px;
++  font-weight: 600;
++  line-height: 1;
++  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
++}
++
++.project-inline-link:hover,
++.project-inline-link:focus-visible {
++  border-color: #6cffcc;
++  color: #6cffcc;
++  background: rgba(108, 255, 204, 0.12);
++}
++
++.project-inline-link:focus-visible {
++  outline: 2px solid var(--mint);
++  outline-offset: 2px;
++}
++
++.projects-close-pill {
++  appearance: none;
++  -webkit-appearance: none;
++  width: 100%;
++  height: 100%;
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  border-radius: 999px;
++  background: rgba(13, 6, 24, 0.94);
++  border: 1px solid rgba(255, 126, 182, 0.65);
++  box-shadow:
++    0 0 14px rgba(255, 126, 182, 0.36),
++    0 0 28px rgba(139, 108, 224, 0.24);
++  font-family: var(--font-mono);
++  font-size: 10.5px;
++  font-weight: 600;
++  line-height: 1;
++  letter-spacing: 0.08em;
++  text-transform: uppercase;
++  color: #f0e6ff;
++  cursor: pointer;
++  transition: border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
++}
++
++.projects-close-pill:hover,
++.projects-close-pill:focus-visible {
++  border-color: #6cffcc;
++  color: #6cffcc;
++  box-shadow:
++    0 0 16px rgba(108, 255, 204, 0.5),
++    0 0 32px rgba(108, 255, 204, 0.25);
++}
++
++.projects-close-pill:focus-visible {
++  outline: 2px solid var(--mint);
++  outline-offset: 2px;
++}
++
++#projects-mobile-layer .project-card {
++  width: 100%;
++  height: auto;
++  min-height: 164px;
++}
++
++#projects-mobile-layer .project-card--jsbarcode {
++  min-height: 200px;
++}
++
++#projects-mobile-layer .projects-close-pill {
++  width: 148px;
++  height: 36px;
++  margin-top: 2px;
++  flex-shrink: 0;
++}
+diff --git a/src/terminal/PortfolioContent.ts b/src/terminal/PortfolioContent.ts
+index 58be228..ec3423d 100644
+--- a/src/terminal/PortfolioContent.ts
++++ b/src/terminal/PortfolioContent.ts
+@@ -1,5 +1,8 @@
++export type ProjectCardId = 'jsbarcode' | 'multi-gitter' | 'sr-restored' | 'home-assistant';
++
+ export type FileAction =
+   | { type: 'open_cv' }
++  | { type: 'open_projects'; projectId?: ProjectCardId }
+   | { type: 'open_url'; url: string; label: string }
+   | { type: 'trigger_secrets_trap' };
+ 
+@@ -68,11 +71,7 @@ export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
+   },
+   {
+     path: `${HOME_DIR}/projects/multi-gitter.md`,
+-    openAction: {
+-      type: 'open_url',
+-      url: 'https://github.com/lindell/multi-gitter',
+-      label: 'multi-gitter',
+-    },
++    action: { type: 'open_projects', projectId: 'multi-gitter' },
+     content: [
+       '# multi-gitter',
+       '',
+@@ -84,16 +83,12 @@ export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
+       'Repo:',
+       'https://github.com/lindell/multi-gitter',
+       '',
+-      "Tip: run 'open projects/multi-gitter.md'",
++      "Tip: run 'projects' or 'cat projects'",
+     ].join('\n'),
+   },
+   {
+     path: `${HOME_DIR}/projects/jsbarcode.md`,
+-    openAction: {
+-      type: 'open_url',
+-      url: 'https://github.com/lindell/JsBarcode',
+-      label: 'JsBarcode',
+-    },
++    action: { type: 'open_projects', projectId: 'jsbarcode' },
+     content: [
+       '# JsBarcode',
+       '',
+@@ -105,7 +100,40 @@ export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
+       'Repo:',
+       'https://github.com/lindell/JsBarcode',
+       '',
+-      "Tip: run 'open projects/jsbarcode.md'",
++      "Tip: run 'projects' or 'cat projects'",
++    ].join('\n'),
++  },
++  {
++    path: `${HOME_DIR}/projects/sr-restored.md`,
++    action: { type: 'open_projects', projectId: 'sr-restored' },
++    content: [
++      '# sr-restored',
++      '',
++      'Restores open RSS podcast feeds',
++      'for Sveriges Radio programs via',
++      'sr-restored.se so you can listen',
++      'in any podcast app.',
++      '',
++      'Repo:',
++      'https://github.com/lindell/sr-restored',
++      '',
++      "Tip: run 'projects' or 'cat projects'",
++    ].join('\n'),
++  },
++  {
++    path: `${HOME_DIR}/projects/home-assistant.md`,
++    action: { type: 'open_projects', projectId: 'home-assistant' },
++    content: [
++      '# Home Assistant Integrations',
++      '',
++      'Custom media player integrations',
++      'for streaming Swedish TV directly',
++      'in Home Assistant.',
++      '',
++      'SVT Play:',
++      'https://github.com/lindell/home-assistant-svt-play',
++      'TV4 Play:',
++      'https://github.com/lindell/home-assistant-tv4-play',
+     ].join('\n'),
+   },
+   {
+diff --git a/src/terminal/ShellCommands.ts b/src/terminal/ShellCommands.ts
+index 025c641..b03cc1c 100644
+--- a/src/terminal/ShellCommands.ts
++++ b/src/terminal/ShellCommands.ts
+@@ -1,18 +1,28 @@
+-import { FileAction } from './PortfolioContent';
++import { FileAction, HOME_DIR, ProjectCardId } from './PortfolioContent';
+ import { ParsedStage, parseShellLine } from './ShellParser';
+ import { FsNode, VirtualFs } from './VirtualFs';
+ 
++const PROJECTS_DIR = `${HOME_DIR}/projects`;
++
+ export type TerminalColorRole = 'text' | 'prompt' | 'header' | 'dir' | 'error' | 'muted';
+ 
++export type TerminalClickAction =
++  | { type: 'run_command'; command: string; label?: string }
++  | { type: 'cd_and_ls'; absPath: string; displayPath: string }
++  | { type: 'open_file'; absPath: string; displayPath: string }
++  | { type: 'open_url'; url: string; label?: string };
++
+ export interface StyledSegment {
+   text: string;
+   color: TerminalColorRole;
++  action?: TerminalClickAction;
+ }
+ 
+ export type StyledLine = StyledSegment[];
+ 
+ export type ShellEvent =
+   | { type: 'open_cv' }
++  | { type: 'open_projects'; projectId?: ProjectCardId }
+   | { type: 'open_url'; url: string; label?: string }
+   | { type: 'mode_change'; mode: 'ORBIT' | 'TERMINAL' }
+   | { type: 'palette'; palette?: string }
+@@ -45,6 +55,7 @@ export const BUILTIN_COMMANDS: readonly string[] = [
+   'open',
+   'xdg-open',
+   'cv',
++  'projects',
+   'tree',
+   'grep',
+   'find',
+@@ -121,6 +132,15 @@ const MAN_PAGES: Record<string, { summary: string; usage: string; details: strin
+     usage: 'cv',
+     details: ['Shortcut for open ~/cv.html.'],
+   },
++  projects: {
++    summary: 'open interactive floating projects showcase',
++    usage: 'projects',
++    details: [
++      'Pans camera 90 deg right to showcase',
++      'JsBarcode, multi-gitter, sr-restored,',
++      'and Home Assistant integrations.',
++    ],
++  },
+   tree: {
+     summary: 'list directory hierarchy',
+     usage: 'tree [path]',
+@@ -228,14 +248,135 @@ const MAN_PAGES: Record<string, { summary: string; usage: string; details: strin
+   },
+ };
+ 
+-function seg(text: string, color: TerminalColorRole = 'text'): StyledSegment {
+-  return { text, color };
++function seg(
++  text: string,
++  color: TerminalColorRole = 'text',
++  action?: TerminalClickAction
++): StyledSegment {
++  return action ? { text, color, action } : { text, color };
+ }
+ 
+ function line(text: string, color: TerminalColorRole = 'text'): StyledLine {
+   return [seg(text, color)];
+ }
+ 
++function joinAbsPath(baseDir: string, childName: string): string {
++  if (childName === '.') return baseDir;
++  if (childName === '..') {
++    if (baseDir === '/') return '/';
++    const idx = baseDir.lastIndexOf('/');
++    return idx <= 0 ? '/' : baseDir.slice(0, idx);
++  }
++  return baseDir === '/' ? `/${childName}` : `${baseDir}/${childName}`;
++}
++
++function fileOrDirAction(
++  absPath: string,
++  displayPath: string,
++  isDir: boolean
++): TerminalClickAction {
++  return isDir
++    ? { type: 'cd_and_ls', absPath, displayPath }
++    : { type: 'open_file', absPath, displayPath };
++}
++
++const CLICKABLE_TEXT_PATTERN =
++  /(https?:\/\/[^\s'"<>]+|mailto:[^\s'"<>]+|'open [^']+')/g;
++
++function linkifyTextLine(text: string, color: TerminalColorRole = 'text'): StyledLine {
++  const segs: StyledLine = [];
++  CLICKABLE_TEXT_PATTERN.lastIndex = 0;
++  let lastIndex = 0;
++  let match: RegExpExecArray | null;
++
++  while ((match = CLICKABLE_TEXT_PATTERN.exec(text)) !== null) {
++    if (match.index > lastIndex) {
++      segs.push(seg(text.slice(lastIndex, match.index), color));
++    }
++    const token = match[0];
++    if (token.startsWith("'") && token.endsWith("'")) {
++      const innerCmd = token.slice(1, -1);
++      segs.push(seg("'", color));
++      segs.push(
++        seg(innerCmd, 'prompt', {
++          type: 'run_command',
++          command: innerCmd,
++          label: `Run ${innerCmd}`,
++        })
++      );
++      segs.push(seg("'", color));
++    } else {
++      segs.push(
++        seg(token, 'prompt', {
++          type: 'open_url',
++          url: token,
++          label: `Open ${token}`,
++        })
++      );
++    }
++    lastIndex = match.index + token.length;
++  }
++
++  if (lastIndex < text.length || segs.length === 0) {
++    segs.push(seg(text.slice(lastIndex), color));
++  }
++  return segs;
++}
++
++const DIRECT_RUN_HELP_COMMANDS = new Set([
++  'ls',
++  'pwd',
++  'tree',
++  'cv',
++  'projects',
++  'neofetch',
++  'whoami',
++  'uname',
++  'history',
++  'clear',
++  'look',
++  'palette',
++  'crt',
++  'reboot',
++]);
++
++function makeHelpCommandLine(prefix: string, commands: readonly string[]): StyledLine {
++  const segs: StyledLine = [seg(prefix, 'prompt')];
++  for (let i = 0; i < commands.length; i++) {
++    if (i > 0) segs.push(seg(' ', 'text'));
++    const cmd = commands[i];
++    const runCmd = DIRECT_RUN_HELP_COMMANDS.has(cmd) ? cmd : `man ${cmd}`;
++    segs.push(
++      seg(cmd, 'text', {
++        type: 'run_command',
++        command: runCmd,
++        label: DIRECT_RUN_HELP_COMMANDS.has(cmd) ? `Run ${cmd}` : `Show manual for ${cmd}`,
++      })
++    );
++  }
++  return segs;
++}
++
++function makeOptionListLine(
++  prefix: string,
++  commandPrefix: string,
++  options: readonly string[]
++): StyledLine {
++  const segs: StyledLine = [seg(prefix, 'muted')];
++  for (let i = 0; i < options.length; i++) {
++    if (i > 0) segs.push(seg(', ', 'muted'));
++    const opt = options[i];
++    segs.push(
++      seg(opt, 'text', {
++        type: 'run_command',
++        command: `${commandPrefix} ${opt}`,
++        label: `Run ${commandPrefix} ${opt}`,
++      })
++    );
++  }
++  return segs;
++}
++
+ function linesToPlainText(lines: StyledLine[]): string {
+   return lines.map((l) => l.map((s) => s.text).join('')).join('\n');
+ }
+@@ -266,19 +407,30 @@ function triggerFileAction(
+     ctx.emitEvent({ type: 'open_cv' });
+     return [line('[CV] Opening floating live CV...', 'header')];
+   }
++  if (action.type === 'open_projects') {
++    ctx.emitEvent({ type: 'open_projects', projectId: action.projectId });
++    return [line('[PROJECTS] Opening floating projects showcase...', 'header')];
++  }
+   if (action.type === 'trigger_secrets_trap') {
+     ctx.emitEvent({ type: 'secrets_trap' });
+     return [line('[ACCESSING /tmp/secrets.txt...]', 'error')];
+   }
+   ctx.emitEvent({ type: 'open_url', url: action.url, label: action.label });
+   return [
+-    [seg('[OPENING] ', 'prompt'), seg(action.url, 'text')],
++    [
++      seg('[OPENING] ', 'prompt'),
++      seg(action.url, 'text', {
++        type: 'open_url',
++        url: action.url,
++        label: action.label ? `Open ${action.label}` : `Open ${action.url}`,
++      }),
++    ],
+     line('Allow popups if tab did not open.', 'muted'),
+   ];
+ }
+ 
+ function formatShortListing(
+-  entries: Array<{ name: string; isDir: boolean }>,
++  entries: Array<{ name: string; isDir: boolean; absPath: string }>,
+   columns: number
+ ): StyledLine[] {
+   if (entries.length === 0) return [];
+@@ -298,7 +450,9 @@ function formatShortListing(
+       currentRow.push(seg('  ', 'text'));
+       currentCol += 2;
+     }
+-    currentRow.push(seg(label, entry.isDir ? 'dir' : 'text'));
++    currentRow.push(
++      seg(label, entry.isDir ? 'dir' : 'text', fileOrDirAction(entry.absPath, label, entry.isDir))
++    );
+     currentCol += label.length;
+   }
+ 
+@@ -346,11 +500,13 @@ function runLs(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+     }
+ 
+     if (node.type === 'file') {
++      const fileAbs = ctx.fs.resolvePath(target);
++      const fileAction = fileOrDirAction(fileAbs, node.name, false);
+       if (longFmt) {
+         const sizeStr = String(node.content.length).padStart(5);
+-        out.push([seg(`-rw-r--r-- ${sizeStr} `, 'muted'), seg(node.name, 'text')]);
++        out.push([seg(`-rw-r--r-- ${sizeStr} `, 'muted'), seg(node.name, 'text', fileAction)]);
+       } else {
+-        out.push([seg(node.name, 'text')]);
++        out.push([seg(node.name, 'text', fileAction)]);
+       }
+       continue;
+     }
+@@ -367,16 +523,18 @@ function runLs(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+       continue;
+     }
+ 
+-    const items: Array<{ name: string; isDir: boolean; size: number }> = [];
++    const baseDirAbs = ctx.fs.resolvePath(target);
++    const items: Array<{ name: string; isDir: boolean; size: number; absPath: string }> = [];
+     if (showAll) {
+-      items.push({ name: '.', isDir: true, size: 0 });
+-      items.push({ name: '..', isDir: true, size: 0 });
++      items.push({ name: '.', isDir: true, size: 0, absPath: joinAbsPath(baseDirAbs, '.') });
++      items.push({ name: '..', isDir: true, size: 0, absPath: joinAbsPath(baseDirAbs, '..') });
+     }
+     for (const child of dirRes.value) {
+       items.push({
+         name: child.name,
+         isDir: child.type === 'dir',
+         size: child.type === 'file' ? child.content.length : 0,
++        absPath: joinAbsPath(baseDirAbs, child.name),
+       });
+     }
+ 
+@@ -387,7 +545,11 @@ function runLs(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+         const displayName = item.isDir ? `${item.name}/` : item.name;
+         out.push([
+           seg(`${perm} ${sizeStr} `, 'muted'),
+-          seg(displayName, item.isDir ? 'dir' : 'text'),
++          seg(
++            displayName,
++            item.isDir ? 'dir' : 'text',
++            fileOrDirAction(item.absPath, displayName, item.isDir)
++          ),
+         ]);
+       }
+     } else {
+@@ -443,6 +605,14 @@ function runCat(
+       continue;
+     }
+ 
++    if (!isStreamedOut && !rawMode) {
++      const targetNode = ctx.fs.stat(target);
++      if (targetNode?.type === 'dir' && ctx.fs.resolvePath(target) === PROJECTS_DIR) {
++        out.push(...triggerFileAction({ type: 'open_projects' }, ctx));
++        continue;
++      }
++    }
++
+     const res = ctx.fs.readFile(target);
+     if (!res.ok || !res.value) {
+       out.push(line(`cat: ${res.error ?? 'error'}`, 'error'));
+@@ -458,7 +628,7 @@ function runCat(
+ 
+     const fileLines = file.content.split('\n');
+     for (const l of fileLines) {
+-      out.push(line(l, 'text'));
++      out.push(linkifyTextLine(l, 'text'));
+     }
+   }
+ 
+@@ -485,6 +655,13 @@ function runOpen(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+   }
+ 
+   if (node.type === 'dir') {
++    if (ctx.fs.resolvePath(target) === PROJECTS_DIR) {
++      return {
++        lines: triggerFileAction({ type: 'open_projects' }, ctx),
++        hadError: false,
++        cleared: false,
++      };
++    }
+     return runLs([target], ctx);
+   }
+ 
+@@ -498,7 +675,7 @@ function runOpen(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+   }
+ 
+   return {
+-    lines: node.content.split('\n').map((l) => line(l, 'text')),
++    lines: node.content.split('\n').map((l) => linkifyTextLine(l, 'text')),
+     hadError: false,
+     cleared: false,
+   };
+@@ -515,7 +692,16 @@ function runTree(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+     };
+   }
+ 
+-  const out: StyledLine[] = [line(target, rootNode.type === 'dir' ? 'dir' : 'text')];
++  const rootAbs = ctx.fs.resolvePath(target);
++  const out: StyledLine[] = [
++    [
++      seg(
++        target,
++        rootNode.type === 'dir' ? 'dir' : 'text',
++        fileOrDirAction(rootAbs, target, rootNode.type === 'dir')
++      ),
++    ],
++  ];
+   if (rootNode.type === 'file') {
+     return { lines: out, hadError: false, cleared: false };
+   }
+@@ -523,7 +709,7 @@ function runTree(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+   let dirCount = 0;
+   let fileCount = 0;
+ 
+-  const walk = (node: FsNode, prefix: string): void => {
++  const walk = (node: FsNode, prefix: string, nodeAbs: string): void => {
+     if (node.type !== 'dir') return;
+     const children = [...node.children.values()]
+       .filter((c) => !c.name.startsWith('.'))
+@@ -534,21 +720,23 @@ function runTree(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+       const isLast = i === children.length - 1;
+       const connector = isLast ? '└── ' : '├── ';
+       const isDir = child.type === 'dir';
++      const childAbs = joinAbsPath(nodeAbs, child.name);
++      const displayLabel = isDir ? `${child.name}/` : child.name;
+       if (isDir) dirCount++;
+       else fileCount++;
+ 
+       out.push([
+         seg(prefix + connector, 'muted'),
+-        seg(isDir ? `${child.name}/` : child.name, isDir ? 'dir' : 'text'),
++        seg(displayLabel, isDir ? 'dir' : 'text', fileOrDirAction(childAbs, displayLabel, isDir)),
+       ]);
+ 
+       if (isDir) {
+-        walk(child, prefix + (isLast ? '    ' : '│   '));
++        walk(child, prefix + (isLast ? '    ' : '│   '), childAbs);
+       }
+     }
+   };
+ 
+-  walk(rootNode, '');
++  walk(rootNode, '', rootAbs);
+   out.push(line(`${dirCount} dirs, ${fileCount} files`, 'muted'));
+   return { lines: out, hadError: false, cleared: false };
+ }
+@@ -684,12 +872,16 @@ function runFind(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+   }
+ 
+   const nameRegex = nameGlob ? globToRegExp(nameGlob) : null;
++  const startAbs = ctx.fs.resolvePath(startTarget);
+   const out: StyledLine[] = [];
+ 
+-  const visit = (node: FsNode, displayPath: string): void => {
++  const visit = (node: FsNode, displayPath: string, absPath: string): void => {
+     const base = node.name || '/';
+     if (!nameRegex || nameRegex.test(base)) {
+-      out.push(line(displayPath, node.type === 'dir' ? 'dir' : 'text'));
++      const isDir = node.type === 'dir';
++      out.push([
++        seg(displayPath, isDir ? 'dir' : 'text', fileOrDirAction(absPath, displayPath, isDir)),
++      ]);
+     }
+     if (node.type === 'dir') {
+       const children = [...node.children.values()].sort((a, b) =>
+@@ -702,12 +894,12 @@ function runFind(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+             : displayPath.endsWith('/')
+               ? `${displayPath}${child.name}`
+               : `${displayPath}/${child.name}`;
+-        visit(child, nextPath);
++        visit(child, nextPath, joinAbsPath(absPath, child.name));
+       }
+     }
+   };
+ 
+-  visit(startNode, startTarget);
++  visit(startNode, startTarget, startAbs);
+   return { lines: out, hadError: false, cleared: false };
+ }
+ 
+@@ -823,6 +1015,13 @@ function runStage(
+         cleared: false,
+       };
+ 
++    case 'projects':
++      return {
++        lines: triggerFileAction({ type: 'open_projects' }, ctx),
++        hadError: false,
++        cleared: false,
++      };
++
+     case 'tree':
+       return runTree(args, ctx);
+ 
+@@ -920,11 +1119,11 @@ function runStage(
+       return {
+         lines: [
+           line('LINDELL.ME OS // COMMANDS', 'header'),
+-          [seg('Files:  ', 'prompt'), seg('ls cd pwd cat tree find', 'text')],
+-          [seg('        ', 'prompt'), seg('grep echo mkdir touch rm', 'text')],
+-          [seg('Info:   ', 'prompt'), seg('cv neofetch whoami uname', 'text')],
+-          [seg('        ', 'prompt'), seg('open man history clear', 'text')],
+-          [seg('World:  ', 'prompt'), seg('look palette crt reboot', 'text')],
++          makeHelpCommandLine('Files:  ', ['ls', 'cd', 'pwd', 'cat', 'tree', 'find']),
++          makeHelpCommandLine('        ', ['grep', 'echo', 'mkdir', 'touch', 'rm']),
++          makeHelpCommandLine('Info:   ', ['cv', 'projects', 'neofetch', 'whoami']),
++          makeHelpCommandLine('        ', ['uname', 'open', 'man', 'history', 'clear']),
++          makeHelpCommandLine('World:  ', ['look', 'palette', 'crt', 'reboot']),
+           line('Keys: Tab Up/Down Ctrl+C/L Shift+PgUp', 'muted'),
+         ],
+         hadError: false,
+@@ -976,7 +1175,7 @@ function runStage(
+         return {
+           lines: [
+             [seg('Active palette: ', 'prompt'), seg(ctx.palette, 'text')],
+-            line(`Options: ${VALID_PALETTES.join(', ')}`, 'muted'),
++            makeOptionListLine('Options: ', 'palette', VALID_PALETTES),
+           ],
+           hadError: false,
+           cleared: false,
+@@ -987,7 +1186,7 @@ function runStage(
+         return {
+           lines: [
+             line(`palette: unknown theme '${args[0]}'`, 'error'),
+-            line(`Valid: ${VALID_PALETTES.join(', ')}`, 'muted'),
++            makeOptionListLine('Valid: ', 'palette', VALID_PALETTES),
+           ],
+           hadError: true,
+           cleared: false,
+@@ -1006,7 +1205,7 @@ function runStage(
+         return {
+           lines: [
+             [seg('Active CRT preset: ', 'prompt'), seg(ctx.crtPreset, 'text')],
+-            line(`Options: ${VALID_CRT_PRESETS.join(', ')}`, 'muted'),
++            makeOptionListLine('Options: ', 'crt', VALID_CRT_PRESETS),
+           ],
+           hadError: false,
+           cleared: false,
+@@ -1017,7 +1216,7 @@ function runStage(
+         return {
+           lines: [
+             line(`crt: unknown preset '${args[0]}'`, 'error'),
+-            line(`Valid: ${VALID_CRT_PRESETS.join(', ')}`, 'muted'),
++            makeOptionListLine('Valid: ', 'crt', VALID_CRT_PRESETS),
+           ],
+           hadError: true,
+           cleared: false,
+diff --git a/src/terminal/TerminalRenderer.ts b/src/terminal/TerminalRenderer.ts
+index 5368f20..a7e8fb5 100644
+--- a/src/terminal/TerminalRenderer.ts
++++ b/src/terminal/TerminalRenderer.ts
+@@ -1,5 +1,5 @@
+ import * as THREE from 'three';
+-import { StyledLine, TerminalColorRole } from './ShellCommands';
++import { StyledLine, TerminalClickAction, TerminalColorRole } from './ShellCommands';
+ import { drawPixelGlyph, GLYPH_H, GLYPH_W } from './PixelFont';
+ 
+ export const TERMINAL_COLS = 40;
+@@ -30,18 +30,69 @@ const COLOR_HEX: Record<TerminalColorRole, string> = {
+   muted: '#A794CF',
+ };
+ 
++// Subtle dotted underline hues for clickable terminal segments at rest
++const UNDERLINE_HEX: Record<TerminalColorRole, string> = {
++  header: '#B85A8A',
++  prompt: '#3EA88A',
++  text: '#7D6BA8',
++  dir: '#8A73CC',
++  error: '#B85168',
++  muted: '#6E5E91',
++};
++
++export interface VisibleTerminalSpan {
++  displayRow: number;
++  startCol: number;
++  endCol: number; // exclusive
++}
++
++export interface VisibleTerminalItem {
++  id: string;
++  text: string;
++  label: string;
++  action: TerminalClickAction;
++  spans: VisibleTerminalSpan[];
++}
++
++interface ScrollbackEntry {
++  lineId: number;
++  styled: StyledLine;
++}
++
+ interface CellChar {
+   ch: string;
+   color: TerminalColorRole;
++  itemId: string | null;
++  action?: TerminalClickAction;
+ }
+ 
+ type WrappedRow = CellChar[];
+ 
+-function wrapStyledLine(styled: StyledLine, cols: number): WrappedRow[] {
++function describeActionLabel(text: string, action: TerminalClickAction): string {
++  if (action.type === 'run_command') {
++    return action.label ?? `Run ${action.command}`;
++  }
++  if (action.type === 'cd_and_ls') {
++    return `Open directory ${action.displayPath}`;
++  }
++  if (action.type === 'open_file') {
++    return `Open file ${action.displayPath}`;
++  }
++  return action.label ?? `Open ${text}`;
++}
++
++function wrapStyledLine(styled: StyledLine, cols: number, lineKey: string): WrappedRow[] {
+   const flat: CellChar[] = [];
+-  for (const segment of styled) {
++  for (let segIdx = 0; segIdx < styled.length; segIdx++) {
++    const segment = styled[segIdx];
++    const itemId = segment.action ? `${lineKey}_s${segIdx}` : null;
+     for (let i = 0; i < segment.text.length; i++) {
+-      flat.push({ ch: segment.text[i], color: segment.color });
++      flat.push({
++        ch: segment.text[i],
++        color: segment.color,
++        itemId,
++        action: segment.action,
++      });
+     }
+   }
+ 
+@@ -56,6 +107,23 @@ function wrapStyledLine(styled: StyledLine, cols: number): WrappedRow[] {
+   return rows;
+ }
+ 
++/**
++ * Maps a raycast UV on `ScreenSurface` through the exact barrel curvature warp
++ * used in `PixelCrtPass.ts` into `TerminalRenderer` 2D canvas pixel coordinates.
++ */
++export function screenUvToCanvasPoint(u: number, v: number): { x: number; y: number } {
++  const cx = u * 2.0 - 1.0;
++  const cy = v * 2.0 - 1.0;
++  const warpedCx = cx * (0.99 + 0.024 * cy * cy);
++  const warpedCy = cy * (0.99 + 0.03 * cx * cx);
++  const warpedU = warpedCx * 0.5 + 0.5;
++  const warpedV = warpedCy * 0.5 + 0.5;
++  return {
++    x: warpedU * TERMINAL_CANVAS_W,
++    y: warpedV * TERMINAL_CANVAS_H,
++  };
++}
++
+ /**
+  * Interactive 40x16 crisp pixel-art bitmap CanvasTexture terminal renderer
+  * composited via the selective high-res CRT screen pass on ScreenSurface.
+@@ -66,12 +134,19 @@ export class TerminalRenderer {
+   private readonly canvas: HTMLCanvasElement;
+   private readonly ctx: CanvasRenderingContext2D;
+ 
+-  private scrollbackLines: StyledLine[] = [];
++  private scrollbackLines: ScrollbackEntry[] = [];
++  private nextLineId = 1;
+   private promptPrefix = 'johan@lindell:~$ ';
+   private inputBuffer = '';
+   private cursorPos = 0;
+   private scrollOffset = 0;
+ 
++  private hoveredItemId: string | null = null;
++  private focusedItemId: string | null = null;
++  private visibleItems: VisibleTerminalItem[] = [];
++  private visibleItemsSignature = '';
++  private onVisibleItemsChange: (() => void) | null = null;
++
+   private blinkStartSeconds = 0;
+   private lastElapsedSeconds = 0;
+   private lastCursorOn = true;
+@@ -103,18 +178,62 @@ export class TerminalRenderer {
+   }
+ 
+   public reset(): void {
++    this.nextLineId = 1;
+     this.scrollbackLines = [
+-      [{ text: "LINDELL.ME OS v1.0 // TYPE 'help'", color: 'header' }],
+-      [
+-        { text: 'johan@lindell:~$ ', color: 'prompt' },
+-        { text: 'ls', color: 'text' },
+-      ],
+-      [{ text: 'about.txt  cv.html  projects/  links/', color: 'text' }],
++      {
++        lineId: this.nextLineId++,
++        styled: [
++          { text: "LINDELL.ME OS v1.0 // TYPE '", color: 'header' },
++          {
++            text: 'help',
++            color: 'header',
++            action: { type: 'run_command', command: 'help', label: 'Run help' },
++          },
++          { text: "'", color: 'header' },
++        ],
++      },
++      {
++        lineId: this.nextLineId++,
++        styled: [
++          { text: 'johan@lindell:~$ ', color: 'prompt' },
++          { text: 'ls', color: 'text' },
++        ],
++      },
++      {
++        lineId: this.nextLineId++,
++        styled: [
++          {
++            text: 'about.txt',
++            color: 'text',
++            action: { type: 'open_file', absPath: '/home/johan/about.txt', displayPath: 'about.txt' },
++          },
++          { text: '  ', color: 'text' },
++          {
++            text: 'cv.html',
++            color: 'text',
++            action: { type: 'open_file', absPath: '/home/johan/cv.html', displayPath: 'cv.html' },
++          },
++          { text: '  ', color: 'text' },
++          {
++            text: 'projects/',
++            color: 'dir',
++            action: { type: 'cd_and_ls', absPath: '/home/johan/projects', displayPath: 'projects/' },
++          },
++          { text: '  ', color: 'text' },
++          {
++            text: 'links/',
++            color: 'dir',
++            action: { type: 'cd_and_ls', absPath: '/home/johan/links', displayPath: 'links/' },
++          },
++        ],
++      },
+     ];
+     this.promptPrefix = 'johan@lindell:~$ ';
+     this.inputBuffer = '';
+     this.cursorPos = 0;
+     this.scrollOffset = 0;
++    this.hoveredItemId = null;
++    this.focusedItemId = null;
+     this.blinkStartSeconds = this.lastElapsedSeconds;
+     this.lastCursorOn = true;
+     this.dirty = true;
+@@ -124,10 +243,81 @@ export class TerminalRenderer {
+   public clearScreen(): void {
+     this.scrollbackLines = [];
+     this.scrollOffset = 0;
++    this.hoveredItemId = null;
++    this.focusedItemId = null;
+     this.dirty = true;
+     this.resetBlink();
+   }
+ 
++  public setOnVisibleItemsChange(listener: (() => void) | null): void {
++    this.onVisibleItemsChange = listener;
++  }
++
++  public getVisibleItems(): readonly VisibleTerminalItem[] {
++    return this.visibleItems;
++  }
++
++  public getHoveredItemId(): string | null {
++    return this.hoveredItemId;
++  }
++
++  public getFocusedItemId(): string | null {
++    return this.focusedItemId;
++  }
++
++  public setHoveredItemId(id: string | null): boolean {
++    if (this.hoveredItemId === id) return false;
++    this.hoveredItemId = id;
++    this.dirty = true;
++    return true;
++  }
++
++  public setFocusedItemId(id: string | null): boolean {
++    if (this.focusedItemId === id) return false;
++    this.focusedItemId = id;
++    this.dirty = true;
++    return true;
++  }
++
++  public hitTestScreenUv(u: number, v: number, tolerancePx = 0): VisibleTerminalItem | null {
++    const pt = screenUvToCanvasPoint(u, v);
++    return this.hitTestCanvasPoint(pt.x, pt.y, tolerancePx);
++  }
++
++  public hitTestCanvasPoint(
++    canvasX: number,
++    canvasY: number,
++    tolerancePx = 0
++  ): VisibleTerminalItem | null {
++    let bestItem: VisibleTerminalItem | null = null;
++    let bestDistSq = Infinity;
++
++    for (const item of this.visibleItems) {
++      for (const span of item.spans) {
++        const x0 = PAD_X + span.startCol * CELL_W - 1;
++        const x1 = PAD_X + span.endCol * CELL_W;
++        const y0 = PAD_Y + span.displayRow * LINE_STEP - 1;
++        const y1 = y0 + LINE_STEP;
++
++        if (canvasX >= x0 && canvasX <= x1 && canvasY >= y0 && canvasY <= y1) {
++          return item;
++        }
++
++        if (tolerancePx > 0) {
++          const dx = canvasX < x0 ? x0 - canvasX : canvasX > x1 ? canvasX - x1 : 0;
++          const dy = canvasY < y0 ? y0 - canvasY : canvasY > y1 ? canvasY - y1 : 0;
++          const distSq = dx * dx + dy * dy;
++          if (distSq <= tolerancePx * tolerancePx && distSq < bestDistSq) {
++            bestDistSq = distSq;
++            bestItem = item;
++          }
++        }
++      }
++    }
++
++    return bestItem;
++  }
++
+   public setPromptPrefix(prefix: string): void {
+     if (this.promptPrefix !== prefix) {
+       this.promptPrefix = prefix;
+@@ -147,8 +337,8 @@ export class TerminalRenderer {
+   }
+ 
+   public appendLines(lines: StyledLine[]): void {
+-    for (const line of lines) {
+-      this.scrollbackLines.push(line);
++    for (const styled of lines) {
++      this.scrollbackLines.push({ lineId: this.nextLineId++, styled });
+     }
+     if (this.scrollbackLines.length > MAX_SCROLLBACK_LINES) {
+       this.scrollbackLines.splice(0, this.scrollbackLines.length - MAX_SCROLLBACK_LINES);
+@@ -182,7 +372,7 @@ export class TerminalRenderer {
+   }
+ 
+   public getBufferText(): string {
+-    const lines = this.scrollbackLines.map((l) => l.map((s) => s.text).join(''));
++    const lines = this.scrollbackLines.map((l) => l.styled.map((s) => s.text).join(''));
+     lines.push(`${this.promptPrefix}${this.inputBuffer}`);
+     return lines.join('\n');
+   }
+@@ -206,22 +396,56 @@ export class TerminalRenderer {
+     this.renderIfDirty();
+   }
+ 
++  private buildPromptStyledLine(): StyledLine {
++    const segs: StyledLine = [];
++    const colonIdx = this.promptPrefix.indexOf(':');
++    const dollarIdx = this.promptPrefix.lastIndexOf('$ ');
++    if (colonIdx >= 0 && dollarIdx > colonIdx + 1) {
++      const userHost = this.promptPrefix.slice(0, colonIdx + 1);
++      const cwdPart = this.promptPrefix.slice(colonIdx + 1, dollarIdx);
++      const suffix = this.promptPrefix.slice(dollarIdx);
++
++      // When navigated away from home (~), make `~` (or root path) clickable to jump back home
++      if (cwdPart.startsWith('~/')) {
++        segs.push({ text: userHost, color: 'prompt' });
++        segs.push({
++          text: '~',
++          color: 'prompt',
++          action: { type: 'cd_and_ls', absPath: '/home/johan', displayPath: '~' },
++        });
++        segs.push({ text: cwdPart.slice(1) + suffix, color: 'prompt' });
++      } else if (cwdPart !== '~') {
++        segs.push({ text: userHost, color: 'prompt' });
++        segs.push({
++          text: cwdPart,
++          color: 'prompt',
++          action: { type: 'cd_and_ls', absPath: '/home/johan', displayPath: '~' },
++        });
++        segs.push({ text: suffix, color: 'prompt' });
++      } else {
++        segs.push({ text: this.promptPrefix, color: 'prompt' });
++      }
++    } else {
++      segs.push({ text: this.promptPrefix, color: 'prompt' });
++    }
++
++    segs.push({ text: this.inputBuffer, color: 'text' });
++    return segs;
++  }
++
+   private buildAllDisplayRows(): {
+     rows: WrappedRow[];
+     cursorRow: number;
+     cursorCol: number;
+   } {
+     const rows: WrappedRow[] = [];
+-    for (const line of this.scrollbackLines) {
+-      rows.push(...wrapStyledLine(line, TERMINAL_COLS));
++    for (const entry of this.scrollbackLines) {
++      rows.push(...wrapStyledLine(entry.styled, TERMINAL_COLS, `l${entry.lineId}`));
+     }
+ 
+-    const promptStyled: StyledLine = [
+-      { text: this.promptPrefix, color: 'prompt' },
+-      { text: this.inputBuffer, color: 'text' },
+-    ];
++    const promptStyled = this.buildPromptStyledLine();
+     const promptStartRow = rows.length;
+-    const promptRows = wrapStyledLine(promptStyled, TERMINAL_COLS);
++    const promptRows = wrapStyledLine(promptStyled, TERMINAL_COLS, 'prompt');
+ 
+     const cursorLinearIdx = this.promptPrefix.length + this.cursorPos;
+     const cursorRowOffset = Math.floor(cursorLinearIdx / TERMINAL_COLS);
+@@ -260,6 +484,79 @@ export class TerminalRenderer {
+     const endRow = totalRows - this.scrollOffset;
+     const startRow = Math.max(0, endRow - TERMINAL_ROWS);
+ 
++    // Collect visible clickable items and their row/col spans in reading order
++    const nextVisibleItems: VisibleTerminalItem[] = [];
++    const itemsById = new Map<string, VisibleTerminalItem>();
++
++    for (let r = startRow; r < endRow; r++) {
++      const displayIdx = r - startRow;
++      const rowCells = rows[r];
++
++      let c = 0;
++      while (c < rowCells.length) {
++        const cell = rowCells[c];
++        if (!cell.itemId || !cell.action) {
++          c++;
++          continue;
++        }
++        const id = cell.itemId;
++        const startCol = c;
++        let spanText = '';
++        while (c < rowCells.length && rowCells[c].itemId === id) {
++          spanText += rowCells[c].ch;
++          c++;
++        }
++        let item = itemsById.get(id);
++        if (!item) {
++          item = {
++            id,
++            text: spanText,
++            label: describeActionLabel(spanText, cell.action),
++            action: cell.action,
++            spans: [],
++          };
++          itemsById.set(id, item);
++          nextVisibleItems.push(item);
++        } else {
++          item.text += spanText;
++          item.label = describeActionLabel(item.text, item.action);
++        }
++        item.spans.push({ displayRow: displayIdx, startCol, endCol: c });
++      }
++    }
++
++    if (this.hoveredItemId && !itemsById.has(this.hoveredItemId)) {
++      this.hoveredItemId = null;
++    }
++    if (this.focusedItemId && !itemsById.has(this.focusedItemId)) {
++      this.focusedItemId = null;
++    }
++
++    // Draw hover/focus background highlights before glyphs
++    const activeIds = new Set<string>();
++    if (this.hoveredItemId) activeIds.add(this.hoveredItemId);
++    if (this.focusedItemId) activeIds.add(this.focusedItemId);
++
++    for (const item of nextVisibleItems) {
++      const isHighlighted = activeIds.has(item.id);
++      for (const span of item.spans) {
++        const y = PAD_Y + span.displayRow * LINE_STEP;
++        const x0 = PAD_X + span.startCol * CELL_W;
++        const spanW = (span.endCol - span.startCol) * CELL_W - 1;
++        if (isHighlighted) {
++          ctx.fillStyle = COLOR_HEX.prompt;
++          ctx.fillRect(Math.max(0, x0 - 1), Math.max(0, y - 1), spanW + 2, GLYPH_H + 2);
++        } else {
++          const sampleCell = rows[startRow + span.displayRow][span.startCol];
++          ctx.fillStyle = UNDERLINE_HEX[sampleCell?.color ?? 'text'];
++          const underlineY = y + 9;
++          for (let px = x0; px < x0 + spanW; px += 2) {
++            ctx.fillRect(px, underlineY, 1, 1);
++          }
++        }
++      }
++    }
++
+     for (let r = startRow; r < endRow; r++) {
+       const displayIdx = r - startRow;
+       const y = PAD_Y + displayIdx * LINE_STEP;
+@@ -268,12 +565,13 @@ export class TerminalRenderer {
+       for (let c = 0; c < rowCells.length; c++) {
+         const cell = rowCells[c];
+         if (cell.ch === ' ') continue;
++        const isHighlighted = Boolean(cell.itemId && activeIds.has(cell.itemId));
+         drawPixelGlyph(
+           ctx,
+           cell.ch,
+           PAD_X + c * CELL_W,
+           y,
+-          COLOR_HEX[cell.color],
++          isHighlighted ? BG_HEX : COLOR_HEX[cell.color],
+           CELL_W,
+           LINE_STEP
+         );
+@@ -300,6 +598,13 @@ export class TerminalRenderer {
+       ctx.fillStyle = '#6CFFCC';
+       ctx.fillRect(TERMINAL_CANVAS_W - 3, thumbY, 2, thumbH);
+     }
++
++    const nextSig = nextVisibleItems.map((it) => `${it.id}:${it.text}`).join('|');
++    this.visibleItems = nextVisibleItems;
++    if (nextSig !== this.visibleItemsSignature) {
++      this.visibleItemsSignature = nextSig;
++      this.onVisibleItemsChange?.();
++    }
+   }
+ 
+   public dispose(): void {
+diff --git a/src/ui/HelpDrawer.ts b/src/ui/HelpDrawer.ts
+index b457b06..a418dd9 100644
+--- a/src/ui/HelpDrawer.ts
++++ b/src/ui/HelpDrawer.ts
+@@ -8,7 +8,7 @@ export const HELP_DRAWER_CHIPS: readonly HelpCommandChipSpec[] = [
+   { cmd: 'ls', label: 'ls', hint: 'list files' },
+   { cmd: 'cat cv.html', label: 'cat cv.html', hint: 'float CV' },
+   { cmd: 'cat about.txt', label: 'cat about.txt', hint: 'bio' },
+-  { cmd: 'ls projects', label: 'ls projects', hint: 'repos' },
++  { cmd: 'projects', label: 'projects', hint: 'float projects' },
+   { cmd: 'open links/github.url', label: 'open links/github.url', hint: 'GitHub' },
+   { cmd: 'neofetch', label: 'neofetch', hint: 'sys info' },
+   { cmd: 'palette midnight', label: 'palette midnight', hint: 'night' },
+diff --git a/src/ui/HudOverlay.ts b/src/ui/HudOverlay.ts
+index f2dbb3c..9b5c736 100644
+--- a/src/ui/HudOverlay.ts
++++ b/src/ui/HudOverlay.ts
+@@ -1,5 +1,6 @@
+ import { VaporwaveScene } from '../scene/VaporwaveScene';
+ import { HelpDrawer } from './HelpDrawer';
++import { TerminalA11yLinks } from './TerminalA11yLinks';
+ 
+ export interface HudOverlayController {
+   syncFromScene(): void;
+@@ -30,6 +31,27 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
+       })
+     : null;
+ 
++  const terminalA11yLinks = uiOverlay
++    ? new TerminalA11yLinks({
++        container: uiOverlay,
++        onFocusItem: (itemId) => {
++          scene.setFocusedTerminalItem(itemId);
++        },
++        onActivateItem: (itemId) => {
++          scene.activateTerminalItem(itemId, false);
++        },
++      })
++    : null;
++
++  const syncTerminalLinks = (): void => {
++    const state = scene.getState();
++    const enabled = state.mode === 'TERMINAL' && !state.helpOpen;
++    terminalA11yLinks?.sync(scene.getVisibleTerminalItems(), enabled);
++  };
++
++  scene.setOnVisibleTerminalItemsChange(syncTerminalLinks);
++  scene.setEmptyTabHandler((reverse) => terminalA11yLinks?.focusEdge(reverse) ?? false);
++
+   const syncFromScene = (): void => {
+     const state = scene.getState();
+     document.documentElement.dataset.palette = state.palette;
+@@ -50,6 +72,10 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
+       audioBtn.setAttribute('aria-label', state.audioEnabled ? 'Mute audio' : 'Enable audio');
+     }
+     helpDrawer?.setOpen(state.helpOpen && !isTrap);
++    terminalA11yLinks?.sync(
++      scene.getVisibleTerminalItems(),
++      state.mode === 'TERMINAL' && !state.helpOpen && !isTrap
++    );
+   };
+ 
+   const onOrbitClick = (): void => {
+@@ -107,6 +133,9 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
+       helpBtn?.removeEventListener('pointerenter', onPillHover);
+       audioBtn?.removeEventListener('pointerenter', onPillHover);
+       helpDrawer?.dispose();
++      scene.setOnVisibleTerminalItemsChange(null);
++      scene.setEmptyTabHandler(null);
++      terminalA11yLinks?.dispose();
+     },
+   };
+ }
+diff --git a/tests/test_camera_cv.mjs b/tests/test_camera_cv.mjs
+index eba7e91..5d1d515 100644
+--- a/tests/test_camera_cv.mjs
++++ b/tests/test_camera_cv.mjs
+@@ -262,7 +262,7 @@ try {
+   });
+   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'TERMINAL');
+ 
+-  // 10. Action-on-view external links & mailto
++  // 10. Action-on-view external links, mailto & projects showcase transition
+   const linkRes = await browser.evaluate(() => {
+     const openedUrls = [];
+     const origOpen = window.open;
+@@ -273,13 +273,22 @@ try {
+     const b = window.__ONESHOT__;
+     const ghOut = b.runCommand('cat links/github.url');
+     const liOut = b.runCommand('open links/linkedin.url');
++    const mailOut = b.runCommand('cat links/email.url');
+     const mgOut = b.runCommand('open projects/multi-gitter.md');
++    const mgState = b.getState();
+     const jsbOut = b.runCommand('open projects/jsbarcode.md');
+-    const mailOut = b.runCommand('cat links/email.url');
++    const jsbState = b.getState();
++    document.querySelector('[data-project-card="multi-gitter"]')?.click();
++    document.querySelector('[data-project-card="jsbarcode"]')?.click();
++    b.setView('terminal');
+     window.open = origOpen;
+-    return { openedUrls, ghOut, liOut, mgOut, jsbOut, mailOut };
++    return { openedUrls, ghOut, liOut, mgOut, mgState, jsbOut, jsbState, mailOut };
+   });
+ 
++  assert.equal(linkRes.mgState.mode, 'PROJECTS_VIEW');
++  assert.equal(linkRes.mgState.projectsVisible, true);
++  assert.equal(linkRes.jsbState.mode, 'PROJECTS_VIEW');
++  assert.equal(linkRes.jsbState.projectsVisible, true);
+   assert.deepEqual(linkRes.openedUrls, [
+     'https://github.com/lindell',
+     'https://www.linkedin.com/in/johan-lindell/',
+diff --git a/tests/test_terminal.mjs b/tests/test_terminal.mjs
+index b5f9bd3..ee07d4b 100644
+--- a/tests/test_terminal.mjs
++++ b/tests/test_terminal.mjs
+@@ -113,10 +113,15 @@ try {
+     out.catCv = b.runCommand('cat cv.html');
+     out.cvCmd = b.runCommand('cv');
+     out.openCv = b.runCommand('open cv.html');
++    out.catRawMultiGitter = b.runCommand('cat --raw projects/multi-gitter.md');
++    out.eventsBeforeOpenProjects = [...events];
+     out.catMultiGitter = b.runCommand('cat projects/multi-gitter.md');
+-    out.eventsBeforeOpenUrl = [...events];
+     out.openMultiGitter = b.runCommand('open projects/multi-gitter.md');
++    out.catProjectsDir = b.runCommand('cat projects');
++    out.openProjectsDir = b.runCommand('open projects');
++    out.projectsCmd = b.runCommand('projects');
+     out.catGithubUrl = b.runCommand('cat links/github.url');
++    b.setView('terminal');
+     out.catAbout = b.runCommand('cat about.txt');
+     out.manLs = b.runCommand('man ls');
+     out.neofetch = b.runCommand('neofetch');
+@@ -170,17 +175,23 @@ try {
+   const openCvEvents = fsChecks.events.filter((e) => e.type === 'open_cv');
+   assert.equal(openCvEvents.length, 3, 'cat cv.html, cv, and open cv.html must each emit open_cv');
+ 
+-  assert.ok(fsChecks.out.catMultiGitter.includes('https://github.com/lindell/multi-gitter'));
++  assert.ok(fsChecks.out.catRawMultiGitter.includes('https://github.com/lindell/multi-gitter'));
+   assert.equal(
+-    fsChecks.out.eventsBeforeOpenUrl.some((e) => e.type === 'open_url'),
++    fsChecks.out.eventsBeforeOpenProjects.some((e) => e.type === 'open_projects'),
+     false,
+-    'cat projects/multi-gitter.md must NOT emit open_url'
++    'cat --raw projects/multi-gitter.md must NOT emit open_projects'
++  );
++  const openProjectsEvents = fsChecks.events.filter((e) => e.type === 'open_projects');
++  assert.equal(
++    openProjectsEvents.length,
++    5,
++    'cat/open projects/multi-gitter.md, cat/open projects, and projects must each emit open_projects'
+   );
+   const openUrlEvents = fsChecks.events.filter((e) => e.type === 'open_url');
+   assert.deepEqual(
+     openUrlEvents.map((e) => e.url),
+-    ['https://github.com/lindell/multi-gitter', 'https://github.com/lindell'],
+-    'open projects/multi-gitter.md and cat links/github.url must emit exact URLs'
++    ['https://github.com/lindell'],
++    'cat links/github.url must emit exact URL'
+   );
+ 
+   assert.ok(fsChecks.out.catAbout.includes('Google') && fsChecks.out.catAbout.includes('Stockholm'));
+@@ -231,8 +242,8 @@ try {
+   assert.equal(afterTabCmd.lastCommand, 'neofetch');
+   assert.ok(afterTabCmd.text.includes('johan@lindell.me'));
+ 
+-  // Real Tab path autocomplete: "cat pro" + Tab + "jsb" + Tab + Enter
+-  await typeText(browser, 'cat pro');
++  // Real Tab path autocomplete: "cat --raw pro" + Tab + "jsb" + Tab + Enter
++  await typeText(browser, 'cat --raw pro');
+   await browser.pressKey('Tab');
+   await typeText(browser, 'jsb');
+   await browser.pressKey('Tab');
+@@ -241,7 +252,7 @@ try {
+     lastCommand: window.__ONESHOT__.getState().lastCommand,
+     text: window.__ONESHOT__.getTerminalText(),
+   }));
+-  assert.equal(afterTabPath.lastCommand, 'cat projects/jsbarcode.md');
++  assert.equal(afterTabPath.lastCommand, 'cat --raw projects/jsbarcode.md');
+   assert.ok(afterTabPath.text.includes('JsBarcode'));
+ 
+   // Real Tab command completion after a pipe: "cat cv" + Tab + "| gr" + Tab + "-i google" + Enter
