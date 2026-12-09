@@ -960,6 +960,7 @@ export class VaporwaveScene {
     if (this.floatingProjectsView.isVisible()) {
       this.floatingProjectsView.setVisible(false, false);
     }
+    this.raycastController.resetCursor();
     this.cameraRig.transitionTo('orbit', 0.85);
     this.audio.playCamWhoosh();
     this.stateChangeListener?.();

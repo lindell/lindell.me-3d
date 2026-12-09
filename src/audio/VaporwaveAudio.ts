@@ -73,6 +73,18 @@ export class VaporwaveAudio {
     if (next === this.enabled) {
       if (!next && silent) {
         this.clearMuteSuspendTimer();
+        if (this.ctx && this.masterGain) {
+          try {
+            const now = this.ctx.currentTime;
+            this.masterGain.gain.cancelScheduledValues(now);
+            this.masterGain.gain.setValueAtTime(0.0, now);
+            if (this.ctx.state === 'running' && !this.trapGraph) {
+              void this.ctx.suspend().catch(() => {});
+            }
+          } catch {
+            // Ignore suspend errors
+          }
+        }
       }
       return this.enabled;
     }

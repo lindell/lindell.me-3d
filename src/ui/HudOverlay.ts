@@ -60,10 +60,6 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
     if (scene.getState().mode === 'SECRETS_TRAP') return;
     scene.toggleAudio();
     syncFromScene();
-    speakerA11yBtn?.blur();
-    if (scene.getState().mode === 'TERMINAL') {
-      scene.focusTerminal();
-    }
   };
 
   speakerA11yBtn?.addEventListener('click', onSpeakerA11yClick);

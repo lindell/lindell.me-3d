@@ -7,6 +7,44 @@ function argVal(flag, fallback = '') {
   return idx >= 0 && process.argv[idx + 1] ? process.argv[idx + 1] : fallback;
 }
 
+function projectWorldToViewport(camPos, camTarget, fovDeg, width, height, worldPt) {
+  const fx = camTarget[0] - camPos[0];
+  const fy = camTarget[1] - camPos[1];
+  const fz = camTarget[2] - camPos[2];
+  const fLen = Math.hypot(fx, fy, fz) || 1;
+  const fwd = [fx / fLen, fy / fLen, fz / fLen];
+
+  let rx = -fwd[2];
+  let rz = fwd[0];
+  const rLen = Math.hypot(rx, rz) || 1;
+  rx /= rLen;
+  rz /= rLen;
+  const right = [rx, 0, rz];
+
+  const camUp = [
+    right[1] * fwd[2] - right[2] * fwd[1],
+    right[2] * fwd[0] - right[0] * fwd[2],
+    right[0] * fwd[1] - right[1] * fwd[0],
+  ];
+
+  const dx = worldPt[0] - camPos[0];
+  const dy = worldPt[1] - camPos[1];
+  const dz = worldPt[2] - camPos[2];
+
+  const zCam = dx * fwd[0] + dy * fwd[1] + dz * fwd[2];
+  const xCam = dx * right[0] + dy * right[1] + dz * right[2];
+  const yCam = dx * camUp[0] + dy * camUp[1] + dz * camUp[2];
+
+  const tanHalfFov = Math.tan((fovDeg * Math.PI) / 360);
+  const aspect = width / height;
+  const ndcX = xCam / (zCam * tanHalfFov * aspect);
+  const ndcY = yCam / (zCam * tanHalfFov);
+  return {
+    x: Math.round(((ndcX + 1) * 0.5) * width),
+    y: Math.round(((1 - ndcY) * 0.5) * height),
+  };
+}
+
 const distDir = argVal('--dist-dir');
 const outputDir = argVal('--output-dir');
 const browserPath = argVal('--browser');
@@ -37,8 +75,28 @@ try {
     window.__ONESHOT__.reset();
   });
 
-  // 1. Desktop arrival TERMINAL view (matches concepts/hero_mockup.png)
+  // 1. Desktop arrival TERMINAL view (speaker OFF: red LED, +145 deg dial, clean sky)
   await browser.screenshot(path.join(outputDir, 'view_terminal.png'));
+
+  // 1b. Desktop TERMINAL view with 3D speaker toggled ON (mint-green LED, -45 deg dial)
+  const desktopCam = await browser.evaluate(() => window.__ONESHOT__.getMetrics());
+  const speakerPt = projectWorldToViewport(
+    desktopCam.cameraPosition,
+    desktopCam.cameraTarget,
+    42,
+    1280,
+    720,
+    [0.540, 0.555, 0.090]
+  );
+  await browser.click(speakerPt.x, speakerPt.y);
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.step(0.4);
+  });
+  await browser.screenshot(path.join(outputDir, 'view_terminal_audio_on.png'));
+  await browser.evaluate(() => {
+    window.__ONESHOT__.reset();
+  });
 
   // 2. Desktop 90-deg left floating live CV view (matches concepts/cv_floating_view.png)
   await browser.evaluate(() => {
@@ -61,15 +119,7 @@ try {
   });
   await browser.screenshot(path.join(outputDir, 'view_palette_midnight.png'));
 
-  // 5. Desktop [HELP] quick-command drawer open on default vaporwave theme
-  await browser.evaluate(() => {
-    window.__ONESHOT__.reset();
-  });
-  await browser.clickSelector('[data-action="help"]');
-  await browser.screenshot(path.join(outputDir, 'view_help_drawer.png'));
-  await browser.clickSelector('[data-action="help"]');
-
-  // 6. Recorded showcase MP4: far-horizon INTRO swoop-in -> TERMINAL typing -> 90-deg left CV pan -> LOOK AROUND orbit
+  // 5. Recorded showcase MP4: far-horizon INTRO swoop-in -> TERMINAL typing -> 90-deg left CV pan -> `look` ORBIT
   await browser.evaluate(() => {
     window.__ONESHOT__.reset();
     window.__ONESHOT__.runCommand('reboot');
@@ -83,10 +133,10 @@ try {
     stepDt: 0.06,
     loop: false,
     description:
-      'Full signature journey: 1.35s far-horizon INTRO swoop-in -> TERMINAL typing -> 90-deg left pan to floating live https://lindell.me CV -> LOOK AROUND orbit',
+      'Full signature journey: 1.35s far-horizon INTRO swoop-in -> TERMINAL typing -> 90-deg left pan to floating live https://lindell.me CV -> `look` ORBIT glide',
     onFrame: async (frameIdx) => {
       // Frames 0..22 = 1.38s swoop-in; 23..25 = terminal rest; 26..28 = type `cv` + Enter;
-      // 29..43 = 90-deg left pan + CV hold; 44..59 = [LOOK AROUND] orbit glide
+      // 29..43 = 90-deg left pan + CV hold; 44..59 = `look` ORBIT glide
       if (frameIdx === 26) {
         await browser.pressKey('c', { holdMs: 10 });
       } else if (frameIdx === 27) {
@@ -94,7 +144,9 @@ try {
       } else if (frameIdx === 28) {
         await browser.pressKey('Enter', { holdMs: 10 });
       } else if (frameIdx === 44) {
-        await browser.clickSelector('[data-action="orbit"]');
+        await browser.evaluate(() => {
+          window.__ONESHOT__.runCommand('look');
+        });
       }
     },
   });

@@ -92,6 +92,7 @@ export class SpeakerDialController {
 
   private recoilElapsed = 0;
   private recoilOffsetZ = 0;
+  private recoilStartZ = 0;
   private recoilActive = false;
 
   private ledElapsed = 0;
@@ -260,6 +261,7 @@ export class SpeakerDialController {
 
       this.recoilElapsed = 0;
       this.recoilOffsetZ = 0;
+      this.recoilStartZ = 0;
       this.recoilActive = false;
 
       this.ledElapsed = 0;
@@ -289,7 +291,7 @@ export class SpeakerDialController {
     this.turnActive = true;
 
     this.recoilElapsed = 0;
-    this.recoilOffsetZ = 0;
+    this.recoilStartZ = this.recoilOffsetZ;
     this.recoilActive = true;
 
     this.startBaseColor.copy(this.liveBaseColor);
@@ -310,8 +312,9 @@ export class SpeakerDialController {
   public update(dtSeconds: number, elapsedSeconds: number): void {
     if (this.disposed) return;
 
-    const dt = Math.max(0, dtSeconds);
-    this.lastElapsed = elapsedSeconds;
+    const dt = Number.isFinite(dtSeconds) ? Math.max(0, dtSeconds) : 0;
+    const safeElapsed = Number.isFinite(elapsedSeconds) ? elapsedSeconds : this.lastElapsed;
+    this.lastElapsed = safeElapsed;
 
     if (prefersReducedMotion()) {
       if (this.isTransitioning()) {
@@ -338,11 +341,12 @@ export class SpeakerDialController {
       this.recoilElapsed += dt;
       if (this.recoilElapsed >= RECOIL_DURATION_SEC) {
         this.recoilOffsetZ = 0;
+        this.recoilStartZ = 0;
         this.recoilActive = false;
       } else {
         const u = this.recoilElapsed / RECOIL_DURATION_SEC;
         const norm = (u * Math.pow(1 - u, 3)) / RECOIL_PEAK_NORM;
-        this.recoilOffsetZ = -RECOIL_DEPTH_M * norm;
+        this.recoilOffsetZ = this.recoilStartZ * (1 - u) - RECOIL_DEPTH_M * norm;
       }
     }
 
@@ -369,7 +373,7 @@ export class SpeakerDialController {
       }
     }
 
-    this.applyVisuals(elapsedSeconds);
+    this.applyVisuals(safeElapsed);
   }
 
   private applyVisuals(elapsedSeconds: number): void {

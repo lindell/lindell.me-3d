@@ -1,6 +1,6 @@
 # Feature Progress: `003_speaker_dial`
 
-- **Status:** In Progress (Step 02 Pure Visual Fidelity Gate Passed `5/5 MATCH` -> Starting Step 03 Final Step)
+- **Status:** Phase 5 Final Verification & `DESIGN.md` Sync
 - **Baseline Health:** Build PASS, Smoke Suite `10/10` PASS, Baseline Captures saved in `.oneshot/features/003_speaker_dial/baseline/`
 
 ## Assets
@@ -13,4 +13,4 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `step_01` | Remove Top HUD Bar, Integrate 3D Retro Speaker, Dial Animation, Audio & Authorized Test Updates | Standard | `passed` (`10/10` tests) | `2 / 1 / 2` |
 | `step_02` | Pure Visual Fidelity Gate: 3D Speaker Proportions, Grounding, LED/Dial Look-Dev & Motion Polish | `VISUAL_FIDELITY_GATE` (Brutal) | `passed` (`5/5 MATCH`, `10/10` tests) | `2 / 2 / 3` |
-| `step_03` | Feature E2E Test Suite, Edge-Case Hardening & Final Showcase Capture Update | Final Step (W2 Brutal) | `in_progress` | `0 / 0 / 0` |
+| `step_03` | Feature E2E Test Suite, Edge-Case Hardening & Final Showcase Capture Update | Final Step (W2 Brutal) | `passed` (`5/5 MATCH`, `11/11` tests) | `1 / 1 / 1` |

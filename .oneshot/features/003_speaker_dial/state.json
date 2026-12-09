@@ -58,10 +58,10 @@
       "max_w1": 4,
       "max_w2": 3,
       "spec_path": ".oneshot/features/003_speaker_dial/specs/steps/step_03.md",
-      "status": "pending",
-      "w1_iters": 0,
-      "w2_iters": 0,
-      "global_iters": 0
+      "status": "passed",
+      "w1_iters": 1,
+      "w2_iters": 1,
+      "global_iters": 1
     }
   ]
 }

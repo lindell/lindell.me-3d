@@ -63,7 +63,7 @@ export class RaycastController {
 
       if (this.opts.isOrbitMode()) {
         this.opts.onScreenHoverLeave();
-        if (this.raycastObjects(e.clientX, e.clientY, this.opts.getSpeakerHitTargets())) {
+        if (this.raycastSpeaker(e.clientX, e.clientY)) {
           this.setSpeakerHovered(true);
           this.opts.canvasEl.style.cursor = 'pointer';
           return;
@@ -78,7 +78,7 @@ export class RaycastController {
 
       if (this.opts.isTerminalMode()) {
         if (e.pointerType === 'touch') return;
-        if (this.raycastObjects(e.clientX, e.clientY, this.opts.getSpeakerHitTargets())) {
+        if (this.raycastSpeaker(e.clientX, e.clientY)) {
           this.opts.onScreenHoverLeave();
           this.setSpeakerHovered(true);
           this.opts.canvasEl.style.cursor = 'pointer';
@@ -139,7 +139,7 @@ export class RaycastController {
       this.pointerDownActive = false;
       if (dist > maxDist) return;
 
-      if (this.raycastObjects(e.clientX, e.clientY, this.opts.getSpeakerHitTargets())) {
+      if (this.raycastSpeaker(e.clientX, e.clientY)) {
         this.opts.onSpeakerClick(isTouch);
         return;
       }
@@ -193,7 +193,7 @@ export class RaycastController {
         if (dist > maxDist) return;
       }
 
-      if (this.raycastObjects(e.clientX, e.clientY, this.opts.getSpeakerHitTargets())) {
+      if (this.raycastSpeaker(e.clientX, e.clientY)) {
         this.opts.onSpeakerClick(isTouch);
         return;
       }
@@ -235,6 +235,16 @@ export class RaycastController {
     this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNdc, this.opts.camera);
     return true;
+  }
+
+  private raycastSpeaker(clientX: number, clientY: number): THREE.Intersection | null {
+    const speakerHit = this.raycastObjects(clientX, clientY, this.opts.getSpeakerHitTargets());
+    if (!speakerHit) return null;
+    const crtHit = this.raycastObjects(clientX, clientY, this.opts.getHitTargets());
+    if (crtHit && crtHit.distance < speakerHit.distance) return null;
+    const kbHit = this.raycastObjects(clientX, clientY, this.opts.getKeyboardHitTargets());
+    if (kbHit && kbHit.distance < speakerHit.distance) return null;
+    return speakerHit;
   }
 
   private raycastObjects(
