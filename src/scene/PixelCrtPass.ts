@@ -69,11 +69,72 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
+const SCREEN_OVERLAY_VERTEX_SHADER = /* glsl */ `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SCREEN_OVERLAY_FRAGMENT_SHADER = /* glsl */ `
+  uniform sampler2D uScreenTex;
+  uniform vec2 uTexSize;
+  uniform float uScanlineStrength;
+
+  varying vec2 vUv;
+
+  void main() {
+    // Sharp pixel-art anti-aliased texel sampling: keeps 1px retro bitmap strokes
+    // razor-sharp and uniform at any zoom or DPR without bilinear blur or shimmer.
+    vec2 texel = vUv * uTexSize;
+    vec2 seam = floor(texel + 0.5);
+    vec2 fw = max(fwidth(texel), vec2(1e-4));
+    vec2 sharpUv = (seam + clamp((texel - seam) / fw, -0.5, 0.5)) / uTexSize;
+
+    vec4 texCol = texture2D(uScreenTex, sharpUv);
+    vec3 col = texCol.rgb;
+
+    // Subtle diagonal CRT dark-glass reflection sheen (matching hero_subject/hero_mockup)
+    float diag = vUv.x + vUv.y * 0.44;
+    float sheenMask = 1.0 - smoothstep(0.70, 0.72, diag);
+    col += vec3(0.018, 0.009, 0.032) * sheenMask;
+
+    // Subtle recessed CRT glass edge vignette
+    vec2 centered = (vUv - 0.5) * 2.0;
+    float r2 = dot(centered, centered);
+    float vig = 1.0 - 0.24 * smoothstep(0.45, 1.45, r2);
+    col *= vig;
+
+    gl_FragColor = vec4(col, 1.0);
+
+    #include <colorspace_fragment>
+
+    // Matching subtle horizontal CRT scanlines aligned to the terminal pixel rows
+    float scanWave = 0.5 - 0.5 * cos(vUv.y * uTexSize.y * 6.2831853);
+    gl_FragColor.rgb *= (1.0 - uScanlineStrength * scanWave);
+    gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0.0, 1.0);
+  }
+`;
+
+export interface HighResScreenOverlayConfig {
+  screenMesh: THREE.Mesh;
+  occluderMeshes: THREE.Mesh[];
+  screenTexture: THREE.Texture;
+  textureWidth: number;
+  textureHeight: number;
+}
+
+interface OverlayProxyBinding {
+  source: THREE.Mesh;
+  proxy: THREE.Mesh;
+}
+
 /**
- * Full-screen low-resolution pixelation and horizontal CRT scanline post-pass.
- * Renders the 3D world into an aspect-matched NearestFilter target (480x270 default on 16:9)
- * and composites to screen with ACES tone mapping, sRGB output encoding, 4x4 Bayer dithering,
- * and subtle horizontal CRT scanlines.
+ * Full-screen low-resolution pixelation and horizontal CRT scanline post-pass,
+ * paired with a depth-occluded selective high-resolution CRT screen pass so the
+ * 3D vaporwave world stays chunky low-res while terminal pixel text stays crisp.
  */
 export class PixelCrtPass {
   private readonly renderer: THREE.WebGLRenderer;
@@ -84,6 +145,11 @@ export class PixelCrtPass {
   private readonly quadGeo: THREE.PlaneGeometry;
   private readonly quadMat: THREE.ShaderMaterial;
   private readonly quadMesh: THREE.Mesh;
+
+  private readonly overlayScene: THREE.Scene;
+  private readonly depthOccluderMat: THREE.MeshBasicMaterial;
+  private screenOverlayMat: THREE.ShaderMaterial | null = null;
+  private overlayBindings: OverlayProxyBinding[] = [];
 
   private preset: CrtPreset = 'mid';
   private renderWidth = 480;
@@ -120,6 +186,60 @@ export class PixelCrtPass {
     this.quadMesh = new THREE.Mesh(this.quadGeo, this.quadMat);
     this.quadMesh.frustumCulled = false;
     this.quadScene.add(this.quadMesh);
+
+    this.overlayScene = new THREE.Scene();
+    this.depthOccluderMat = new THREE.MeshBasicMaterial({
+      colorWrite: false,
+      depthWrite: true,
+      depthTest: true,
+      side: THREE.FrontSide,
+    });
+  }
+
+  /**
+   * Registers the CRT ScreenSurface and its workstation occluder meshes for the
+   * selective native-resolution pass (shares existing geometries: zero extra GPU buffers).
+   */
+  public setScreenOverlay(config: HighResScreenOverlayConfig): void {
+    this.clearScreenOverlay();
+
+    this.screenOverlayMat = new THREE.ShaderMaterial({
+      vertexShader: SCREEN_OVERLAY_VERTEX_SHADER,
+      fragmentShader: SCREEN_OVERLAY_FRAGMENT_SHADER,
+      uniforms: {
+        uScreenTex: { value: config.screenTexture },
+        uTexSize: { value: new THREE.Vector2(config.textureWidth, config.textureHeight) },
+        uScanlineStrength: { value: 0.1 },
+      },
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
+
+    for (const occluder of config.occluderMeshes) {
+      const proxy = new THREE.Mesh(occluder.geometry, this.depthOccluderMat);
+      proxy.matrixAutoUpdate = false;
+      proxy.renderOrder = 0;
+      this.overlayScene.add(proxy);
+      this.overlayBindings.push({ source: occluder, proxy });
+    }
+
+    const screenProxy = new THREE.Mesh(config.screenMesh.geometry, this.screenOverlayMat);
+    screenProxy.matrixAutoUpdate = false;
+    screenProxy.renderOrder = 1;
+    this.overlayScene.add(screenProxy);
+    this.overlayBindings.push({ source: config.screenMesh, proxy: screenProxy });
+  }
+
+  private clearScreenOverlay(): void {
+    for (const binding of this.overlayBindings) {
+      this.overlayScene.remove(binding.proxy);
+    }
+    this.overlayBindings = [];
+    if (this.screenOverlayMat) {
+      this.screenOverlayMat.dispose();
+      this.screenOverlayMat = null;
+    }
   }
 
   private createRenderTarget(width: number, height: number): THREE.WebGLRenderTarget {
@@ -139,8 +259,6 @@ export class PixelCrtPass {
     const aspect = safeW / safeH;
     const baseH = PRESET_HEIGHT[this.preset];
     if (aspect < 1.0) {
-      // On narrow portrait viewports (e.g. 390x844), keep horizontal width >= 324px
-      // at default mid preset so ScreenSurface terminal glyphs stay razor-sharp.
       const minPortraitW = Math.round(baseH * 1.2);
       this.renderWidth = Math.max(1, minPortraitW);
       this.renderHeight = Math.max(1, Math.round(minPortraitW / aspect));
@@ -179,15 +297,35 @@ export class PixelCrtPass {
 
   public render(scene: THREE.Scene, camera: THREE.Camera): void {
     this.renderer.info.reset();
+
+    // Pass 1: Low-res vaporwave 3D world
     this.renderer.setRenderTarget(this.renderTarget);
     this.renderer.clear();
     this.renderer.render(scene, camera);
 
+    // Pass 2: Fullscreen nearest-neighbor pixelation + dithering + scanlines
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.quadScene, this.quadCamera);
+
+    // Pass 3: Selective high-res CRT screen with native depth occlusion against monitor bezel
+    if (this.overlayBindings.length > 0 && this.screenOverlayMat) {
+      for (const binding of this.overlayBindings) {
+        binding.proxy.matrix.copy(binding.source.matrixWorld);
+        binding.proxy.matrixWorld.copy(binding.source.matrixWorld);
+        binding.proxy.visible = binding.source.visible;
+      }
+
+      const prevAutoClear = this.renderer.autoClear;
+      this.renderer.autoClear = false;
+      this.renderer.clearDepth();
+      this.renderer.render(this.overlayScene, camera);
+      this.renderer.autoClear = prevAutoClear;
+    }
   }
 
   public dispose(): void {
+    this.clearScreenOverlay();
+    this.depthOccluderMat.dispose();
     this.renderer.info.autoReset = true;
     this.renderTarget.dispose();
     this.quadGeo.dispose();

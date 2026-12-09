@@ -1,85 +1,34 @@
 import * as THREE from 'three';
 import { StyledLine, TerminalColorRole } from './ShellCommands';
+import { drawPixelGlyph, GLYPH_H, GLYPH_W } from './PixelFont';
 
 export const TERMINAL_COLS = 40;
 export const TERMINAL_ROWS = 16;
 const MAX_SCROLLBACK_LINES = 200;
 
-// ~2.35x projected CRT footprint (154x111 -> 368x266) with LinearFilter and
-// generateMipmaps=false. Bold reinforced glyphs + solid fillRect box-drawing keep
-// every stroke >= 1 full pixel wide in the 480x270 low-res WebGL pass.
-const CANVAS_W = 368;
-const CANVAS_H = 266;
+// Exact integer pixel-art canvas: 40 cols x 6px = 240px (+16px pad = 256px),
+// 16 rows x 11px = 176px (+12px pad = 188px). Aspect 256/188 = 1.362 matches
+// ScreenSurface physical aspect (0.62 / 0.45 = 1.378) within ~1% for crisp square pixels.
+export const TERMINAL_CANVAS_W = 256;
+export const TERMINAL_CANVAS_H = 188;
 const PAD_X = 8;
-const CELL_W = 8.8;
-const START_Y = 9;
-const LINE_STEP = 15.5;
+const PAD_Y = 7;
+const CELL_W = 6;
+const LINE_STEP = 11;
 const BLINK_HALF_PERIOD = 0.53;
 const BLINK_PERIOD = BLINK_HALF_PERIOD * 2;
 
+const BG_HEX = '#0D0618';
+
+// Exact canonical DESIGN.md vaporwave terminal palette (rendered directly in sRGB by the high-res screen pass)
 const COLOR_HEX: Record<TerminalColorRole, string> = {
-  header: '#FF5EA8', // Pre-ACES calibrated -> #FF7EB6
-  prompt: '#2BFFB3', // Pre-ACES calibrated -> #6CFFCC
-  text: '#F5EEFF',   // Pre-ACES calibrated -> #F0E6FF
-  dir: '#C7B0FF',    // Pre-ACES calibrated -> #B49BFF
-  error: '#FF7492',  // Pre-ACES calibrated -> #FF6E8A
-  muted: '#B8A8DC',  // Secondary metadata
+  header: '#FF7EB6',
+  prompt: '#6CFFCC',
+  text: '#F0E6FF',
+  dir: '#B49BFF',
+  error: '#FF6E8A',
+  muted: '#A794CF',
 };
-
-const BOX_DRAWING_CHARS = new Set(['├', '└', '─', '│']);
-
-function drawBoxGlyph(
-  ctx: CanvasRenderingContext2D,
-  ch: string,
-  cellX: number,
-  cellY: number,
-  color: string
-): void {
-  const x0 = Math.floor(cellX);
-  const y0 = Math.floor(cellY);
-  const w = Math.ceil(CELL_W);
-  const h = Math.ceil(LINE_STEP);
-  const midX = Math.round(cellX + CELL_W * 0.5) - 1;
-  const midY = Math.round(cellY + LINE_STEP * 0.45);
-  const stroke = 2;
-
-  ctx.fillStyle = color;
-  if (ch === '│') {
-    ctx.fillRect(midX, y0, stroke, h);
-  } else if (ch === '─') {
-    ctx.fillRect(x0, midY, w, stroke);
-  } else if (ch === '├') {
-    ctx.fillRect(midX, y0, stroke, h);
-    ctx.fillRect(midX, midY, x0 + w - midX, stroke);
-  } else if (ch === '└') {
-    ctx.fillRect(midX, y0, stroke, midY - y0 + stroke);
-    ctx.fillRect(midX, midY, x0 + w - midX, stroke);
-  }
-}
-
-function drawCrispGlyph(
-  ctx: CanvasRenderingContext2D,
-  ch: string,
-  cellX: number,
-  cellY: number,
-  color: string
-): void {
-  if (BOX_DRAWING_CHARS.has(ch)) {
-    drawBoxGlyph(ctx, ch, cellX, cellY, color);
-    return;
-  }
-
-  ctx.save();
-  ctx.translate(cellX + 0.4, cellY + 0.5);
-  ctx.scale(0.89, 0.94);
-  ctx.lineWidth = 0.35;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.strokeText(ch, 0, 0);
-  ctx.fillText(ch, 0, 0);
-  ctx.restore();
-}
 
 interface CellChar {
   ch: string;
@@ -108,8 +57,8 @@ function wrapStyledLine(styled: StyledLine, cols: number): WrappedRow[] {
 }
 
 /**
- * Interactive 40x16 CanvasTexture terminal renderer mapped onto ScreenSurface.
- * Tracks dirty state so texture.needsUpdate is flagged only on visual changes.
+ * Interactive 40x16 crisp pixel-art bitmap CanvasTexture terminal renderer
+ * composited via the selective high-res CRT screen pass on ScreenSurface.
  */
 export class TerminalRenderer {
   public readonly texture: THREE.CanvasTexture;
@@ -130,17 +79,20 @@ export class TerminalRenderer {
 
   constructor() {
     this.canvas = document.createElement('canvas');
-    this.canvas.width = CANVAS_W;
-    this.canvas.height = CANVAS_H;
+    this.canvas.width = TERMINAL_CANVAS_W;
+    this.canvas.height = TERMINAL_CANVAS_H;
 
     const ctx = this.canvas.getContext('2d');
     if (!ctx) {
       throw new Error('Failed to acquire 2D canvas context for CRT terminal');
     }
+    ctx.imageSmoothingEnabled = false;
     this.ctx = ctx;
 
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.flipY = false;
+    // LinearFilter paired with fwidth sharp-texel shader in PixelCrtPass yields uniform
+    // crisp pixel-art dots at any zoom/DPR without non-integer nearest-neighbor shimmer.
     this.texture.minFilter = THREE.LinearFilter;
     this.texture.magFilter = THREE.LinearFilter;
     this.texture.generateMipmaps = false;
@@ -297,40 +249,8 @@ export class TerminalRenderer {
   private draw(): void {
     const ctx = this.ctx;
 
-    // Compensated pre-ACES deep midnight-violet so rendered glass lands on #0D0618
-    ctx.fillStyle = '#26163A';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    // Subtle diagonal dark-glass sheen matching hero_subject.png / hero_mockup.png
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(CANVAS_W * 0.72, 0);
-    ctx.lineTo(CANVAS_W * 0.28, CANVAS_H);
-    ctx.lineTo(0, CANVAS_H);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(170, 130, 225, 0.055)';
-    ctx.fill();
-    ctx.restore();
-
-    // Subtle dark-glass edge vignette
-    const grad = ctx.createRadialGradient(
-      CANVAS_W * 0.5,
-      CANVAS_H * 0.5,
-      CANVAS_H * 0.3,
-      CANVAS_W * 0.5,
-      CANVAS_H * 0.5,
-      CANVAS_W * 0.72
-    );
-    grad.addColorStop(0, 'rgba(38, 22, 58, 0)');
-    grad.addColorStop(1, 'rgba(14, 6, 26, 0.52)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-    ctx.font =
-      '700 14px "DejaVu Sans Mono", "Liberation Mono", "Cascadia Mono", "Courier New", monospace';
-    ctx.textBaseline = 'top';
-    ctx.textAlign = 'left';
+    ctx.fillStyle = BG_HEX;
+    ctx.fillRect(0, 0, TERMINAL_CANVAS_W, TERMINAL_CANVAS_H);
 
     const { rows, cursorRow, cursorCol } = this.buildAllDisplayRows();
     const totalRows = rows.length;
@@ -342,36 +262,43 @@ export class TerminalRenderer {
 
     for (let r = startRow; r < endRow; r++) {
       const displayIdx = r - startRow;
-      const y = START_Y + displayIdx * LINE_STEP;
+      const y = PAD_Y + displayIdx * LINE_STEP;
       const rowCells = rows[r];
 
       for (let c = 0; c < rowCells.length; c++) {
         const cell = rowCells[c];
         if (cell.ch === ' ') continue;
-        drawCrispGlyph(ctx, cell.ch, PAD_X + c * CELL_W, y, COLOR_HEX[cell.color]);
+        drawPixelGlyph(
+          ctx,
+          cell.ch,
+          PAD_X + c * CELL_W,
+          y,
+          COLOR_HEX[cell.color],
+          CELL_W,
+          LINE_STEP
+        );
       }
 
       if (r === cursorRow && this.lastCursorOn) {
-        const cx = Math.round(PAD_X + cursorCol * CELL_W);
-        const cy = Math.round(y);
+        const cx = PAD_X + cursorCol * CELL_W;
         const underChar = rowCells[cursorCol];
         ctx.fillStyle = COLOR_HEX.prompt;
-        ctx.fillRect(cx, cy, 7, 13);
+        ctx.fillRect(cx, y, GLYPH_W, GLYPH_H);
         if (underChar && underChar.ch !== ' ') {
-          drawCrispGlyph(ctx, underChar.ch, PAD_X + cursorCol * CELL_W, y, '#180B29');
+          drawPixelGlyph(ctx, underChar.ch, cx, y, BG_HEX, CELL_W, LINE_STEP);
         }
       }
     }
 
     // Subtle vertical scroll thumb when viewing scrollback
     if (maxOffset > 0 && this.scrollOffset > 0) {
-      const trackTop = START_Y;
+      const trackTop = PAD_Y;
       const trackH = TERMINAL_ROWS * LINE_STEP;
-      const thumbH = Math.max(16, Math.round((TERMINAL_ROWS / totalRows) * trackH));
+      const thumbH = Math.max(12, Math.round((TERMINAL_ROWS / totalRows) * trackH));
       const ratio = 1 - this.scrollOffset / maxOffset;
       const thumbY = trackTop + Math.round(ratio * (trackH - thumbH));
-      ctx.fillStyle = 'rgba(0, 218, 142, 0.45)';
-      ctx.fillRect(CANVAS_W - 4, thumbY, 2, thumbH);
+      ctx.fillStyle = '#6CFFCC';
+      ctx.fillRect(TERMINAL_CANVAS_W - 3, thumbY, 2, thumbH);
     }
   }
 

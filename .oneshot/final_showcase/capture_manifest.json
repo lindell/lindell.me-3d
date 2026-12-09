@@ -19,11 +19,11 @@
   },
   "metrics": {
     "fps": 59,
-    "drawCalls": 36,
-    "triangles": 46978,
+    "drawCalls": 50,
+    "triangles": 52360,
     "geometries": 25,
     "textures": 5,
-    "programs": 7,
+    "programs": 9,
     "renderWidth": 480,
     "renderHeight": 270,
     "cameraPosition": [
@@ -37,8 +37,8 @@
       0
     ],
     "loadedAssets": [
-      "vaporwave_palm",
       "retro_workstation",
+      "vaporwave_palm",
       "floating_monolith"
     ],
     "activeAnimations": [

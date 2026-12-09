@@ -17,7 +17,12 @@ import {
   ShellEvent,
   StyledLine,
 } from '../terminal/ShellCommands';
-import { TERMINAL_COLS, TerminalRenderer } from '../terminal/TerminalRenderer';
+import {
+  TERMINAL_CANVAS_H,
+  TERMINAL_CANVAS_W,
+  TERMINAL_COLS,
+  TerminalRenderer,
+} from '../terminal/TerminalRenderer';
 import { InputController } from '../interaction/InputController';
 import { RaycastController } from '../interaction/RaycastController';
 import { isPaletteName, PaletteController } from './Palettes';
@@ -475,6 +480,8 @@ export class VaporwaveScene {
     const workstation = workstationGltf.scene;
     workstation.name = 'RetroWorkstation';
     workstation.position.set(0, 0, 0);
+    let screenMesh: THREE.Mesh | null = null;
+    const screenOccluders: THREE.Mesh[] = [];
     workstation.traverse((obj) => {
       if (obj.name === 'MechanicalKeyboard') {
         this.keyboardRoot = obj;
@@ -487,6 +494,7 @@ export class VaporwaveScene {
       }
 
       if (obj.name === 'ScreenSurface') {
+        screenMesh = obj;
         obj.castShadow = false;
         obj.receiveShadow = false;
         const oldMat = obj.material;
@@ -495,16 +503,16 @@ export class VaporwaveScene {
         } else if (oldMat) {
           oldMat.dispose();
         }
-        this.terminalRenderer.texture.anisotropy = Math.min(
-          4,
-          this.renderer.capabilities.getMaxAnisotropy()
-        );
+        // Pass 1 (low-res) draws clean recessed midnight-violet CRT glass so the 1px
+        // bezel seam matches seamlessly while Pass 3 composites crisp high-res text.
         this.screenMaterial = new THREE.MeshBasicMaterial({
-          map: this.terminalRenderer.texture,
+          color: '#0D0618',
         });
         obj.material = this.screenMaterial;
         return;
       }
+
+      screenOccluders.push(obj);
 
       obj.castShadow = true;
       obj.receiveShadow = true;
@@ -530,6 +538,17 @@ export class VaporwaveScene {
     this.attachKeyboardKeywellRecess(workstation);
     this.scene.add(workstation);
     this.loadedModels.push(workstation);
+
+    if (screenMesh) {
+      workstation.updateMatrixWorld(true);
+      this.pixelPass.setScreenOverlay({
+        screenMesh,
+        occluderMeshes: screenOccluders,
+        screenTexture: this.terminalRenderer.texture,
+        textureWidth: TERMINAL_CANVAS_W,
+        textureHeight: TERMINAL_CANVAS_H,
+      });
+    }
 
     // 2. Single Hero Palm on left rolling green-teal ridge
     const palmMain = palmGltf.scene;
