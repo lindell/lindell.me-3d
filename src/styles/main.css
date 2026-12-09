@@ -424,6 +424,11 @@ body.is-secrets-trap #help-drawer {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #projects-mobile-layer,
+  .projects-css3d-slot {
+    transition: none !important;
+  }
+
   .hud-pill,
   .help-chip,
   #hud-bar,
@@ -432,8 +437,6 @@ body.is-secrets-trap #help-drawer {
   .loading-fill,
   #cv-floating-frame,
   .cv-btn,
-  #projects-mobile-layer,
-  .projects-css3d-slot,
   .project-card,
   .project-inline-link,
   .projects-close-pill {

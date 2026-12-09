@@ -1,6 +1,6 @@
 {
   "feature_id": "002_projects_showcase",
-  "status": "in_progress",
+  "status": "completed",
   "requires_visual_fidelity_gate": true,
   "baseline_dir": ".oneshot/features/002_projects_showcase/baseline",
   "assets": [],
@@ -42,10 +42,10 @@
       "max_w1": 4,
       "max_w2": 3,
       "spec_path": ".oneshot/features/002_projects_showcase/specs/steps/step_03.md",
-      "status": "in_progress",
-      "w1_iters": 0,
-      "w2_iters": 0,
-      "global_iters": 0
+      "status": "passed",
+      "w1_iters": 1,
+      "w2_iters": 1,
+      "global_iters": 1
     }
   ]
 }

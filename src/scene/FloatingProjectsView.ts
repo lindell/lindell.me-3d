@@ -354,13 +354,23 @@ export class FloatingProjectsView {
       this.onCardClick?.();
       this.openExternalUrl(url);
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.onCardClick?.();
+        this.openExternalUrl(url);
+      }
+    };
     const onEnter = () => {
       this.onCardHover?.();
     };
     el.addEventListener('click', onClick);
+    el.addEventListener('keydown', onKeyDown);
     el.addEventListener('pointerenter', onEnter);
     this.cleanupListeners.push(() => {
       el.removeEventListener('click', onClick);
+      el.removeEventListener('keydown', onKeyDown);
       el.removeEventListener('pointerenter', onEnter);
     });
   }
@@ -636,6 +646,13 @@ export class FloatingProjectsView {
     } else {
       this.openDelaySeconds = 0;
       this.clearFocusedProject();
+      const activeEl = document.activeElement;
+      if (
+        activeEl instanceof HTMLElement &&
+        (this.desktopLayerEl.contains(activeEl) || this.mobileLayerEl.contains(activeEl))
+      ) {
+        activeEl.blur();
+      }
     }
 
     if (immediate || prefersReducedMotion()) {
@@ -711,7 +728,7 @@ export class FloatingProjectsView {
       item.slotEl.style.visibility = desktopActive ? 'visible' : 'hidden';
       item.slotEl.style.pointerEvents = isDesktop && this.visible ? 'auto' : 'none';
       item.slotEl.style.opacity = desktopActive ? this.revealProgress.toFixed(3) : '0';
-      item.slotEl.setAttribute('aria-hidden', String(!desktopActive));
+      item.slotEl.setAttribute('aria-hidden', String(!(isDesktop && this.visible)));
 
       item.contentEl.style.pointerEvents = this.visible ? 'auto' : 'none';
     }

@@ -1,0 +1,1684 @@
+diff --git a/src/interaction/InputController.ts b/src/interaction/InputController.ts
+index 8664322..97e5eab 100644
+--- a/src/interaction/InputController.ts
++++ b/src/interaction/InputController.ts
+@@ -13,8 +13,11 @@ export interface InputControllerOptions {
+   onScroll: (deltaLines: number) => void;
+   onPrintCandidates: (lines: StyledLine[]) => void;
+   onKeystrokeFeedback: (isSubmit?: boolean) => void;
++  onEmptyTab?: (reverse: boolean) => boolean;
+ }
+ 
++const MOBILE_SENTINEL = '\u200B';
++
+ function longestCommonPrefix(items: string[]): string {
+   if (items.length === 0) return '';
+   let prefix = items[0];
+@@ -33,6 +36,10 @@ function isInteractiveElement(el: Element | null): boolean {
+   return tag === 'BUTTON' || tag === 'A' || tag === 'SELECT' || tag === 'TEXTAREA';
+ }
+ 
++function isTerminalA11yItem(el: Element | null): boolean {
++  return Boolean(el && el.classList.contains('terminal-a11y-item'));
++}
++
+ /**
+  * Manages hidden accessible `#terminal-input`, line editing, history navigation,
+  * Tab autocomplete, Ctrl+C/Ctrl+L shortcuts, wheel scrollback, and tactile feedback.
+@@ -46,20 +53,16 @@ export class InputController {
+   private history: string[] = [];
+   private historyIndex = -1;
+   private draftBuffer = '';
++  private mobileSentinelActive = false;
++  private handledKeydownAction: 'backspace' | 'enter' | null = null;
+   private disposed = false;
+ 
+-  private readonly onCanvasClickBound: () => void;
+-  private readonly onTouchStartBound: (e: TouchEvent) => void;
+-  private readonly onTouchEndBound: (e: TouchEvent) => void;
+   private readonly onWheelBound: (e: WheelEvent) => void;
+   private readonly onWindowKeyDownBound: (e: KeyboardEvent) => void;
+   private readonly onInputKeyDownBound: (e: KeyboardEvent) => void;
++  private readonly onBeforeInputBound: (e: Event) => void;
+   private readonly onInputEventBound: () => void;
+ 
+-  private touchStartX = 0;
+-  private touchStartY = 0;
+-  private touchTracking = false;
+-
+   constructor(opts: InputControllerOptions) {
+     this.opts = opts;
+ 
+@@ -75,42 +78,14 @@ export class InputController {
+ 
+     this.inputEl.tabIndex = -1;
+     this.inputEl.setAttribute('aria-label', 'Terminal command input');
++    this.inputEl.setAttribute('inputmode', 'text');
++    this.inputEl.setAttribute('enterkeyhint', 'go');
+     this.inputEl.setAttribute('autocomplete', 'off');
+     this.inputEl.setAttribute('autocapitalize', 'off');
+     this.inputEl.setAttribute('autocorrect', 'off');
+     this.inputEl.setAttribute('spellcheck', 'false');
+     this.inputEl.value = '';
+ 
+-    this.onCanvasClickBound = () => {
+-      if (this.opts.isTerminalActive()) {
+-        this.focus();
+-      }
+-    };
+-
+-    this.onTouchStartBound = (e: TouchEvent) => {
+-      if (!this.opts.isTerminalActive() || e.touches.length !== 1) {
+-        this.touchTracking = false;
+-        return;
+-      }
+-      this.touchTracking = true;
+-      this.touchStartX = e.touches[0].clientX;
+-      this.touchStartY = e.touches[0].clientY;
+-    };
+-
+-    this.onTouchEndBound = (e: TouchEvent) => {
+-      if (!this.touchTracking || !this.opts.isTerminalActive()) {
+-        this.touchTracking = false;
+-        return;
+-      }
+-      this.touchTracking = false;
+-      const touch = e.changedTouches[0];
+-      if (!touch) return;
+-      const dist = Math.hypot(touch.clientX - this.touchStartX, touch.clientY - this.touchStartY);
+-      if (dist <= 12) {
+-        this.focus();
+-      }
+-    };
+-
+     this.onWheelBound = (e: WheelEvent) => {
+       if (!this.opts.isTerminalActive()) return;
+       e.preventDefault();
+@@ -122,7 +97,29 @@ export class InputController {
+     this.onWindowKeyDownBound = (e: KeyboardEvent) => {
+       if (!this.opts.isTerminalActive()) return;
+       if (e.target === this.inputEl) return;
+-      if (isInteractiveElement(document.activeElement)) return;
++
++      const active = document.activeElement;
++      if (isInteractiveElement(active)) {
++        // When a tabbable terminal item button is focused, keep Tab/Enter/Space/Escape native,
++        // but allow typing normal characters to jump straight back into the shell prompt.
++        if (
++          isTerminalA11yItem(active) &&
++          e.key.length === 1 &&
++          e.key !== ' ' &&
++          !e.ctrlKey &&
++          !e.metaKey &&
++          !e.altKey
++        ) {
++          this.focus();
++          e.preventDefault();
++          this.insertText(e.key);
++        }
++        return;
++      }
++
++      if (e.key === 'Tab' && this.buffer.length === 0) {
++        return;
++      }
+ 
+       // Focus input and handle immediately so the very first keystroke is never lost
+       this.focus();
+@@ -137,30 +134,86 @@ export class InputController {
+ 
+     this.onInputKeyDownBound = (e: KeyboardEvent) => {
+       if (!this.opts.isTerminalActive()) return;
++      this.handledKeydownAction = null;
++      if (e.key !== 'Unidentified' && e.key !== 'Process') {
++        this.mobileSentinelActive = false;
++      }
+       this.handleSpecialKey(e);
+     };
+ 
++    this.onBeforeInputBound = (rawEvent: Event) => {
++      if (!this.opts.isTerminalActive()) return;
++      const e = rawEvent as InputEvent;
++      if (e.inputType === 'deleteContentBackward') {
++        if (this.handledKeydownAction === 'backspace') {
++          this.handledKeydownAction = null;
++          return;
++        }
++        e.preventDefault();
++        this.deleteBackward();
++        this.syncInputSentinel();
++        return;
++      }
++      if (e.inputType === 'insertLineBreak') {
++        if (this.handledKeydownAction === 'enter') {
++          this.handledKeydownAction = null;
++          return;
++        }
++        e.preventDefault();
++        this.submitCurrentBuffer();
++      }
++    };
++
+     this.onInputEventBound = () => {
+       if (!this.opts.isTerminalActive()) {
+         this.inputEl.value = '';
+         return;
+       }
+-      const typed = this.inputEl.value;
++      const raw = this.inputEl.value;
++      if (this.mobileSentinelActive) {
++        if (raw === '') {
++          if (this.handledKeydownAction !== 'backspace') {
++            this.deleteBackward();
++          }
++          this.handledKeydownAction = null;
++          this.syncInputSentinel();
++          return;
++        }
++        const typed = raw.replace(/\u200B/g, '');
++        this.syncInputSentinel();
++        if (typed.length > 0) {
++          this.insertText(typed);
++        }
++        return;
++      }
++
+       this.inputEl.value = '';
++      const typed = raw.replace(/\u200B/g, '');
+       if (typed.length > 0) {
+         this.insertText(typed);
+       }
+     };
+ 
+-    this.opts.canvasEl.addEventListener('click', this.onCanvasClickBound);
+-    this.opts.canvasEl.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
+-    this.opts.canvasEl.addEventListener('touchend', this.onTouchEndBound, { passive: true });
+     this.opts.canvasEl.addEventListener('wheel', this.onWheelBound, { passive: false });
+     window.addEventListener('keydown', this.onWindowKeyDownBound);
+     this.inputEl.addEventListener('keydown', this.onInputKeyDownBound);
++    this.inputEl.addEventListener('beforeinput', this.onBeforeInputBound);
+     this.inputEl.addEventListener('input', this.onInputEventBound);
+   }
+ 
++  private syncInputSentinel(): void {
++    if (this.mobileSentinelActive) {
++      this.inputEl.value = MOBILE_SENTINEL;
++      try {
++        this.inputEl.setSelectionRange(1, 1);
++      } catch {
++        // Ignore unsupported selection range
++      }
++    } else {
++      this.inputEl.value = '';
++    }
++  }
++
+   public focus(): void {
+     if (this.disposed) return;
+     try {
+@@ -170,6 +223,39 @@ export class InputController {
+     }
+   }
+ 
++  public blur(): void {
++    if (this.disposed) return;
++    if (document.activeElement === this.inputEl) {
++      this.inputEl.blur();
++    }
++  }
++
++  /**
++   * Reliably opens the mobile onscreen keyboard from a user gesture (click/tap).
++   * Blurs first if already focused so iOS Safari and Android Chrome re-show a
++   * previously dismissed or programmatically-focused soft keyboard.
++   */
++  public openOnscreenKeyboard(useMobileSentinel = false): void {
++    if (this.disposed) return;
++    this.mobileSentinelActive = useMobileSentinel;
++    if (document.activeElement === this.inputEl) {
++      this.inputEl.blur();
++    }
++    try {
++      this.inputEl.focus({ preventScroll: true });
++    } catch {
++      this.inputEl.focus();
++    }
++    this.syncInputSentinel();
++    const vk = (navigator as Navigator & { virtualKeyboard?: { show?: () => void } })
++      .virtualKeyboard;
++    try {
++      vk?.show?.();
++    } catch {
++      // Ignore unsupported VirtualKeyboard API
++    }
++  }
++
+   public getHistory(): readonly string[] {
+     return this.history;
+   }
+@@ -190,6 +276,8 @@ export class InputController {
+     this.history = [];
+     this.historyIndex = -1;
+     this.draftBuffer = '';
++    this.mobileSentinelActive = false;
++    this.handledKeydownAction = null;
+     this.inputEl.value = '';
+     this.opts.onBufferChange(this.buffer, this.cursorPos);
+   }
+@@ -209,6 +297,27 @@ export class InputController {
+     this.opts.onKeystrokeFeedback();
+   }
+ 
++  private deleteBackward(): void {
++    if (this.cursorPos > 0) {
++      const next =
++        this.buffer.slice(0, this.cursorPos - 1) + this.buffer.slice(this.cursorPos);
++      this.setBuffer(next, this.cursorPos - 1);
++      this.opts.onKeystrokeFeedback();
++    }
++  }
++
++  private submitCurrentBuffer(): void {
++    const submitted = this.buffer;
++    this.buffer = '';
++    this.cursorPos = 0;
++    this.historyIndex = -1;
++    this.draftBuffer = '';
++    this.syncInputSentinel();
++    this.pushHistory(submitted);
++    this.opts.onSubmit(submitted);
++    this.opts.onKeystrokeFeedback(true);
++  }
++
+   private handleSpecialKey(e: KeyboardEvent): boolean {
+     if (e.ctrlKey && !e.metaKey && !e.altKey) {
+       const lower = e.key.toLowerCase();
+@@ -245,26 +354,15 @@ export class InputController {
+     switch (e.key) {
+       case 'Enter': {
+         e.preventDefault();
+-        const submitted = this.buffer;
+-        this.buffer = '';
+-        this.cursorPos = 0;
+-        this.historyIndex = -1;
+-        this.draftBuffer = '';
+-        this.inputEl.value = '';
+-        this.pushHistory(submitted);
+-        this.opts.onSubmit(submitted);
+-        this.opts.onKeystrokeFeedback(true);
++        this.handledKeydownAction = 'enter';
++        this.submitCurrentBuffer();
+         return true;
+       }
+ 
+       case 'Backspace': {
+         e.preventDefault();
+-        if (this.cursorPos > 0) {
+-          const next =
+-            this.buffer.slice(0, this.cursorPos - 1) + this.buffer.slice(this.cursorPos);
+-          this.setBuffer(next, this.cursorPos - 1);
+-          this.opts.onKeystrokeFeedback();
+-        }
++        this.handledKeydownAction = 'backspace';
++        this.deleteBackward();
+         return true;
+       }
+ 
+@@ -338,6 +436,13 @@ export class InputController {
+       }
+ 
+       case 'Tab': {
++        if (this.buffer.length === 0) {
++          if (this.opts.onEmptyTab?.(e.shiftKey)) {
++            e.preventDefault();
++            return true;
++          }
++          return false;
++        }
+         e.preventDefault();
+         this.handleTabCompletion();
+         this.opts.onKeystrokeFeedback();
+@@ -445,12 +550,10 @@ export class InputController {
+   public dispose(): void {
+     if (this.disposed) return;
+     this.disposed = true;
+-    this.opts.canvasEl.removeEventListener('click', this.onCanvasClickBound);
+-    this.opts.canvasEl.removeEventListener('touchstart', this.onTouchStartBound);
+-    this.opts.canvasEl.removeEventListener('touchend', this.onTouchEndBound);
+     this.opts.canvasEl.removeEventListener('wheel', this.onWheelBound);
+     window.removeEventListener('keydown', this.onWindowKeyDownBound);
+     this.inputEl.removeEventListener('keydown', this.onInputKeyDownBound);
++    this.inputEl.removeEventListener('beforeinput', this.onBeforeInputBound);
+     this.inputEl.removeEventListener('input', this.onInputEventBound);
+     if (this.inputEl.parentElement) {
+       this.inputEl.parentElement.removeChild(this.inputEl);
+diff --git a/src/interaction/RaycastController.ts b/src/interaction/RaycastController.ts
+index 04f7e07..01cc8d0 100644
+--- a/src/interaction/RaycastController.ts
++++ b/src/interaction/RaycastController.ts
+@@ -4,15 +4,28 @@ export interface RaycastControllerOptions {
+   canvasEl: HTMLCanvasElement;
+   camera: THREE.Camera;
+   getHitTargets: () => readonly THREE.Object3D[];
++  getScreenTarget: () => THREE.Object3D | null;
++  getKeyboardHitTargets: () => readonly THREE.Object3D[];
+   isOrbitMode: () => boolean;
+-  onMonitorClick: () => void;
++  isTerminalMode: () => boolean;
++  onMonitorClick: (isTouch: boolean) => void;
++  onOrbitKeyboardClick: (isTouch: boolean) => void;
++  onScreenHover: (u: number, v: number) => boolean;
++  onScreenHoverLeave: () => void;
++  onScreenClick: (u: number, v: number, isTouch: boolean) => void;
++  onKeyboardClick: (isTouch: boolean) => void;
++  onBackgroundClick: (isTouch: boolean) => void;
+ }
+ 
+ const CLICK_DRAG_THRESHOLD_PX = 6;
++const TOUCH_DRAG_THRESHOLD_PX = 12;
+ 
+ /**
+- * Handles CRT monitor hover cursor feedback (`pointer`) and raycast click-to-return
+- * from `ORBIT` mode back to `TERMINAL` mode, ignoring OrbitControls drag gestures.
++ * Unified 3D raycast interaction controller:
++ * - In `ORBIT` mode: CRT monitor & keyboard hover (`pointer` vs `grab`) and click-to-return.
++ * - In `TERMINAL` mode: CRT screen UV hover/click for clickable terminal items,
++ *   3D `MechanicalKeyboard` hover/click/tap (opening the onscreen keyboard on mobile),
++ *   and background click/tap handling.
+  */
+ export class RaycastController {
+   private readonly opts: RaycastControllerOptions;
+@@ -22,69 +35,189 @@ export class RaycastController {
+   private downX = 0;
+   private downY = 0;
+   private pointerDownActive = false;
++  private pointerDownType = '';
++  private touchStartX = 0;
++  private touchStartY = 0;
++  private touchTracking = false;
++  private lastTouchTapAt = -Infinity;
+   private disposed = false;
+ 
+   private readonly onPointerMoveBound: (e: PointerEvent) => void;
++  private readonly onPointerLeaveBound: () => void;
+   private readonly onPointerDownBound: (e: PointerEvent) => void;
+   private readonly onPointerUpBound: (e: PointerEvent) => void;
++  private readonly onTouchStartBound: (e: TouchEvent) => void;
++  private readonly onTouchEndBound: (e: TouchEvent) => void;
++  private readonly onClickBound: (e: MouseEvent) => void;
+ 
+   constructor(opts: RaycastControllerOptions) {
+     this.opts = opts;
+ 
+     this.onPointerMoveBound = (e: PointerEvent) => {
+-      if (this.disposed || !this.opts.isOrbitMode()) {
+-        if (this.opts.canvasEl.style.cursor !== '') {
+-          this.opts.canvasEl.style.cursor = '';
++      if (this.disposed) return;
++
++      if (this.opts.isOrbitMode()) {
++        this.opts.onScreenHoverLeave();
++        const hit =
++          this.raycastObjects(e.clientX, e.clientY, this.opts.getHitTargets()) !== null ||
++          this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets()) !== null;
++        this.opts.canvasEl.style.cursor = hit ? 'pointer' : 'grab';
++        return;
++      }
++
++      if (this.opts.isTerminalMode()) {
++        if (e.pointerType === 'touch') return;
++        const screenHit = this.raycastScreen(e.clientX, e.clientY);
++        if (screenHit && screenHit.uv) {
++          const hoveredItem = this.opts.onScreenHover(screenHit.uv.x, screenHit.uv.y);
++          this.opts.canvasEl.style.cursor = hoveredItem ? 'pointer' : '';
++          return;
+         }
++        this.opts.onScreenHoverLeave();
++        const kbHit = this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets());
++        this.opts.canvasEl.style.cursor = kbHit ? 'pointer' : '';
+         return;
+       }
+-      const hit = this.raycastMonitor(e.clientX, e.clientY);
+-      this.opts.canvasEl.style.cursor = hit ? 'pointer' : 'grab';
++
++      this.opts.onScreenHoverLeave();
++      if (this.opts.canvasEl.style.cursor !== '') {
++        this.opts.canvasEl.style.cursor = '';
++      }
++    };
++
++    this.onPointerLeaveBound = () => {
++      if (this.disposed) return;
++      this.opts.onScreenHoverLeave();
++      this.resetCursor();
+     };
+ 
+     this.onPointerDownBound = (e: PointerEvent) => {
+-      if (this.disposed || !this.opts.isOrbitMode()) {
+-        this.pointerDownActive = false;
+-        return;
+-      }
+-      if (e.button !== 0) return;
++      if (this.disposed) return;
++      if (e.pointerType === 'mouse' && e.button !== 0) return;
+       this.pointerDownActive = true;
++      this.pointerDownType = e.pointerType;
+       this.downX = e.clientX;
+       this.downY = e.clientY;
+     };
+ 
+     this.onPointerUpBound = (e: PointerEvent) => {
+       if (this.disposed || !this.pointerDownActive) return;
++      const pointerType = this.pointerDownType || e.pointerType;
++      const isTouch = pointerType === 'touch';
++      const maxDist = isTouch ? TOUCH_DRAG_THRESHOLD_PX : CLICK_DRAG_THRESHOLD_PX;
++      const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
++
++      if (!this.opts.isOrbitMode()) {
++        // Terminal clicks are handled synchronously inside the trusted `click` event
++        // (ensuring iOS Safari & Android Chrome open the onscreen keyboard reliably).
++        if (dist > maxDist) {
++          this.pointerDownActive = false;
++        }
++        return;
++      }
++
+       this.pointerDownActive = false;
+-      if (!this.opts.isOrbitMode()) return;
++      if (dist > maxDist) return;
+ 
+-      const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
+-      if (dist > CLICK_DRAG_THRESHOLD_PX) return;
++      if (this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets())) {
++        this.opts.canvasEl.style.cursor = '';
++        this.opts.onOrbitKeyboardClick(isTouch);
++        return;
++      }
+ 
+-      if (this.raycastMonitor(e.clientX, e.clientY)) {
++      if (this.raycastObjects(e.clientX, e.clientY, this.opts.getHitTargets())) {
+         this.opts.canvasEl.style.cursor = '';
+-        this.opts.onMonitorClick();
++        this.opts.onMonitorClick(isTouch);
++      }
++    };
++
++    this.onTouchStartBound = (e: TouchEvent) => {
++      if (this.disposed || e.touches.length !== 1) {
++        this.touchTracking = false;
++        return;
+       }
++      this.touchTracking = true;
++      this.touchStartX = e.touches[0].clientX;
++      this.touchStartY = e.touches[0].clientY;
++    };
++
++    this.onTouchEndBound = (e: TouchEvent) => {
++      if (this.disposed || !this.touchTracking) {
++        this.touchTracking = false;
++        return;
++      }
++      this.touchTracking = false;
++      const touch = e.changedTouches[0];
++      if (!touch) return;
++      const dist = Math.hypot(touch.clientX - this.touchStartX, touch.clientY - this.touchStartY);
++      if (dist <= TOUCH_DRAG_THRESHOLD_PX) {
++        this.lastTouchTapAt = performance.now();
++      }
++    };
++
++    this.onClickBound = (e: MouseEvent) => {
++      if (this.disposed || !this.opts.isTerminalMode()) return;
++
++      const isTouch =
++        this.pointerDownType === 'touch' || performance.now() - this.lastTouchTapAt < 500;
++      const maxDist = isTouch ? TOUCH_DRAG_THRESHOLD_PX : CLICK_DRAG_THRESHOLD_PX;
++
++      if (this.pointerDownActive) {
++        const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
++        this.pointerDownActive = false;
++        if (dist > maxDist) return;
++      }
++
++      const screenHit = this.raycastScreen(e.clientX, e.clientY);
++      if (screenHit && screenHit.uv) {
++        this.opts.onScreenClick(screenHit.uv.x, screenHit.uv.y, isTouch);
++        return;
++      }
++
++      const kbHit = this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets());
++      if (kbHit) {
++        this.opts.onKeyboardClick(isTouch);
++        return;
++      }
++
++      this.opts.onBackgroundClick(isTouch);
+     };
+ 
+     this.opts.canvasEl.addEventListener('pointermove', this.onPointerMoveBound);
++    this.opts.canvasEl.addEventListener('pointerleave', this.onPointerLeaveBound);
+     this.opts.canvasEl.addEventListener('pointerdown', this.onPointerDownBound);
+     this.opts.canvasEl.addEventListener('pointerup', this.onPointerUpBound);
++    this.opts.canvasEl.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
++    this.opts.canvasEl.addEventListener('touchend', this.onTouchEndBound, { passive: true });
++    this.opts.canvasEl.addEventListener('click', this.onClickBound);
+   }
+ 
+-  private raycastMonitor(clientX: number, clientY: number): boolean {
+-    const targets = this.opts.getHitTargets();
+-    if (targets.length === 0) return false;
+-
++  private setRayFromClient(clientX: number, clientY: number): boolean {
+     const rect = this.opts.canvasEl.getBoundingClientRect();
+     if (rect.width <= 0 || rect.height <= 0) return false;
+-
+     this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+     this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+-
+     this.raycaster.setFromCamera(this.pointerNdc, this.opts.camera);
++    return true;
++  }
++
++  private raycastObjects(
++    clientX: number,
++    clientY: number,
++    targets: readonly THREE.Object3D[]
++  ): THREE.Intersection | null {
++    if (targets.length === 0) return null;
++    if (!this.setRayFromClient(clientX, clientY)) return null;
+     const hits = this.raycaster.intersectObjects(targets as THREE.Object3D[], false);
+-    return hits.length > 0;
++    return hits.length > 0 ? hits[0] : null;
++  }
++
++  private raycastScreen(clientX: number, clientY: number): THREE.Intersection | null {
++    const screenTarget = this.opts.getScreenTarget();
++    if (!screenTarget) return null;
++    if (!this.setRayFromClient(clientX, clientY)) return null;
++    const hits = this.raycaster.intersectObject(screenTarget, false);
++    return hits.length > 0 ? hits[0] : null;
+   }
+ 
+   public resetCursor(): void {
+@@ -96,7 +229,11 @@ export class RaycastController {
+     this.disposed = true;
+     this.resetCursor();
+     this.opts.canvasEl.removeEventListener('pointermove', this.onPointerMoveBound);
++    this.opts.canvasEl.removeEventListener('pointerleave', this.onPointerLeaveBound);
+     this.opts.canvasEl.removeEventListener('pointerdown', this.onPointerDownBound);
+     this.opts.canvasEl.removeEventListener('pointerup', this.onPointerUpBound);
++    this.opts.canvasEl.removeEventListener('touchstart', this.onTouchStartBound);
++    this.opts.canvasEl.removeEventListener('touchend', this.onTouchEndBound);
++    this.opts.canvasEl.removeEventListener('click', this.onClickBound);
+   }
+ }
+diff --git a/src/scene/FloatingProjectsView.ts b/src/scene/FloatingProjectsView.ts
+index 3619f19..c980def 100644
+--- a/src/scene/FloatingProjectsView.ts
++++ b/src/scene/FloatingProjectsView.ts
+@@ -354,13 +354,23 @@ export class FloatingProjectsView {
+       this.onCardClick?.();
+       this.openExternalUrl(url);
+     };
++    const onKeyDown = (e: KeyboardEvent) => {
++      if (e.key === ' ') {
++        e.preventDefault();
++        e.stopPropagation();
++        this.onCardClick?.();
++        this.openExternalUrl(url);
++      }
++    };
+     const onEnter = () => {
+       this.onCardHover?.();
+     };
+     el.addEventListener('click', onClick);
++    el.addEventListener('keydown', onKeyDown);
+     el.addEventListener('pointerenter', onEnter);
+     this.cleanupListeners.push(() => {
+       el.removeEventListener('click', onClick);
++      el.removeEventListener('keydown', onKeyDown);
+       el.removeEventListener('pointerenter', onEnter);
+     });
+   }
+@@ -636,6 +646,13 @@ export class FloatingProjectsView {
+     } else {
+       this.openDelaySeconds = 0;
+       this.clearFocusedProject();
++      const activeEl = document.activeElement;
++      if (
++        activeEl instanceof HTMLElement &&
++        (this.desktopLayerEl.contains(activeEl) || this.mobileLayerEl.contains(activeEl))
++      ) {
++        activeEl.blur();
++      }
+     }
+ 
+     if (immediate || prefersReducedMotion()) {
+@@ -711,7 +728,7 @@ export class FloatingProjectsView {
+       item.slotEl.style.visibility = desktopActive ? 'visible' : 'hidden';
+       item.slotEl.style.pointerEvents = isDesktop && this.visible ? 'auto' : 'none';
+       item.slotEl.style.opacity = desktopActive ? this.revealProgress.toFixed(3) : '0';
+-      item.slotEl.setAttribute('aria-hidden', String(!desktopActive));
++      item.slotEl.setAttribute('aria-hidden', String(!(isDesktop && this.visible)));
+ 
+       item.contentEl.style.pointerEvents = this.visible ? 'auto' : 'none';
+     }
+diff --git a/src/styles/main.css b/src/styles/main.css
+index 1204d55..47aba1a 100644
+--- a/src/styles/main.css
++++ b/src/styles/main.css
+@@ -424,6 +424,11 @@ body.is-secrets-trap #help-drawer {
+ }
+ 
+ @media (prefers-reduced-motion: reduce) {
++  #projects-mobile-layer,
++  .projects-css3d-slot {
++    transition: none !important;
++  }
++
+   .hud-pill,
+   .help-chip,
+   #hud-bar,
+@@ -432,8 +437,6 @@ body.is-secrets-trap #help-drawer {
+   .loading-fill,
+   #cv-floating-frame,
+   .cv-btn,
+-  #projects-mobile-layer,
+-  .projects-css3d-slot,
+   .project-card,
+   .project-inline-link,
+   .projects-close-pill {
+diff --git a/src/terminal/TerminalRenderer.ts b/src/terminal/TerminalRenderer.ts
+index 5368f20..a7e8fb5 100644
+--- a/src/terminal/TerminalRenderer.ts
++++ b/src/terminal/TerminalRenderer.ts
+@@ -1,5 +1,5 @@
+ import * as THREE from 'three';
+-import { StyledLine, TerminalColorRole } from './ShellCommands';
++import { StyledLine, TerminalClickAction, TerminalColorRole } from './ShellCommands';
+ import { drawPixelGlyph, GLYPH_H, GLYPH_W } from './PixelFont';
+ 
+ export const TERMINAL_COLS = 40;
+@@ -30,18 +30,69 @@ const COLOR_HEX: Record<TerminalColorRole, string> = {
+   muted: '#A794CF',
+ };
+ 
++// Subtle dotted underline hues for clickable terminal segments at rest
++const UNDERLINE_HEX: Record<TerminalColorRole, string> = {
++  header: '#B85A8A',
++  prompt: '#3EA88A',
++  text: '#7D6BA8',
++  dir: '#8A73CC',
++  error: '#B85168',
++  muted: '#6E5E91',
++};
++
++export interface VisibleTerminalSpan {
++  displayRow: number;
++  startCol: number;
++  endCol: number; // exclusive
++}
++
++export interface VisibleTerminalItem {
++  id: string;
++  text: string;
++  label: string;
++  action: TerminalClickAction;
++  spans: VisibleTerminalSpan[];
++}
++
++interface ScrollbackEntry {
++  lineId: number;
++  styled: StyledLine;
++}
++
+ interface CellChar {
+   ch: string;
+   color: TerminalColorRole;
++  itemId: string | null;
++  action?: TerminalClickAction;
+ }
+ 
+ type WrappedRow = CellChar[];
+ 
+-function wrapStyledLine(styled: StyledLine, cols: number): WrappedRow[] {
++function describeActionLabel(text: string, action: TerminalClickAction): string {
++  if (action.type === 'run_command') {
++    return action.label ?? `Run ${action.command}`;
++  }
++  if (action.type === 'cd_and_ls') {
++    return `Open directory ${action.displayPath}`;
++  }
++  if (action.type === 'open_file') {
++    return `Open file ${action.displayPath}`;
++  }
++  return action.label ?? `Open ${text}`;
++}
++
++function wrapStyledLine(styled: StyledLine, cols: number, lineKey: string): WrappedRow[] {
+   const flat: CellChar[] = [];
+-  for (const segment of styled) {
++  for (let segIdx = 0; segIdx < styled.length; segIdx++) {
++    const segment = styled[segIdx];
++    const itemId = segment.action ? `${lineKey}_s${segIdx}` : null;
+     for (let i = 0; i < segment.text.length; i++) {
+-      flat.push({ ch: segment.text[i], color: segment.color });
++      flat.push({
++        ch: segment.text[i],
++        color: segment.color,
++        itemId,
++        action: segment.action,
++      });
+     }
+   }
+ 
+@@ -56,6 +107,23 @@ function wrapStyledLine(styled: StyledLine, cols: number): WrappedRow[] {
+   return rows;
+ }
+ 
++/**
++ * Maps a raycast UV on `ScreenSurface` through the exact barrel curvature warp
++ * used in `PixelCrtPass.ts` into `TerminalRenderer` 2D canvas pixel coordinates.
++ */
++export function screenUvToCanvasPoint(u: number, v: number): { x: number; y: number } {
++  const cx = u * 2.0 - 1.0;
++  const cy = v * 2.0 - 1.0;
++  const warpedCx = cx * (0.99 + 0.024 * cy * cy);
++  const warpedCy = cy * (0.99 + 0.03 * cx * cx);
++  const warpedU = warpedCx * 0.5 + 0.5;
++  const warpedV = warpedCy * 0.5 + 0.5;
++  return {
++    x: warpedU * TERMINAL_CANVAS_W,
++    y: warpedV * TERMINAL_CANVAS_H,
++  };
++}
++
+ /**
+  * Interactive 40x16 crisp pixel-art bitmap CanvasTexture terminal renderer
+  * composited via the selective high-res CRT screen pass on ScreenSurface.
+@@ -66,12 +134,19 @@ export class TerminalRenderer {
+   private readonly canvas: HTMLCanvasElement;
+   private readonly ctx: CanvasRenderingContext2D;
+ 
+-  private scrollbackLines: StyledLine[] = [];
++  private scrollbackLines: ScrollbackEntry[] = [];
++  private nextLineId = 1;
+   private promptPrefix = 'johan@lindell:~$ ';
+   private inputBuffer = '';
+   private cursorPos = 0;
+   private scrollOffset = 0;
+ 
++  private hoveredItemId: string | null = null;
++  private focusedItemId: string | null = null;
++  private visibleItems: VisibleTerminalItem[] = [];
++  private visibleItemsSignature = '';
++  private onVisibleItemsChange: (() => void) | null = null;
++
+   private blinkStartSeconds = 0;
+   private lastElapsedSeconds = 0;
+   private lastCursorOn = true;
+@@ -103,18 +178,62 @@ export class TerminalRenderer {
+   }
+ 
+   public reset(): void {
++    this.nextLineId = 1;
+     this.scrollbackLines = [
+-      [{ text: "LINDELL.ME OS v1.0 // TYPE 'help'", color: 'header' }],
+-      [
+-        { text: 'johan@lindell:~$ ', color: 'prompt' },
+-        { text: 'ls', color: 'text' },
+-      ],
+-      [{ text: 'about.txt  cv.html  projects/  links/', color: 'text' }],
++      {
++        lineId: this.nextLineId++,
++        styled: [
++          { text: "LINDELL.ME OS v1.0 // TYPE '", color: 'header' },
++          {
++            text: 'help',
++            color: 'header',
++            action: { type: 'run_command', command: 'help', label: 'Run help' },
++          },
++          { text: "'", color: 'header' },
++        ],
++      },
++      {
++        lineId: this.nextLineId++,
++        styled: [
++          { text: 'johan@lindell:~$ ', color: 'prompt' },
++          { text: 'ls', color: 'text' },
++        ],
++      },
++      {
++        lineId: this.nextLineId++,
++        styled: [
++          {
++            text: 'about.txt',
++            color: 'text',
++            action: { type: 'open_file', absPath: '/home/johan/about.txt', displayPath: 'about.txt' },
++          },
++          { text: '  ', color: 'text' },
++          {
++            text: 'cv.html',
++            color: 'text',
++            action: { type: 'open_file', absPath: '/home/johan/cv.html', displayPath: 'cv.html' },
++          },
++          { text: '  ', color: 'text' },
++          {
++            text: 'projects/',
++            color: 'dir',
++            action: { type: 'cd_and_ls', absPath: '/home/johan/projects', displayPath: 'projects/' },
++          },
++          { text: '  ', color: 'text' },
++          {
++            text: 'links/',
++            color: 'dir',
++            action: { type: 'cd_and_ls', absPath: '/home/johan/links', displayPath: 'links/' },
++          },
++        ],
++      },
+     ];
+     this.promptPrefix = 'johan@lindell:~$ ';
+     this.inputBuffer = '';
+     this.cursorPos = 0;
+     this.scrollOffset = 0;
++    this.hoveredItemId = null;
++    this.focusedItemId = null;
+     this.blinkStartSeconds = this.lastElapsedSeconds;
+     this.lastCursorOn = true;
+     this.dirty = true;
+@@ -124,10 +243,81 @@ export class TerminalRenderer {
+   public clearScreen(): void {
+     this.scrollbackLines = [];
+     this.scrollOffset = 0;
++    this.hoveredItemId = null;
++    this.focusedItemId = null;
+     this.dirty = true;
+     this.resetBlink();
+   }
+ 
++  public setOnVisibleItemsChange(listener: (() => void) | null): void {
++    this.onVisibleItemsChange = listener;
++  }
++
++  public getVisibleItems(): readonly VisibleTerminalItem[] {
++    return this.visibleItems;
++  }
++
++  public getHoveredItemId(): string | null {
++    return this.hoveredItemId;
++  }
++
++  public getFocusedItemId(): string | null {
++    return this.focusedItemId;
++  }
++
++  public setHoveredItemId(id: string | null): boolean {
++    if (this.hoveredItemId === id) return false;
++    this.hoveredItemId = id;
++    this.dirty = true;
++    return true;
++  }
++
++  public setFocusedItemId(id: string | null): boolean {
++    if (this.focusedItemId === id) return false;
++    this.focusedItemId = id;
++    this.dirty = true;
++    return true;
++  }
++
++  public hitTestScreenUv(u: number, v: number, tolerancePx = 0): VisibleTerminalItem | null {
++    const pt = screenUvToCanvasPoint(u, v);
++    return this.hitTestCanvasPoint(pt.x, pt.y, tolerancePx);
++  }
++
++  public hitTestCanvasPoint(
++    canvasX: number,
++    canvasY: number,
++    tolerancePx = 0
++  ): VisibleTerminalItem | null {
++    let bestItem: VisibleTerminalItem | null = null;
++    let bestDistSq = Infinity;
++
++    for (const item of this.visibleItems) {
++      for (const span of item.spans) {
++        const x0 = PAD_X + span.startCol * CELL_W - 1;
++        const x1 = PAD_X + span.endCol * CELL_W;
++        const y0 = PAD_Y + span.displayRow * LINE_STEP - 1;
++        const y1 = y0 + LINE_STEP;
++
++        if (canvasX >= x0 && canvasX <= x1 && canvasY >= y0 && canvasY <= y1) {
++          return item;
++        }
++
++        if (tolerancePx > 0) {
++          const dx = canvasX < x0 ? x0 - canvasX : canvasX > x1 ? canvasX - x1 : 0;
++          const dy = canvasY < y0 ? y0 - canvasY : canvasY > y1 ? canvasY - y1 : 0;
++          const distSq = dx * dx + dy * dy;
++          if (distSq <= tolerancePx * tolerancePx && distSq < bestDistSq) {
++            bestDistSq = distSq;
++            bestItem = item;
++          }
++        }
++      }
++    }
++
++    return bestItem;
++  }
++
+   public setPromptPrefix(prefix: string): void {
+     if (this.promptPrefix !== prefix) {
+       this.promptPrefix = prefix;
+@@ -147,8 +337,8 @@ export class TerminalRenderer {
+   }
+ 
+   public appendLines(lines: StyledLine[]): void {
+-    for (const line of lines) {
+-      this.scrollbackLines.push(line);
++    for (const styled of lines) {
++      this.scrollbackLines.push({ lineId: this.nextLineId++, styled });
+     }
+     if (this.scrollbackLines.length > MAX_SCROLLBACK_LINES) {
+       this.scrollbackLines.splice(0, this.scrollbackLines.length - MAX_SCROLLBACK_LINES);
+@@ -182,7 +372,7 @@ export class TerminalRenderer {
+   }
+ 
+   public getBufferText(): string {
+-    const lines = this.scrollbackLines.map((l) => l.map((s) => s.text).join(''));
++    const lines = this.scrollbackLines.map((l) => l.styled.map((s) => s.text).join(''));
+     lines.push(`${this.promptPrefix}${this.inputBuffer}`);
+     return lines.join('\n');
+   }
+@@ -206,22 +396,56 @@ export class TerminalRenderer {
+     this.renderIfDirty();
+   }
+ 
++  private buildPromptStyledLine(): StyledLine {
++    const segs: StyledLine = [];
++    const colonIdx = this.promptPrefix.indexOf(':');
++    const dollarIdx = this.promptPrefix.lastIndexOf('$ ');
++    if (colonIdx >= 0 && dollarIdx > colonIdx + 1) {
++      const userHost = this.promptPrefix.slice(0, colonIdx + 1);
++      const cwdPart = this.promptPrefix.slice(colonIdx + 1, dollarIdx);
++      const suffix = this.promptPrefix.slice(dollarIdx);
++
++      // When navigated away from home (~), make `~` (or root path) clickable to jump back home
++      if (cwdPart.startsWith('~/')) {
++        segs.push({ text: userHost, color: 'prompt' });
++        segs.push({
++          text: '~',
++          color: 'prompt',
++          action: { type: 'cd_and_ls', absPath: '/home/johan', displayPath: '~' },
++        });
++        segs.push({ text: cwdPart.slice(1) + suffix, color: 'prompt' });
++      } else if (cwdPart !== '~') {
++        segs.push({ text: userHost, color: 'prompt' });
++        segs.push({
++          text: cwdPart,
++          color: 'prompt',
++          action: { type: 'cd_and_ls', absPath: '/home/johan', displayPath: '~' },
++        });
++        segs.push({ text: suffix, color: 'prompt' });
++      } else {
++        segs.push({ text: this.promptPrefix, color: 'prompt' });
++      }
++    } else {
++      segs.push({ text: this.promptPrefix, color: 'prompt' });
++    }
++
++    segs.push({ text: this.inputBuffer, color: 'text' });
++    return segs;
++  }
++
+   private buildAllDisplayRows(): {
+     rows: WrappedRow[];
+     cursorRow: number;
+     cursorCol: number;
+   } {
+     const rows: WrappedRow[] = [];
+-    for (const line of this.scrollbackLines) {
+-      rows.push(...wrapStyledLine(line, TERMINAL_COLS));
++    for (const entry of this.scrollbackLines) {
++      rows.push(...wrapStyledLine(entry.styled, TERMINAL_COLS, `l${entry.lineId}`));
+     }
+ 
+-    const promptStyled: StyledLine = [
+-      { text: this.promptPrefix, color: 'prompt' },
+-      { text: this.inputBuffer, color: 'text' },
+-    ];
++    const promptStyled = this.buildPromptStyledLine();
+     const promptStartRow = rows.length;
+-    const promptRows = wrapStyledLine(promptStyled, TERMINAL_COLS);
++    const promptRows = wrapStyledLine(promptStyled, TERMINAL_COLS, 'prompt');
+ 
+     const cursorLinearIdx = this.promptPrefix.length + this.cursorPos;
+     const cursorRowOffset = Math.floor(cursorLinearIdx / TERMINAL_COLS);
+@@ -260,6 +484,79 @@ export class TerminalRenderer {
+     const endRow = totalRows - this.scrollOffset;
+     const startRow = Math.max(0, endRow - TERMINAL_ROWS);
+ 
++    // Collect visible clickable items and their row/col spans in reading order
++    const nextVisibleItems: VisibleTerminalItem[] = [];
++    const itemsById = new Map<string, VisibleTerminalItem>();
++
++    for (let r = startRow; r < endRow; r++) {
++      const displayIdx = r - startRow;
++      const rowCells = rows[r];
++
++      let c = 0;
++      while (c < rowCells.length) {
++        const cell = rowCells[c];
++        if (!cell.itemId || !cell.action) {
++          c++;
++          continue;
++        }
++        const id = cell.itemId;
++        const startCol = c;
++        let spanText = '';
++        while (c < rowCells.length && rowCells[c].itemId === id) {
++          spanText += rowCells[c].ch;
++          c++;
++        }
++        let item = itemsById.get(id);
++        if (!item) {
++          item = {
++            id,
++            text: spanText,
++            label: describeActionLabel(spanText, cell.action),
++            action: cell.action,
++            spans: [],
++          };
++          itemsById.set(id, item);
++          nextVisibleItems.push(item);
++        } else {
++          item.text += spanText;
++          item.label = describeActionLabel(item.text, item.action);
++        }
++        item.spans.push({ displayRow: displayIdx, startCol, endCol: c });
++      }
++    }
++
++    if (this.hoveredItemId && !itemsById.has(this.hoveredItemId)) {
++      this.hoveredItemId = null;
++    }
++    if (this.focusedItemId && !itemsById.has(this.focusedItemId)) {
++      this.focusedItemId = null;
++    }
++
++    // Draw hover/focus background highlights before glyphs
++    const activeIds = new Set<string>();
++    if (this.hoveredItemId) activeIds.add(this.hoveredItemId);
++    if (this.focusedItemId) activeIds.add(this.focusedItemId);
++
++    for (const item of nextVisibleItems) {
++      const isHighlighted = activeIds.has(item.id);
++      for (const span of item.spans) {
++        const y = PAD_Y + span.displayRow * LINE_STEP;
++        const x0 = PAD_X + span.startCol * CELL_W;
++        const spanW = (span.endCol - span.startCol) * CELL_W - 1;
++        if (isHighlighted) {
++          ctx.fillStyle = COLOR_HEX.prompt;
++          ctx.fillRect(Math.max(0, x0 - 1), Math.max(0, y - 1), spanW + 2, GLYPH_H + 2);
++        } else {
++          const sampleCell = rows[startRow + span.displayRow][span.startCol];
++          ctx.fillStyle = UNDERLINE_HEX[sampleCell?.color ?? 'text'];
++          const underlineY = y + 9;
++          for (let px = x0; px < x0 + spanW; px += 2) {
++            ctx.fillRect(px, underlineY, 1, 1);
++          }
++        }
++      }
++    }
++
+     for (let r = startRow; r < endRow; r++) {
+       const displayIdx = r - startRow;
+       const y = PAD_Y + displayIdx * LINE_STEP;
+@@ -268,12 +565,13 @@ export class TerminalRenderer {
+       for (let c = 0; c < rowCells.length; c++) {
+         const cell = rowCells[c];
+         if (cell.ch === ' ') continue;
++        const isHighlighted = Boolean(cell.itemId && activeIds.has(cell.itemId));
+         drawPixelGlyph(
+           ctx,
+           cell.ch,
+           PAD_X + c * CELL_W,
+           y,
+-          COLOR_HEX[cell.color],
++          isHighlighted ? BG_HEX : COLOR_HEX[cell.color],
+           CELL_W,
+           LINE_STEP
+         );
+@@ -300,6 +598,13 @@ export class TerminalRenderer {
+       ctx.fillStyle = '#6CFFCC';
+       ctx.fillRect(TERMINAL_CANVAS_W - 3, thumbY, 2, thumbH);
+     }
++
++    const nextSig = nextVisibleItems.map((it) => `${it.id}:${it.text}`).join('|');
++    this.visibleItems = nextVisibleItems;
++    if (nextSig !== this.visibleItemsSignature) {
++      this.visibleItemsSignature = nextSig;
++      this.onVisibleItemsChange?.();
++    }
+   }
+ 
+   public dispose(): void {
+diff --git a/src/ui/HudOverlay.ts b/src/ui/HudOverlay.ts
+index f2dbb3c..9b5c736 100644
+--- a/src/ui/HudOverlay.ts
++++ b/src/ui/HudOverlay.ts
+@@ -1,5 +1,6 @@
+ import { VaporwaveScene } from '../scene/VaporwaveScene';
+ import { HelpDrawer } from './HelpDrawer';
++import { TerminalA11yLinks } from './TerminalA11yLinks';
+ 
+ export interface HudOverlayController {
+   syncFromScene(): void;
+@@ -30,6 +31,27 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
+       })
+     : null;
+ 
++  const terminalA11yLinks = uiOverlay
++    ? new TerminalA11yLinks({
++        container: uiOverlay,
++        onFocusItem: (itemId) => {
++          scene.setFocusedTerminalItem(itemId);
++        },
++        onActivateItem: (itemId) => {
++          scene.activateTerminalItem(itemId, false);
++        },
++      })
++    : null;
++
++  const syncTerminalLinks = (): void => {
++    const state = scene.getState();
++    const enabled = state.mode === 'TERMINAL' && !state.helpOpen;
++    terminalA11yLinks?.sync(scene.getVisibleTerminalItems(), enabled);
++  };
++
++  scene.setOnVisibleTerminalItemsChange(syncTerminalLinks);
++  scene.setEmptyTabHandler((reverse) => terminalA11yLinks?.focusEdge(reverse) ?? false);
++
+   const syncFromScene = (): void => {
+     const state = scene.getState();
+     document.documentElement.dataset.palette = state.palette;
+@@ -50,6 +72,10 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
+       audioBtn.setAttribute('aria-label', state.audioEnabled ? 'Mute audio' : 'Enable audio');
+     }
+     helpDrawer?.setOpen(state.helpOpen && !isTrap);
++    terminalA11yLinks?.sync(
++      scene.getVisibleTerminalItems(),
++      state.mode === 'TERMINAL' && !state.helpOpen && !isTrap
++    );
+   };
+ 
+   const onOrbitClick = (): void => {
+@@ -107,6 +133,9 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
+       helpBtn?.removeEventListener('pointerenter', onPillHover);
+       audioBtn?.removeEventListener('pointerenter', onPillHover);
+       helpDrawer?.dispose();
++      scene.setOnVisibleTerminalItemsChange(null);
++      scene.setEmptyTabHandler(null);
++      terminalA11yLinks?.dispose();
+     },
+   };
+ }
+diff --git a/tests/test_feat_002_projects_showcase.mjs b/tests/test_feat_002_projects_showcase.mjs
+index 825b440..b711c2e 100644
+--- a/tests/test_feat_002_projects_showcase.mjs
++++ b/tests/test_feat_002_projects_showcase.mjs
+@@ -68,6 +68,84 @@ function rectsOverlap(a, b, minGapPx = 1) {
+   );
+ }
+ 
++const CODE128_PATTERNS = [
++  '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
++  '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
++  '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
++  '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
++  '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
++  '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
++  '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
++  '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
++  '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
++  '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
++  '114131', '311141', '411131', '211412', '211214', '211232', '2331112',
++];
++
++function verifyRenderedCode128B(rects, totalModules, expectedText) {
++  const bits = Array(totalModules).fill('0');
++  for (const r of rects) {
++    for (let x = r.x; x < r.x + r.w; x++) {
++      assert.ok(x >= 10 && x < totalModules - 10, `Bar module ${x} encroaches into 10-module quiet zone`);
++      bits[x] = '1';
++    }
++  }
++  const body = bits.slice(10, totalModules - 10).join('');
++  assert.equal(body.length, 11 * (expectedText.length + 2) + 13);
++
++  const startBits = CODE128_PATTERNS[104]
++    .split('')
++    .map((w, i) => (i % 2 === 0 ? '1' : '0').repeat(Number(w)))
++    .join('');
++  assert.equal(body.slice(0, 11), startBits, 'Must begin with Start Code B (104)');
++
++  let weightedSum = 104;
++  for (let idx = 0; idx < expectedText.length; idx++) {
++    const val = expectedText.charCodeAt(idx) - 32;
++    weightedSum += (idx + 1) * val;
++    const expectedBits = CODE128_PATTERNS[val]
++      .split('')
++      .map((w, i) => (i % 2 === 0 ? '1' : '0').repeat(Number(w)))
++      .join('');
++    const slice = body.slice(11 * (idx + 1), 11 * (idx + 2));
++    assert.equal(slice, expectedBits, `Symbol ${idx} for '${expectedText[idx]}' mismatch`);
++  }
++
++  const checksum = weightedSum % 103;
++  const checksumBits = CODE128_PATTERNS[checksum]
++    .split('')
++    .map((w, i) => (i % 2 === 0 ? '1' : '0').repeat(Number(w)))
++    .join('');
++  const checkSlice = body.slice(11 * (expectedText.length + 1), 11 * (expectedText.length + 2));
++  assert.equal(checkSlice, checksumBits, `Weighted mod-103 checksum (${checksum}) mismatch`);
++
++  const stopBits = CODE128_PATTERNS[106]
++    .split('')
++    .map((w, i) => (i % 2 === 0 ? '1' : '0').repeat(Number(w)))
++    .join('');
++  assert.equal(body.slice(-13), stopBits, 'Stop pattern (106) mismatch');
++}
++
++async function sendTab(browser, shift = false) {
++  await browser.send('Input.dispatchKeyEvent', {
++    type: 'keyDown',
++    key: 'Tab',
++    code: 'Tab',
++    windowsVirtualKeyCode: 9,
++    nativeVirtualKeyCode: 9,
++    modifiers: shift ? 8 : 0,
++  });
++  await browser.send('Input.dispatchKeyEvent', {
++    type: 'keyUp',
++    key: 'Tab',
++    code: 'Tab',
++    windowsVirtualKeyCode: 9,
++    nativeVirtualKeyCode: 9,
++    modifiers: shift ? 8 : 0,
++  });
++  await browser.waitFrames(2);
++}
++
+ const server = await startStaticServer(distDir);
+ const browser = await launchBrowser({
+   executablePath: browserPath || undefined,
+@@ -287,6 +365,7 @@ try {
+     133,
+     'Stop pattern must terminate at module 133 (leaving 10-module right quiet zone to 143)'
+   );
++  verifyRenderedCode128B(barcodeT0.rects, 143, '16:29:12');
+ 
+   await browser.evaluate(() => window.__ONESHOT__.step(1.0));
+   const barcodeT1 = await browser.evaluate(() => {
+@@ -310,6 +389,7 @@ try {
+     barcodeT0.rects,
+     'Advancing clock 16:29:12 -> 16:29:13 must mutate CODE128 bar geometry'
+   );
++  verifyRenderedCode128B(barcodeT1.rects, 143, '16:29:13');
+ 
+   // 5. Exact Click Destinations via Real CDP Pointer Clicks (without closing PROJECTS_VIEW)
+   await browser.evaluate(() => {
+@@ -357,6 +437,207 @@ try {
+     'Clicking project cards/pills must stop propagation and keep PROJECTS_VIEW open'
+   );
+ 
++  // 5b. Keyboard Accessibility & Focus Hygiene (Tab / Shift+Tab / Enter / Space / :focus-visible / aria-hidden)
++  await browser.evaluate(() => {
++    window.__ONESHOT__.reset();
++    window.__ONESHOT__.setDeterministic(false);
++  });
++
++  const inactiveA11y = await browser.evaluate(() => {
++    const desktopLayer = document.getElementById('projects-css3d-layer');
++    const mobileLayer = document.getElementById('projects-mobile-layer');
++    const a11yLinks = document.getElementById('terminal-a11y-links');
++    const interactive = [
++      document.querySelector('[data-project-card="jsbarcode"]'),
++      document.querySelector('[data-project-card="multi-gitter"]'),
++      document.querySelector('[data-project-card="sr-restored"]'),
++      document.querySelector('[data-project-card="home-assistant"]'),
++      document.querySelector('[data-project-link="svt-play"]'),
++      document.querySelector('[data-project-link="tv4-play"]'),
++      document.querySelector('[data-action="close-projects"]'),
++    ];
++    return {
++      desktopAriaHidden: desktopLayer?.getAttribute('aria-hidden'),
++      desktopPE: desktopLayer ? getComputedStyle(desktopLayer).pointerEvents : null,
++      mobileAriaHidden: mobileLayer?.getAttribute('aria-hidden'),
++      mobileHidden: mobileLayer?.hidden,
++      a11yHidden: a11yLinks?.hidden,
++      a11yAriaHidden: a11yLinks?.getAttribute('aria-hidden'),
++      tabIndices: interactive.map((el) => el?.getAttribute('tabindex')),
++      ariaHiddens: interactive.map((el) => el?.getAttribute('aria-hidden')),
++    };
++  });
++  assert.equal(inactiveA11y.desktopAriaHidden, 'true');
++  assert.equal(inactiveA11y.desktopPE, 'none');
++  assert.equal(inactiveA11y.mobileAriaHidden, 'true');
++  assert.equal(inactiveA11y.mobileHidden, true);
++  assert.equal(inactiveA11y.a11yHidden, false, '#terminal-a11y-links must remain active in TERMINAL');
++  assert.equal(inactiveA11y.a11yAriaHidden, 'false');
++  assert.deepEqual(inactiveA11y.tabIndices, ['-1', '-1', '-1', '-1', '-1', '-1', '-1']);
++  assert.deepEqual(inactiveA11y.ariaHiddens, ['true', 'true', 'true', 'true', 'true', 'true', 'true']);
++
++  await browser.evaluate(() => {
++    window.__ONESHOT__.setView('projects_view');
++    window.__ONESHOT__.setDeterministic(false);
++    window.__kbOpenedUrls = [];
++    window.__origKbOpen = window.open;
++    window.open = (url) => {
++      window.__kbOpenedUrls.push(String(url));
++      return null;
++    };
++  });
++
++  const activeA11y = await browser.evaluate(() => {
++    const a11yLinks = document.getElementById('terminal-a11y-links');
++    const desktopLayer = document.getElementById('projects-css3d-layer');
++    const interactive = [
++      document.querySelector('[data-project-card="jsbarcode"]'),
++      document.querySelector('[data-project-card="multi-gitter"]'),
++      document.querySelector('[data-project-card="sr-restored"]'),
++      document.querySelector('[data-project-card="home-assistant"]'),
++      document.querySelector('[data-project-link="svt-play"]'),
++      document.querySelector('[data-project-link="tv4-play"]'),
++      document.querySelector('[data-action="close-projects"]'),
++    ];
++    return {
++      a11yHidden: a11yLinks?.hidden,
++      a11yAriaHidden: a11yLinks?.getAttribute('aria-hidden'),
++      desktopAriaHidden: desktopLayer?.getAttribute('aria-hidden'),
++      tabIndices: interactive.map((el) => el?.getAttribute('tabindex')),
++      ariaHiddens: interactive.map((el) => el?.getAttribute('aria-hidden')),
++    };
++  });
++  assert.equal(activeA11y.a11yHidden, true, '#terminal-a11y-links must hide in PROJECTS_VIEW');
++  assert.equal(activeA11y.a11yAriaHidden, 'true');
++  assert.equal(activeA11y.desktopAriaHidden, 'false');
++  assert.deepEqual(activeA11y.tabIndices, ['0', '0', '0', '0', '0', '0', '0']);
++  assert.deepEqual(activeA11y.ariaHiddens, [null, null, null, null, null, null, null]);
++
++  // Tab through HUD + all 7 interactive elements inside PROJECTS_VIEW
++  const visitedIds = [];
++  let focusVisibleMintOk = false;
++  for (let i = 0; i < 12; i++) {
++    await sendTab(browser, false);
++    const info = await browser.evaluate(() => {
++      const el = document.activeElement;
++      if (!el) return null;
++      const cs = getComputedStyle(el);
++      return {
++        id: el.id || el.getAttribute('data-project-link') || el.getAttribute('data-action') || '',
++        matchesFocusVisible: el.matches(':focus-visible'),
++        outlineColor: cs.outlineColor,
++        outlineStyle: cs.outlineStyle,
++      };
++    });
++    if (info?.id) {
++      visitedIds.push(info.id);
++      if (info.id === 'project-card-jsbarcode') {
++        focusVisibleMintOk =
++          info.matchesFocusVisible &&
++          info.outlineStyle === 'solid' &&
++          info.outlineColor === 'rgb(108, 255, 204)';
++        await browser.pressKey('Enter');
++      } else if (info.id === 'tv4-play') {
++        await browser.pressKey('Space');
++      }
++    }
++    if (visitedIds.includes('projects-close-pill')) break;
++  }
++
++  for (const expectedId of [
++    'project-card-jsbarcode',
++    'project-card-multi-gitter',
++    'project-card-sr-restored',
++    'project-card-home-assistant',
++    'svt-play',
++    'tv4-play',
++    'projects-close-pill',
++  ]) {
++    assert.ok(visitedIds.includes(expectedId), `Tab order must reach ${expectedId}; visited=${JSON.stringify(visitedIds)}`);
++  }
++  assert.equal(focusVisibleMintOk, true, 'Focused project card must display crisp mint :focus-visible outline');
++
++  // Shift+Tab backwards from close pill to tv4-play
++  await sendTab(browser, true);
++  const shiftTabTarget = await browser.evaluate(
++    () => document.activeElement?.getAttribute('data-project-link') ?? null
++  );
++  assert.equal(shiftTabTarget, 'tv4-play', 'Shift+Tab from CLOSE · ESC should focus TV4 Play pill');
++
++  // Tab forward back to CLOSE · ESC and activate via Space
++  await sendTab(browser, false);
++  const backOnClose = await browser.evaluate(() => document.activeElement?.id);
++  assert.equal(backOnClose, 'projects-close-pill');
++  await browser.pressKey('Space');
++  await browser.evaluate(() => {
++    window.__ONESHOT__.setDeterministic(true);
++    window.__ONESHOT__.step(0.9);
++  });
++
++  const kbAfterClose = await browser.evaluate(() => {
++    const urls = [...window.__kbOpenedUrls];
++    window.open = window.__origKbOpen;
++    return {
++      urls,
++      state: window.__ONESHOT__.getState(),
++      inputFocused: document.activeElement === document.getElementById('terminal-input'),
++    };
++  });
++  assert.deepEqual(kbAfterClose.urls, [
++    'https://github.com/lindell/JsBarcode',
++    'https://github.com/lindell/home-assistant-tv4-play',
++  ]);
++  assert.equal(kbAfterClose.state.mode, 'TERMINAL');
++  assert.equal(kbAfterClose.inputFocused, true, 'Closing via Space on CLOSE · ESC must restore focus to #terminal-input');
++
++  // 5c. Clicking a `.md` file inside `~/projects/` on the 3D CRT screen (`cd projects` + `ls` -> click `.md`)
++  await browser.evaluate(() => {
++    window.__ONESHOT__.setDeterministic(true);
++    window.__ONESHOT__.reset();
++    window.__ONESHOT__.runCommand('cd projects');
++    window.__ONESHOT__.runCommand('ls');
++    window.__ONESHOT__.setDeterministic(false);
++  });
++  let crtMdPt = null;
++  for (let y = 295; y <= 385; y += 5) {
++    for (let x = 430; x <= 620; x += 10) {
++      await browser.mouseMove(x, y);
++      const isPtr = await browser.evaluate(() => {
++        const canvas = document.querySelector('#app canvas');
++        return canvas ? getComputedStyle(canvas).cursor === 'pointer' : false;
++      });
++      if (isPtr) {
++        crtMdPt = { x, y };
++        break;
++      }
++    }
++    if (crtMdPt) break;
++  }
++  assert.ok(crtMdPt, 'Listed .md file inside ~/projects/ should be clickable on the 3D CRT screen');
++  await browser.click(crtMdPt.x, crtMdPt.y);
++  await browser.evaluate(() => {
++    window.__ONESHOT__.setDeterministic(true);
++    window.__ONESHOT__.step(0.9);
++  });
++  const afterCrtMdClick = await browser.evaluate(() => {
++    const state = window.__ONESHOT__.getState();
++    const focused = [...document.querySelectorAll('.project-card.is-focused-project')].map((el) =>
++      el.getAttribute('data-project-card')
++    );
++    const visibleCards = [...document.querySelectorAll('.project-card')].filter(
++      (el) => getComputedStyle(el).visibility === 'visible'
++    ).length;
++    window.__ONESHOT__.step(1.25);
++    const focusedAfter = document.querySelectorAll('.project-card.is-focused-project').length;
++    return { state, focused, visibleCards, focusedAfter };
++  });
++  assert.equal(afterCrtMdClick.state.mode, 'PROJECTS_VIEW');
++  assert.equal(afterCrtMdClick.state.projectsVisible, true);
++  assert.ok(afterCrtMdClick.state.lastCommand.startsWith('cat ') && afterCrtMdClick.state.lastCommand.endsWith('.md'));
++  assert.equal(afterCrtMdClick.focused.length, 1, 'Clicking a .md file on CRT should apply .is-focused-project');
++  assert.equal(afterCrtMdClick.visibleCards, 4, 'All 4 cards must remain visible when one card is focused');
++  assert.equal(afterCrtMdClick.focusedAfter, 0, '.is-focused-project pulse must clear after 1.2s');
++
+   // 6. Dismissal & Mode Transitions
+   // 6a. Escape dismisses PROJECTS_VIEW and restores focus to #terminal-input
+   await browser.evaluate(() => window.__ONESHOT__.setDeterministic(false));
+@@ -449,28 +730,139 @@ try {
+   // `cat /tmp/secrets.txt` from PROJECTS_VIEW hides PROJECTS_VIEW immediately
+   const trapFromProjects = await browser.evaluate(() => {
+     window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
+-    return window.__ONESHOT__.getState();
++    return {
++      state: window.__ONESHOT__.getState(),
++      desktopPE: getComputedStyle(document.getElementById('projects-css3d-layer')).pointerEvents,
++      desktopAria: document.getElementById('projects-css3d-layer')?.getAttribute('aria-hidden'),
++    };
+   });
+-  assert.equal(trapFromProjects.mode, 'SECRETS_TRAP');
+-  assert.equal(trapFromProjects.projectsVisible, false);
++  assert.equal(trapFromProjects.state.mode, 'SECRETS_TRAP');
++  assert.equal(trapFromProjects.state.projectsVisible, false);
++  assert.equal(trapFromProjects.desktopPE, 'none');
++  assert.equal(trapFromProjects.desktopAria, 'true');
+ 
+-  // prefers-reduced-motion: reduce snaps cleanly
++  // Rapid mode transitions + live palette/CRT changes while PROJECTS_VIEW is open
++  await browser.evaluate(() => {
++    window.__ONESHOT__.setDeterministic(true);
++    window.__ONESHOT__.reset();
++    window.__ONESHOT__.runCommand('projects');
++    window.__ONESHOT__.step(0.2);
++    window.__ONESHOT__.runCommand('cat cv.html');
++    window.__ONESHOT__.step(0.15);
++    window.__ONESHOT__.runCommand('projects');
++    window.__ONESHOT__.step(0.9);
++    window.__ONESHOT__.runCommand('palette midnight');
++    window.__ONESHOT__.step(0.4);
++    window.__ONESHOT__.runCommand('palette sunset');
++    window.__ONESHOT__.step(0.4);
++    window.__ONESHOT__.runCommand('crt low');
++  });
++  const liveThemeInProjects = await browser.evaluate(() => ({
++    state: window.__ONESHOT__.getState(),
++    metrics: window.__ONESHOT__.getMetrics(),
++  }));
++  assert.equal(liveThemeInProjects.state.mode, 'PROJECTS_VIEW');
++  assert.equal(liveThemeInProjects.state.projectsVisible, true);
++  assert.equal(liveThemeInProjects.state.cvVisible, false);
++  assert.equal(liveThemeInProjects.state.palette, 'sunset');
++  assert.equal(liveThemeInProjects.state.crtPreset, 'low');
++  assert.equal(liveThemeInProjects.metrics.renderWidth, 320);
++
++  // prefers-reduced-motion: reduce reveals/dismisses instantaneously and disables bob/sway
+   await browser.send('Emulation.setEmulatedMedia', {
+     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+   });
+   const reducedCheck = await browser.evaluate(() => {
+     const b = window.__ONESHOT__;
++    b.setDeterministic(true);
+     b.reset();
+     b.runCommand('projects');
+-    return b.getState();
++    const stateOpen = b.getState();
++    const card = document.querySelector('[data-project-card="jsbarcode"]');
++    const slot = card?.parentElement;
++    const opacityImmediate = slot ? getComputedStyle(slot).opacity : null;
++    const rectT0 = card?.getBoundingClientRect();
++    b.step(0.75);
++    const rectT1 = card?.getBoundingClientRect();
++    b.step(0.25);
++    const clockAfter1s = b.getState().barcodeClockText;
++    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
++    const stateClosed = b.getState();
++    const opacityClosedImmediate = slot ? getComputedStyle(slot).opacity : null;
++    return {
++      stateOpen,
++      opacityImmediate,
++      rectT0: rectT0 ? { left: rectT0.left, top: rectT0.top } : null,
++      rectT1: rectT1 ? { left: rectT1.left, top: rectT1.top } : null,
++      clockAfter1s,
++      stateClosed,
++      opacityClosedImmediate,
++    };
+   });
+-  assert.equal(reducedCheck.mode, 'PROJECTS_VIEW');
+-  assert.equal(reducedCheck.projectsVisible, true);
++  assert.equal(reducedCheck.stateOpen.mode, 'PROJECTS_VIEW');
++  assert.equal(reducedCheck.stateOpen.projectsVisible, true);
++  assert.equal(reducedCheck.opacityImmediate, '1', 'Reduced motion must reveal cards instantaneously');
++  assert.deepEqual(reducedCheck.rectT1, reducedCheck.rectT0, 'Reduced motion must disable bob/sway');
++  assert.equal(reducedCheck.clockAfter1s, '16:29:13', 'Barcode clock must still tick under reduced motion');
++  assert.equal(reducedCheck.stateClosed.mode, 'TERMINAL');
++  assert.equal(reducedCheck.stateClosed.projectsVisible, false);
++  assert.equal(reducedCheck.opacityClosedImmediate, '0', 'Reduced motion must dismiss cards instantaneously');
+   await browser.send('Emulation.setEmulatedMedia', {
+     features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+   });
+ 
+-  // 7. Mobile Portrait (390x844) Layout & Zero Horizontal Overflow
++  // 7. Resize Desktop <-> Mobile while PROJECTS_VIEW is open & closed + Mobile Layout
++  await browser.evaluate(() => {
++    window.__ONESHOT__.setDeterministic(true);
++    window.__ONESHOT__.reset();
++    window.__ONESHOT__.setView('projects_view');
++  });
++  // Resize Desktop -> Mobile WHILE OPEN
++  await browser.setViewport(390, 844, 2, true);
++  const resizedOpenMobile = await browser.evaluate(() => ({
++    state: window.__ONESHOT__.getState(),
++    overflowX: document.documentElement.scrollWidth > window.innerWidth,
++    mobileHidden: document.getElementById('projects-mobile-layer')?.hidden,
++    desktopDisplay: getComputedStyle(document.getElementById('projects-css3d-layer')).display,
++    cardCount: document.querySelectorAll('[data-project-card]').length,
++  }));
++  assert.equal(resizedOpenMobile.state.mode, 'PROJECTS_VIEW');
++  assert.equal(resizedOpenMobile.overflowX, false);
++  assert.equal(resizedOpenMobile.mobileHidden, false);
++  assert.equal(resizedOpenMobile.desktopDisplay, 'none');
++  assert.equal(resizedOpenMobile.cardCount, 4, 'Must not duplicate card DOM nodes across resize');
++
++  // Resize Mobile -> Desktop WHILE OPEN
++  await browser.setViewport(1280, 720, 1, false);
++  const resizedOpenDesktop = await browser.evaluate(() => ({
++    state: window.__ONESHOT__.getState(),
++    overflowX: document.documentElement.scrollWidth > window.innerWidth,
++    mobileHidden: document.getElementById('projects-mobile-layer')?.hidden,
++    desktopPE: getComputedStyle(document.getElementById('projects-css3d-layer')).pointerEvents,
++    cardCount: document.querySelectorAll('[data-project-card]').length,
++  }));
++  assert.equal(resizedOpenDesktop.state.mode, 'PROJECTS_VIEW');
++  assert.equal(resizedOpenDesktop.overflowX, false);
++  assert.equal(resizedOpenDesktop.mobileHidden, true);
++  assert.equal(resizedOpenDesktop.desktopPE, 'auto');
++  assert.equal(resizedOpenDesktop.cardCount, 4);
++
++  // Resize Desktop -> Mobile -> Desktop WHILE CLOSED
++  await browser.evaluate(() => window.__ONESHOT__.setView('terminal'));
++  await browser.setViewport(390, 844, 2, true);
++  await browser.setViewport(1280, 720, 1, false);
++  const resizedClosedCheck = await browser.evaluate(() => ({
++    overflowX: document.documentElement.scrollWidth > window.innerWidth,
++    desktopPE: getComputedStyle(document.getElementById('projects-css3d-layer')).pointerEvents,
++    mobileHidden: document.getElementById('projects-mobile-layer')?.hidden,
++    cardTabIndex: document.querySelector('[data-project-card="jsbarcode"]')?.getAttribute('tabindex'),
++  }));
++  assert.equal(resizedClosedCheck.overflowX, false);
++  assert.equal(resizedClosedCheck.desktopPE, 'none');
++  assert.equal(resizedClosedCheck.mobileHidden, true);
++  assert.equal(resizedClosedCheck.cardTabIndex, '-1');
++
++  // 7b. Mobile Portrait (390x844) Layout & Zero Horizontal Overflow
+   await browser.setViewport(390, 844, 2, true);
+   await browser.evaluate(() => {
+     window.__ONESHOT__.setDeterministic(true);

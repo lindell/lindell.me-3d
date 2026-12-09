@@ -68,6 +68,84 @@ function rectsOverlap(a, b, minGapPx = 1) {
   );
 }
 
+const CODE128_PATTERNS = [
+  '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
+  '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
+  '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
+  '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
+  '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
+  '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
+  '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
+  '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
+  '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
+  '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
+  '114131', '311141', '411131', '211412', '211214', '211232', '2331112',
+];
+
+function verifyRenderedCode128B(rects, totalModules, expectedText) {
+  const bits = Array(totalModules).fill('0');
+  for (const r of rects) {
+    for (let x = r.x; x < r.x + r.w; x++) {
+      assert.ok(x >= 10 && x < totalModules - 10, `Bar module ${x} encroaches into 10-module quiet zone`);
+      bits[x] = '1';
+    }
+  }
+  const body = bits.slice(10, totalModules - 10).join('');
+  assert.equal(body.length, 11 * (expectedText.length + 2) + 13);
+
+  const startBits = CODE128_PATTERNS[104]
+    .split('')
+    .map((w, i) => (i % 2 === 0 ? '1' : '0').repeat(Number(w)))
+    .join('');
+  assert.equal(body.slice(0, 11), startBits, 'Must begin with Start Code B (104)');
+
+  let weightedSum = 104;
+  for (let idx = 0; idx < expectedText.length; idx++) {
+    const val = expectedText.charCodeAt(idx) - 32;
+    weightedSum += (idx + 1) * val;
+    const expectedBits = CODE128_PATTERNS[val]
+      .split('')
+      .map((w, i) => (i % 2 === 0 ? '1' : '0').repeat(Number(w)))
+      .join('');
+    const slice = body.slice(11 * (idx + 1), 11 * (idx + 2));
+    assert.equal(slice, expectedBits, `Symbol ${idx} for '${expectedText[idx]}' mismatch`);
+  }
+
+  const checksum = weightedSum % 103;
+  const checksumBits = CODE128_PATTERNS[checksum]
+    .split('')
+    .map((w, i) => (i % 2 === 0 ? '1' : '0').repeat(Number(w)))
+    .join('');
+  const checkSlice = body.slice(11 * (expectedText.length + 1), 11 * (expectedText.length + 2));
+  assert.equal(checkSlice, checksumBits, `Weighted mod-103 checksum (${checksum}) mismatch`);
+
+  const stopBits = CODE128_PATTERNS[106]
+    .split('')
+    .map((w, i) => (i % 2 === 0 ? '1' : '0').repeat(Number(w)))
+    .join('');
+  assert.equal(body.slice(-13), stopBits, 'Stop pattern (106) mismatch');
+}
+
+async function sendTab(browser, shift = false) {
+  await browser.send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Tab',
+    code: 'Tab',
+    windowsVirtualKeyCode: 9,
+    nativeVirtualKeyCode: 9,
+    modifiers: shift ? 8 : 0,
+  });
+  await browser.send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Tab',
+    code: 'Tab',
+    windowsVirtualKeyCode: 9,
+    nativeVirtualKeyCode: 9,
+    modifiers: shift ? 8 : 0,
+  });
+  await browser.waitFrames(2);
+}
+
 const server = await startStaticServer(distDir);
 const browser = await launchBrowser({
   executablePath: browserPath || undefined,
@@ -287,6 +365,7 @@ try {
     133,
     'Stop pattern must terminate at module 133 (leaving 10-module right quiet zone to 143)'
   );
+  verifyRenderedCode128B(barcodeT0.rects, 143, '16:29:12');
 
   await browser.evaluate(() => window.__ONESHOT__.step(1.0));
   const barcodeT1 = await browser.evaluate(() => {
@@ -310,6 +389,7 @@ try {
     barcodeT0.rects,
     'Advancing clock 16:29:12 -> 16:29:13 must mutate CODE128 bar geometry'
   );
+  verifyRenderedCode128B(barcodeT1.rects, 143, '16:29:13');
 
   // 5. Exact Click Destinations via Real CDP Pointer Clicks (without closing PROJECTS_VIEW)
   await browser.evaluate(() => {
@@ -356,6 +436,207 @@ try {
     'PROJECTS_VIEW',
     'Clicking project cards/pills must stop propagation and keep PROJECTS_VIEW open'
   );
+
+  // 5b. Keyboard Accessibility & Focus Hygiene (Tab / Shift+Tab / Enter / Space / :focus-visible / aria-hidden)
+  await browser.evaluate(() => {
+    window.__ONESHOT__.reset();
+    window.__ONESHOT__.setDeterministic(false);
+  });
+
+  const inactiveA11y = await browser.evaluate(() => {
+    const desktopLayer = document.getElementById('projects-css3d-layer');
+    const mobileLayer = document.getElementById('projects-mobile-layer');
+    const a11yLinks = document.getElementById('terminal-a11y-links');
+    const interactive = [
+      document.querySelector('[data-project-card="jsbarcode"]'),
+      document.querySelector('[data-project-card="multi-gitter"]'),
+      document.querySelector('[data-project-card="sr-restored"]'),
+      document.querySelector('[data-project-card="home-assistant"]'),
+      document.querySelector('[data-project-link="svt-play"]'),
+      document.querySelector('[data-project-link="tv4-play"]'),
+      document.querySelector('[data-action="close-projects"]'),
+    ];
+    return {
+      desktopAriaHidden: desktopLayer?.getAttribute('aria-hidden'),
+      desktopPE: desktopLayer ? getComputedStyle(desktopLayer).pointerEvents : null,
+      mobileAriaHidden: mobileLayer?.getAttribute('aria-hidden'),
+      mobileHidden: mobileLayer?.hidden,
+      a11yHidden: a11yLinks?.hidden,
+      a11yAriaHidden: a11yLinks?.getAttribute('aria-hidden'),
+      tabIndices: interactive.map((el) => el?.getAttribute('tabindex')),
+      ariaHiddens: interactive.map((el) => el?.getAttribute('aria-hidden')),
+    };
+  });
+  assert.equal(inactiveA11y.desktopAriaHidden, 'true');
+  assert.equal(inactiveA11y.desktopPE, 'none');
+  assert.equal(inactiveA11y.mobileAriaHidden, 'true');
+  assert.equal(inactiveA11y.mobileHidden, true);
+  assert.equal(inactiveA11y.a11yHidden, false, '#terminal-a11y-links must remain active in TERMINAL');
+  assert.equal(inactiveA11y.a11yAriaHidden, 'false');
+  assert.deepEqual(inactiveA11y.tabIndices, ['-1', '-1', '-1', '-1', '-1', '-1', '-1']);
+  assert.deepEqual(inactiveA11y.ariaHiddens, ['true', 'true', 'true', 'true', 'true', 'true', 'true']);
+
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setView('projects_view');
+    window.__ONESHOT__.setDeterministic(false);
+    window.__kbOpenedUrls = [];
+    window.__origKbOpen = window.open;
+    window.open = (url) => {
+      window.__kbOpenedUrls.push(String(url));
+      return null;
+    };
+  });
+
+  const activeA11y = await browser.evaluate(() => {
+    const a11yLinks = document.getElementById('terminal-a11y-links');
+    const desktopLayer = document.getElementById('projects-css3d-layer');
+    const interactive = [
+      document.querySelector('[data-project-card="jsbarcode"]'),
+      document.querySelector('[data-project-card="multi-gitter"]'),
+      document.querySelector('[data-project-card="sr-restored"]'),
+      document.querySelector('[data-project-card="home-assistant"]'),
+      document.querySelector('[data-project-link="svt-play"]'),
+      document.querySelector('[data-project-link="tv4-play"]'),
+      document.querySelector('[data-action="close-projects"]'),
+    ];
+    return {
+      a11yHidden: a11yLinks?.hidden,
+      a11yAriaHidden: a11yLinks?.getAttribute('aria-hidden'),
+      desktopAriaHidden: desktopLayer?.getAttribute('aria-hidden'),
+      tabIndices: interactive.map((el) => el?.getAttribute('tabindex')),
+      ariaHiddens: interactive.map((el) => el?.getAttribute('aria-hidden')),
+    };
+  });
+  assert.equal(activeA11y.a11yHidden, true, '#terminal-a11y-links must hide in PROJECTS_VIEW');
+  assert.equal(activeA11y.a11yAriaHidden, 'true');
+  assert.equal(activeA11y.desktopAriaHidden, 'false');
+  assert.deepEqual(activeA11y.tabIndices, ['0', '0', '0', '0', '0', '0', '0']);
+  assert.deepEqual(activeA11y.ariaHiddens, [null, null, null, null, null, null, null]);
+
+  // Tab through HUD + all 7 interactive elements inside PROJECTS_VIEW
+  const visitedIds = [];
+  let focusVisibleMintOk = false;
+  for (let i = 0; i < 12; i++) {
+    await sendTab(browser, false);
+    const info = await browser.evaluate(() => {
+      const el = document.activeElement;
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return {
+        id: el.id || el.getAttribute('data-project-link') || el.getAttribute('data-action') || '',
+        matchesFocusVisible: el.matches(':focus-visible'),
+        outlineColor: cs.outlineColor,
+        outlineStyle: cs.outlineStyle,
+      };
+    });
+    if (info?.id) {
+      visitedIds.push(info.id);
+      if (info.id === 'project-card-jsbarcode') {
+        focusVisibleMintOk =
+          info.matchesFocusVisible &&
+          info.outlineStyle === 'solid' &&
+          info.outlineColor === 'rgb(108, 255, 204)';
+        await browser.pressKey('Enter');
+      } else if (info.id === 'tv4-play') {
+        await browser.pressKey('Space');
+      }
+    }
+    if (visitedIds.includes('projects-close-pill')) break;
+  }
+
+  for (const expectedId of [
+    'project-card-jsbarcode',
+    'project-card-multi-gitter',
+    'project-card-sr-restored',
+    'project-card-home-assistant',
+    'svt-play',
+    'tv4-play',
+    'projects-close-pill',
+  ]) {
+    assert.ok(visitedIds.includes(expectedId), `Tab order must reach ${expectedId}; visited=${JSON.stringify(visitedIds)}`);
+  }
+  assert.equal(focusVisibleMintOk, true, 'Focused project card must display crisp mint :focus-visible outline');
+
+  // Shift+Tab backwards from close pill to tv4-play
+  await sendTab(browser, true);
+  const shiftTabTarget = await browser.evaluate(
+    () => document.activeElement?.getAttribute('data-project-link') ?? null
+  );
+  assert.equal(shiftTabTarget, 'tv4-play', 'Shift+Tab from CLOSE · ESC should focus TV4 Play pill');
+
+  // Tab forward back to CLOSE · ESC and activate via Space
+  await sendTab(browser, false);
+  const backOnClose = await browser.evaluate(() => document.activeElement?.id);
+  assert.equal(backOnClose, 'projects-close-pill');
+  await browser.pressKey('Space');
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.step(0.9);
+  });
+
+  const kbAfterClose = await browser.evaluate(() => {
+    const urls = [...window.__kbOpenedUrls];
+    window.open = window.__origKbOpen;
+    return {
+      urls,
+      state: window.__ONESHOT__.getState(),
+      inputFocused: document.activeElement === document.getElementById('terminal-input'),
+    };
+  });
+  assert.deepEqual(kbAfterClose.urls, [
+    'https://github.com/lindell/JsBarcode',
+    'https://github.com/lindell/home-assistant-tv4-play',
+  ]);
+  assert.equal(kbAfterClose.state.mode, 'TERMINAL');
+  assert.equal(kbAfterClose.inputFocused, true, 'Closing via Space on CLOSE · ESC must restore focus to #terminal-input');
+
+  // 5c. Clicking a `.md` file inside `~/projects/` on the 3D CRT screen (`cd projects` + `ls` -> click `.md`)
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.reset();
+    window.__ONESHOT__.runCommand('cd projects');
+    window.__ONESHOT__.runCommand('ls');
+    window.__ONESHOT__.setDeterministic(false);
+  });
+  let crtMdPt = null;
+  for (let y = 295; y <= 385; y += 5) {
+    for (let x = 430; x <= 620; x += 10) {
+      await browser.mouseMove(x, y);
+      const isPtr = await browser.evaluate(() => {
+        const canvas = document.querySelector('#app canvas');
+        return canvas ? getComputedStyle(canvas).cursor === 'pointer' : false;
+      });
+      if (isPtr) {
+        crtMdPt = { x, y };
+        break;
+      }
+    }
+    if (crtMdPt) break;
+  }
+  assert.ok(crtMdPt, 'Listed .md file inside ~/projects/ should be clickable on the 3D CRT screen');
+  await browser.click(crtMdPt.x, crtMdPt.y);
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.step(0.9);
+  });
+  const afterCrtMdClick = await browser.evaluate(() => {
+    const state = window.__ONESHOT__.getState();
+    const focused = [...document.querySelectorAll('.project-card.is-focused-project')].map((el) =>
+      el.getAttribute('data-project-card')
+    );
+    const visibleCards = [...document.querySelectorAll('.project-card')].filter(
+      (el) => getComputedStyle(el).visibility === 'visible'
+    ).length;
+    window.__ONESHOT__.step(1.25);
+    const focusedAfter = document.querySelectorAll('.project-card.is-focused-project').length;
+    return { state, focused, visibleCards, focusedAfter };
+  });
+  assert.equal(afterCrtMdClick.state.mode, 'PROJECTS_VIEW');
+  assert.equal(afterCrtMdClick.state.projectsVisible, true);
+  assert.ok(afterCrtMdClick.state.lastCommand.startsWith('cat ') && afterCrtMdClick.state.lastCommand.endsWith('.md'));
+  assert.equal(afterCrtMdClick.focused.length, 1, 'Clicking a .md file on CRT should apply .is-focused-project');
+  assert.equal(afterCrtMdClick.visibleCards, 4, 'All 4 cards must remain visible when one card is focused');
+  assert.equal(afterCrtMdClick.focusedAfter, 0, '.is-focused-project pulse must clear after 1.2s');
 
   // 6. Dismissal & Mode Transitions
   // 6a. Escape dismisses PROJECTS_VIEW and restores focus to #terminal-input
@@ -449,28 +730,139 @@ try {
   // `cat /tmp/secrets.txt` from PROJECTS_VIEW hides PROJECTS_VIEW immediately
   const trapFromProjects = await browser.evaluate(() => {
     window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
-    return window.__ONESHOT__.getState();
+    return {
+      state: window.__ONESHOT__.getState(),
+      desktopPE: getComputedStyle(document.getElementById('projects-css3d-layer')).pointerEvents,
+      desktopAria: document.getElementById('projects-css3d-layer')?.getAttribute('aria-hidden'),
+    };
   });
-  assert.equal(trapFromProjects.mode, 'SECRETS_TRAP');
-  assert.equal(trapFromProjects.projectsVisible, false);
+  assert.equal(trapFromProjects.state.mode, 'SECRETS_TRAP');
+  assert.equal(trapFromProjects.state.projectsVisible, false);
+  assert.equal(trapFromProjects.desktopPE, 'none');
+  assert.equal(trapFromProjects.desktopAria, 'true');
 
-  // prefers-reduced-motion: reduce snaps cleanly
+  // Rapid mode transitions + live palette/CRT changes while PROJECTS_VIEW is open
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.reset();
+    window.__ONESHOT__.runCommand('projects');
+    window.__ONESHOT__.step(0.2);
+    window.__ONESHOT__.runCommand('cat cv.html');
+    window.__ONESHOT__.step(0.15);
+    window.__ONESHOT__.runCommand('projects');
+    window.__ONESHOT__.step(0.9);
+    window.__ONESHOT__.runCommand('palette midnight');
+    window.__ONESHOT__.step(0.4);
+    window.__ONESHOT__.runCommand('palette sunset');
+    window.__ONESHOT__.step(0.4);
+    window.__ONESHOT__.runCommand('crt low');
+  });
+  const liveThemeInProjects = await browser.evaluate(() => ({
+    state: window.__ONESHOT__.getState(),
+    metrics: window.__ONESHOT__.getMetrics(),
+  }));
+  assert.equal(liveThemeInProjects.state.mode, 'PROJECTS_VIEW');
+  assert.equal(liveThemeInProjects.state.projectsVisible, true);
+  assert.equal(liveThemeInProjects.state.cvVisible, false);
+  assert.equal(liveThemeInProjects.state.palette, 'sunset');
+  assert.equal(liveThemeInProjects.state.crtPreset, 'low');
+  assert.equal(liveThemeInProjects.metrics.renderWidth, 320);
+
+  // prefers-reduced-motion: reduce reveals/dismisses instantaneously and disables bob/sway
   await browser.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
   });
   const reducedCheck = await browser.evaluate(() => {
     const b = window.__ONESHOT__;
+    b.setDeterministic(true);
     b.reset();
     b.runCommand('projects');
-    return b.getState();
+    const stateOpen = b.getState();
+    const card = document.querySelector('[data-project-card="jsbarcode"]');
+    const slot = card?.parentElement;
+    const opacityImmediate = slot ? getComputedStyle(slot).opacity : null;
+    const rectT0 = card?.getBoundingClientRect();
+    b.step(0.75);
+    const rectT1 = card?.getBoundingClientRect();
+    b.step(0.25);
+    const clockAfter1s = b.getState().barcodeClockText;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const stateClosed = b.getState();
+    const opacityClosedImmediate = slot ? getComputedStyle(slot).opacity : null;
+    return {
+      stateOpen,
+      opacityImmediate,
+      rectT0: rectT0 ? { left: rectT0.left, top: rectT0.top } : null,
+      rectT1: rectT1 ? { left: rectT1.left, top: rectT1.top } : null,
+      clockAfter1s,
+      stateClosed,
+      opacityClosedImmediate,
+    };
   });
-  assert.equal(reducedCheck.mode, 'PROJECTS_VIEW');
-  assert.equal(reducedCheck.projectsVisible, true);
+  assert.equal(reducedCheck.stateOpen.mode, 'PROJECTS_VIEW');
+  assert.equal(reducedCheck.stateOpen.projectsVisible, true);
+  assert.equal(reducedCheck.opacityImmediate, '1', 'Reduced motion must reveal cards instantaneously');
+  assert.deepEqual(reducedCheck.rectT1, reducedCheck.rectT0, 'Reduced motion must disable bob/sway');
+  assert.equal(reducedCheck.clockAfter1s, '16:29:13', 'Barcode clock must still tick under reduced motion');
+  assert.equal(reducedCheck.stateClosed.mode, 'TERMINAL');
+  assert.equal(reducedCheck.stateClosed.projectsVisible, false);
+  assert.equal(reducedCheck.opacityClosedImmediate, '0', 'Reduced motion must dismiss cards instantaneously');
   await browser.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
   });
 
-  // 7. Mobile Portrait (390x844) Layout & Zero Horizontal Overflow
+  // 7. Resize Desktop <-> Mobile while PROJECTS_VIEW is open & closed + Mobile Layout
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.reset();
+    window.__ONESHOT__.setView('projects_view');
+  });
+  // Resize Desktop -> Mobile WHILE OPEN
+  await browser.setViewport(390, 844, 2, true);
+  const resizedOpenMobile = await browser.evaluate(() => ({
+    state: window.__ONESHOT__.getState(),
+    overflowX: document.documentElement.scrollWidth > window.innerWidth,
+    mobileHidden: document.getElementById('projects-mobile-layer')?.hidden,
+    desktopDisplay: getComputedStyle(document.getElementById('projects-css3d-layer')).display,
+    cardCount: document.querySelectorAll('[data-project-card]').length,
+  }));
+  assert.equal(resizedOpenMobile.state.mode, 'PROJECTS_VIEW');
+  assert.equal(resizedOpenMobile.overflowX, false);
+  assert.equal(resizedOpenMobile.mobileHidden, false);
+  assert.equal(resizedOpenMobile.desktopDisplay, 'none');
+  assert.equal(resizedOpenMobile.cardCount, 4, 'Must not duplicate card DOM nodes across resize');
+
+  // Resize Mobile -> Desktop WHILE OPEN
+  await browser.setViewport(1280, 720, 1, false);
+  const resizedOpenDesktop = await browser.evaluate(() => ({
+    state: window.__ONESHOT__.getState(),
+    overflowX: document.documentElement.scrollWidth > window.innerWidth,
+    mobileHidden: document.getElementById('projects-mobile-layer')?.hidden,
+    desktopPE: getComputedStyle(document.getElementById('projects-css3d-layer')).pointerEvents,
+    cardCount: document.querySelectorAll('[data-project-card]').length,
+  }));
+  assert.equal(resizedOpenDesktop.state.mode, 'PROJECTS_VIEW');
+  assert.equal(resizedOpenDesktop.overflowX, false);
+  assert.equal(resizedOpenDesktop.mobileHidden, true);
+  assert.equal(resizedOpenDesktop.desktopPE, 'auto');
+  assert.equal(resizedOpenDesktop.cardCount, 4);
+
+  // Resize Desktop -> Mobile -> Desktop WHILE CLOSED
+  await browser.evaluate(() => window.__ONESHOT__.setView('terminal'));
+  await browser.setViewport(390, 844, 2, true);
+  await browser.setViewport(1280, 720, 1, false);
+  const resizedClosedCheck = await browser.evaluate(() => ({
+    overflowX: document.documentElement.scrollWidth > window.innerWidth,
+    desktopPE: getComputedStyle(document.getElementById('projects-css3d-layer')).pointerEvents,
+    mobileHidden: document.getElementById('projects-mobile-layer')?.hidden,
+    cardTabIndex: document.querySelector('[data-project-card="jsbarcode"]')?.getAttribute('tabindex'),
+  }));
+  assert.equal(resizedClosedCheck.overflowX, false);
+  assert.equal(resizedClosedCheck.desktopPE, 'none');
+  assert.equal(resizedClosedCheck.mobileHidden, true);
+  assert.equal(resizedClosedCheck.cardTabIndex, '-1');
+
+  // 7b. Mobile Portrait (390x844) Layout & Zero Horizontal Overflow
   await browser.setViewport(390, 844, 2, true);
   await browser.evaluate(() => {
     window.__ONESHOT__.setDeterministic(true);
