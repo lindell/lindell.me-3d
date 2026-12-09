@@ -1,6 +1,6 @@
 {
   "feature_id": "003_speaker_dial",
-  "status": "in_progress",
+  "status": "completed",
   "requires_visual_fidelity_gate": true,
   "baseline_dir": ".oneshot/features/003_speaker_dial/baseline",
   "assets": [
