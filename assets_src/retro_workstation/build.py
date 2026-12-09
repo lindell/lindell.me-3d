@@ -604,7 +604,7 @@ def _build_screen_surface(
     x_min, x_max = -0.310, 0.310
     z_min, z_max = 0.650, 1.100
     y_edge = -0.085
-    bulge = 0.020
+    bulge = 0.017
 
     grid: list[list[bmesh.types.BMVert]] = []
     for iz in range(nz + 1):

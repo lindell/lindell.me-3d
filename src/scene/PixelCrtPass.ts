@@ -198,8 +198,8 @@ const SCREEN_OVERLAY_FRAGMENT_SHADER = /* glsl */ `
 
     // Subtle classic CRT barrel curvature — gently bows glass & scanlines without
     // making text lines feel distorted or hard to read.
-    vec2 curveK = vec2(0.035, 0.045);
-    vec2 warpedCentered = centered * (0.985 + curveK * centered.yx * centered.yx);
+    vec2 curveK = vec2(0.024, 0.030);
+    vec2 warpedCentered = centered * (0.990 + curveK * centered.yx * centered.yx);
     vec2 warpedUv = warpedCentered * 0.5 + 0.5;
 
     // Gentle rounded CRT tube corner mask at the extreme bezel corners

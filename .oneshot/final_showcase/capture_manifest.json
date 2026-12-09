@@ -18,7 +18,7 @@
     "cssHeight": 720
   },
   "metrics": {
-    "fps": 59,
+    "fps": 55,
     "drawCalls": 50,
     "triangles": 52808,
     "geometries": 25,

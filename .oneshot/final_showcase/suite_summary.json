@@ -17,7 +17,7 @@
       "fail_keyword_lines": [],
       "script_output_line_count": 8,
       "tail_lines": [
-        "[smoke] Frame stats: mean=131.3 variance=3909.08 is_blank=false",
+        "[smoke] Frame stats: mean=131.32 variance=3940.46 is_blank=false",
         "[smoke] Lifecycle reset GPU check: geometries 25->25, textures 5->5",
         "SMOKE_PASS: Three.js site booted cleanly with active WebGL2 rendering and zero errors."
       ]
