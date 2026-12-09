@@ -1,7 +1,7 @@
 {
   "_sliced_from": "/home/lindell/DevZone/lindell_me_3d/.oneshot/asset_metadata.json",
-  "_included_count": 4,
-  "_master_count": 4,
+  "_included_count": 5,
+  "_master_count": 5,
   "assets": {
     "floating_monolith": {
       "export_path": "public/assets/models/floating_monolith.glb",
@@ -82,6 +82,202 @@
       ],
       "animations": [],
       "warnings": []
+    },
+    "retro_speaker": {
+      "export_path": "public/assets/models/retro_speaker.glb",
+      "glb_bytes": 66696,
+      "forward_axis_three": "+Z",
+      "bounds_yup": {
+        "min": [
+          -0.0825,
+          0.0,
+          -0.0775
+        ],
+        "max": [
+          0.0825,
+          0.275,
+          0.0975
+        ],
+        "size": [
+          0.165,
+          0.275,
+          0.175
+        ]
+      },
+      "total_triangles": 1558,
+      "named_nodes": [
+        "SpeakerBody",
+        "SpeakerDial",
+        "SpeakerLED"
+      ],
+      "materials": [
+        {
+          "name": "Mat_Speaker_Body",
+          "baseColorFactor_linear": [
+            0.47932,
+            0.45641,
+            0.41254,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#B8B4AC",
+          "roughnessFactor": 0.62,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Speaker_Shaded",
+          "baseColorFactor_linear": [
+            0.34191,
+            0.32314,
+            0.28744,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#9E9A92",
+          "roughnessFactor": 0.64,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Speaker_BezelDark",
+          "baseColorFactor_linear": [
+            0.11193,
+            0.10462,
+            0.09306,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#5E5B56",
+          "roughnessFactor": 0.68,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Speaker_Recess",
+          "baseColorFactor_linear": [
+            0.01298,
+            0.00802,
+            0.02217,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#1E1629",
+          "roughnessFactor": 0.75,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Speaker_Foot",
+          "baseColorFactor_linear": [
+            0.04374,
+            0.03955,
+            0.03434,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#3B3834",
+          "roughnessFactor": 0.85,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Speaker_LED",
+          "baseColorFactor_linear": [
+            0.02416,
+            0.00182,
+            0.00402,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#2B060D",
+          "roughnessFactor": 0.2,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            1.0,
+            0.04374,
+            0.10702
+          ],
+          "emissive_srgb_hex": "#FF3B5C",
+          "emissiveStrength": 1.6,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        }
+      ],
+      "animations": [],
+      "warnings": [],
+      "dial_pivot_three": [
+        -0.024,
+        0.064,
+        0.0775
+      ],
+      "led_center_three": [
+        0.046,
+        0.088,
+        0.0785
+      ],
+      "dial_angles_deg": {
+        "off": 145.0,
+        "on": -45.0
+      }
     },
     "retro_workstation": {
       "export_path": "public/assets/models/retro_workstation.glb",

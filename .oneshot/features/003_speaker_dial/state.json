@@ -14,10 +14,10 @@
       "max_w2": 6,
       "spec_path": ".oneshot/features/003_speaker_dial/specs/assets/retro_speaker.md",
       "export_path": "public/assets/models/retro_speaker.glb",
-      "status": "pending",
-      "w1_iters": 0,
-      "w2_iters": 0,
-      "global_iters": 0
+      "status": "passed",
+      "w1_iters": 1,
+      "w2_iters": 1,
+      "global_iters": 1
     }
   ],
   "steps": [
