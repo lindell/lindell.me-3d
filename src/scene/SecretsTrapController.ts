@@ -16,6 +16,7 @@ const DARKENING_END = 2.4;
 const EYES_WARNING_END = 6.8;
 const MOUTH_SWALLOW_END = 8.4;
 const BLACKOUT_END = 9.4;
+const CHOMP_TIME = 8.2;
 const REBOOT_LIFT_DURATION = 0.45;
 
 const BLINK_TIMES = [3.3, 4.6, 5.8] as const;
@@ -35,6 +36,9 @@ interface NodeRestTransform {
 
 export interface SecretsTrapControllerOptions {
   onComplete: () => void;
+  onBlink?: (blinkIndex: number) => void;
+  onMouthSwell?: () => void;
+  onChomp?: () => void;
 }
 
 function clamp01(v: number): number {
@@ -76,6 +80,9 @@ export class SecretsTrapController {
   public readonly voidCamera: THREE.PerspectiveCamera;
 
   private readonly onComplete: () => void;
+  private readonly onBlink?: (blinkIndex: number) => void;
+  private readonly onMouthSwell?: () => void;
+  private readonly onChomp?: () => void;
   private readonly throatLight: THREE.PointLight;
 
   private guardianRoot: THREE.Object3D | null = null;
@@ -103,10 +110,16 @@ export class SecretsTrapController {
   private rebootLiftRemaining = 0;
   private lastWarningOpacity = -1;
   private lastWarningVisible = false;
+  private readonly firedBlinks = [false, false, false];
+  private firedMouthSwell = false;
+  private firedChomp = false;
   private disposed = false;
 
   constructor(opts: SecretsTrapControllerOptions) {
     this.onComplete = opts.onComplete;
+    this.onBlink = opts.onBlink;
+    this.onMouthSwell = opts.onMouthSwell;
+    this.onChomp = opts.onChomp;
 
     this.voidScene = new THREE.Scene();
     this.voidScene.background = new THREE.Color('#05020A');
@@ -297,6 +310,16 @@ export class SecretsTrapController {
     if (this.guardianRoot) {
       this.guardianRoot.visible = false;
     }
+    this.voidCamera.fov = 42;
+    this.voidCamera.updateProjectionMatrix();
+  }
+
+  private resetCueFlags(): void {
+    this.firedBlinks[0] = false;
+    this.firedBlinks[1] = false;
+    this.firedBlinks[2] = false;
+    this.firedMouthSwell = false;
+    this.firedChomp = false;
   }
 
   private setEyeGlow(factor01: number): void {
@@ -414,6 +437,7 @@ export class SecretsTrapController {
     this.phase = 'DARKENING';
     this.elapsed = 0;
     this.rebootLiftRemaining = 0;
+    this.resetCueFlags();
     this.restoreRestPose();
     this.setWarningOverlay(false, 0);
     document.body.classList.add('is-secrets-trap');
@@ -424,6 +448,7 @@ export class SecretsTrapController {
     this.phase = 'IDLE';
     this.elapsed = 0;
     this.rebootLiftRemaining = 0;
+    this.resetCueFlags();
     this.restoreRestPose();
     this.setWarningOverlay(false, 0);
     document.body.classList.remove('is-secrets-trap');
@@ -507,6 +532,12 @@ export class SecretsTrapController {
       const dist = THREE.MathUtils.lerp(startDist, holdDist, driftU);
 
       this.applyEyelidBlink(this.computeBlinkAmount(t));
+      for (let i = 0; i < BLINK_TIMES.length; i++) {
+        if (!this.firedBlinks[i] && t >= BLINK_TIMES[i]) {
+          this.firedBlinks[i] = true;
+          this.onBlink?.(i);
+        }
+      }
 
       this.voidCamera.fov = isMobile ? 62 : 42;
       this.voidCamera.position.set(0, 0.235, dist);
@@ -529,6 +560,15 @@ export class SecretsTrapController {
       this.setJawVisibility(true);
       this.setEyeGlow(1.0);
       this.applyEyelidBlink(0);
+
+      if (!this.firedMouthSwell) {
+        this.firedMouthSwell = true;
+        this.onMouthSwell?.();
+      }
+      if (!this.firedChomp && t >= CHOMP_TIME) {
+        this.firedChomp = true;
+        this.onChomp?.();
+      }
 
       let jawOpen = 1.0;
       if (t < 7.3) {
@@ -580,15 +620,21 @@ export class SecretsTrapController {
     const overshoot = Math.max(0, t - BLACKOUT_END);
     this.phase = 'IDLE';
     this.elapsed = 0;
+    this.resetCueFlags();
     this.restoreRestPose();
     this.setWarningOverlay(false, 0);
     document.body.classList.remove('is-secrets-trap');
-    this.rebootLiftRemaining = Math.max(0, REBOOT_LIFT_DURATION - overshoot);
-    const liftDarkness =
-      this.rebootLiftRemaining > 0
-        ? smoothstep01(this.rebootLiftRemaining / REBOOT_LIFT_DURATION)
-        : 0;
-    pixelPass.setDarkness(liftDarkness, 0.0);
+    if (reduced) {
+      this.rebootLiftRemaining = 0;
+      pixelPass.setDarkness(0.0, 0.0);
+    } else {
+      this.rebootLiftRemaining = Math.max(0, REBOOT_LIFT_DURATION - overshoot);
+      const liftDarkness =
+        this.rebootLiftRemaining > 0
+          ? smoothstep01(this.rebootLiftRemaining / REBOOT_LIFT_DURATION)
+          : 0;
+      pixelPass.setDarkness(liftDarkness, 0.0);
+    }
     this.onComplete();
   }
 

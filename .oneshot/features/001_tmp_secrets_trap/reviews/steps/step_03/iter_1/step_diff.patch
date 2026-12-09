@@ -1,0 +1,1094 @@
+diff --git a/src/audio/VaporwaveAudio.ts b/src/audio/VaporwaveAudio.ts
+index 86efa77..b318dfb 100644
+--- a/src/audio/VaporwaveAudio.ts
++++ b/src/audio/VaporwaveAudio.ts
+@@ -4,7 +4,11 @@ export type AudioCueId =
+   | 'cmd_enter'
+   | 'cmd_error'
+   | 'cam_whoosh'
+-  | 'ui_tick';
++  | 'ui_tick'
++  | 'ominous_drone'
++  | 'ominous_blink_tick'
++  | 'ominous_jaw_swell'
++  | 'ominous_chomp';
+ 
+ const CHORD_FMAJ7 = [174.61, 220.0, 261.63, 329.63];
+ const CHORD_EM7 = [164.81, 196.0, 246.94, 293.66];
+@@ -28,6 +32,19 @@ interface ActivePadGraph {
+   chordTimerId: number;
+ }
+ 
++interface ActiveTrapGraph {
++  masterGain: GainNode;
++  droneEnv: GainNode;
++  droneFilter: BiquadFilterNode;
++  dronePulseGain: GainNode;
++  droneLfo: OscillatorNode;
++  droneLfoGain: GainNode;
++  droneOscs: OscillatorNode[];
++  droneVoiceGains: GainNode[];
++  transientSources: Set<OscillatorNode | AudioBufferSourceNode>;
++  transientNodes: Set<AudioNode>;
++}
++
+ /**
+  * 100% procedural Web Audio API soundscape for lindell.me.
+  * Starts muted by default; lazily unlocks AudioContext on `[AUDIO]` user gesture
+@@ -39,6 +56,7 @@ export class VaporwaveAudio {
+   private whiteNoiseBuffer: AudioBuffer | null = null;
+   private pinkNoiseBuffer: AudioBuffer | null = null;
+   private padGraph: ActivePadGraph | null = null;
++  private trapGraph: ActiveTrapGraph | null = null;
+ 
+   private enabled = false;
+   private disposed = false;
+@@ -77,13 +95,13 @@ export class VaporwaveAudio {
+     try {
+       const ctx = new Ctor();
+       const master = ctx.createGain();
+-      master.gain.setValueAtTime(1.0, ctx.currentTime);
++      master.gain.setValueAtTime(this.enabled ? 1.0 : 0.0, ctx.currentTime);
+       master.connect(ctx.destination);
+ 
+       this.ctx = ctx;
+       this.masterGain = master;
+       this.whiteNoiseBuffer = this.buildWhiteNoiseBuffer(ctx, 0.04);
+-      this.pinkNoiseBuffer = this.buildPinkNoiseBuffer(ctx, 0.5);
++      this.pinkNoiseBuffer = this.buildPinkNoiseBuffer(ctx, 1.6);
+       return ctx;
+     } catch {
+       return null;
+@@ -145,6 +163,7 @@ export class VaporwaveAudio {
+   }
+ 
+   private muteAndSuspend(): void {
++    this.stopOminousSequence();
+     this.stopAmbientPad();
+     if (!this.ctx || !this.masterGain) return;
+     try {
+@@ -464,10 +483,430 @@ export class VaporwaveAudio {
+     }
+   }
+ 
++  private registerTransientTrapNodes(
++    graph: ActiveTrapGraph,
++    sources: Array<OscillatorNode | AudioBufferSourceNode>,
++    nodes: AudioNode[]
++  ): void {
++    for (const src of sources) {
++      graph.transientSources.add(src);
++    }
++    for (const node of nodes) {
++      graph.transientNodes.add(node);
++    }
++    const lastSource = sources[sources.length - 1];
++    if (lastSource) {
++      lastSource.onended = () => {
++        for (const src of sources) {
++          graph.transientSources.delete(src);
++          try {
++            src.disconnect();
++          } catch {
++            // Ignore
++          }
++        }
++        for (const node of nodes) {
++          graph.transientNodes.delete(node);
++          try {
++            node.disconnect();
++          } catch {
++            // Ignore
++          }
++        }
++      };
++    }
++  }
++
++  private teardownTrapGraph(): boolean {
++    const graph = this.trapGraph;
++    if (!graph) return false;
++    this.trapGraph = null;
++
++    try {
++      const now = this.ctx?.currentTime ?? 0;
++      graph.droneEnv.gain.cancelScheduledValues(now);
++      graph.droneFilter.frequency.cancelScheduledValues(now);
++      graph.masterGain.gain.cancelScheduledValues(now);
++    } catch {
++      // Ignore cancellation errors
++    }
++
++    for (const src of graph.transientSources) {
++      try {
++        src.onended = null;
++        src.stop();
++      } catch {
++        // Ignore already-stopped nodes
++      }
++      try {
++        src.disconnect();
++      } catch {
++        // Ignore
++      }
++    }
++    graph.transientSources.clear();
++
++    for (const node of graph.transientNodes) {
++      try {
++        node.disconnect();
++      } catch {
++        // Ignore
++      }
++    }
++    graph.transientNodes.clear();
++
++    try {
++      graph.droneLfo.stop();
++    } catch {
++      // Ignore
++    }
++    try {
++      graph.droneLfo.disconnect();
++      graph.droneLfoGain.disconnect();
++    } catch {
++      // Ignore
++    }
++
++    for (const osc of graph.droneOscs) {
++      try {
++        osc.stop();
++      } catch {
++        // Ignore
++      }
++      try {
++        osc.disconnect();
++      } catch {
++        // Ignore
++      }
++    }
++    for (const vg of graph.droneVoiceGains) {
++      try {
++        vg.disconnect();
++      } catch {
++        // Ignore
++      }
++    }
++
++    try {
++      graph.droneFilter.disconnect();
++      graph.dronePulseGain.disconnect();
++      graph.droneEnv.disconnect();
++      graph.masterGain.disconnect();
++    } catch {
++      // Ignore
++    }
++    return true;
++  }
++
++  /**
++   * Starts the isolated procedural ominous trap score (`ominous_drone`),
++   * lazily unlocking AudioContext without changing the user's `[AUDIO]` state
++   * and smoothly ducking the ambient vaporwave pad if currently active.
++   */
++  public startOminousSequence(): void {
++    if (this.disposed) return;
++    this.teardownTrapGraph();
++
++    const ctx = this.ensureContext();
++    if (!ctx) return;
++
++    try {
++      if (ctx.state === 'suspended') {
++        void ctx.resume().catch(() => {});
++      }
++
++      const now = ctx.currentTime;
++
++      if (this.enabled && this.padGraph) {
++        const padGain = this.padGraph.masterGain.gain;
++        padGain.cancelScheduledValues(now);
++        padGain.setValueAtTime(Math.max(0.0001, padGain.value), now);
++        padGain.exponentialRampToValueAtTime(0.0001, now + 0.6);
++      }
++
++      const trapMaster = ctx.createGain();
++      trapMaster.gain.setValueAtTime(1.0, now);
++      trapMaster.connect(ctx.destination);
++
++      const droneFilter = ctx.createBiquadFilter();
++      droneFilter.type = 'lowpass';
++      droneFilter.Q.setValueAtTime(2.8, now);
++      droneFilter.frequency.setValueAtTime(90, now);
++      droneFilter.frequency.exponentialRampToValueAtTime(380, now + 7.5);
++
++      const dronePulseGain = ctx.createGain();
++      dronePulseGain.gain.setValueAtTime(0.82, now);
++
++      const droneLfo = ctx.createOscillator();
++      droneLfo.type = 'sine';
++      droneLfo.frequency.setValueAtTime(0.65, now);
++
++      const droneLfoGain = ctx.createGain();
++      droneLfoGain.gain.setValueAtTime(0.18, now);
++      droneLfo.connect(droneLfoGain);
++      droneLfoGain.connect(dronePulseGain.gain);
++
++      const droneEnv = ctx.createGain();
++      const dronePeak = dbToGain(-16);
++      droneEnv.gain.setValueAtTime(0.0001, now);
++      droneEnv.gain.exponentialRampToValueAtTime(dronePeak, now + 0.8);
++      droneEnv.gain.setValueAtTime(dronePeak, now + 8.2);
++      droneEnv.gain.exponentialRampToValueAtTime(0.0001, now + 9.2);
++
++      droneFilter.connect(dronePulseGain);
++      dronePulseGain.connect(droneEnv);
++      droneEnv.connect(trapMaster);
++
++      const droneSpecs: Array<{ freq: number; type: OscillatorType; mix: number }> = [
++        { freq: 41.2, type: 'sawtooth', mix: 0.28 },
++        { freq: 43.65, type: 'triangle', mix: 0.38 },
++        { freq: 58.27, type: 'sine', mix: 0.34 },
++      ];
++
++      const droneOscs: OscillatorNode[] = [];
++      const droneVoiceGains: GainNode[] = [];
++      for (const spec of droneSpecs) {
++        const vg = ctx.createGain();
++        vg.gain.setValueAtTime(spec.mix, now);
++
++        const osc = ctx.createOscillator();
++        osc.type = spec.type;
++        osc.frequency.setValueAtTime(spec.freq, now);
++
++        osc.connect(vg);
++        vg.connect(droneFilter);
++        osc.start(now);
++
++        droneOscs.push(osc);
++        droneVoiceGains.push(vg);
++      }
++
++      droneLfo.start(now);
++
++      this.trapGraph = {
++        masterGain: trapMaster,
++        droneEnv,
++        droneFilter,
++        dronePulseGain,
++        droneLfo,
++        droneLfoGain,
++        droneOscs,
++        droneVoiceGains,
++        transientSources: new Set(),
++        transientNodes: new Set(),
++      };
++    } catch {
++      this.teardownTrapGraph();
++    }
++  }
++
++  /**
++   * Triggers the hollow low-mid blink thud (`ominous_blink_tick`) on each eye blink.
++   */
++  public triggerOminousBlinkTick(): void {
++    if (this.disposed || !this.ctx || !this.trapGraph) return;
++
++    try {
++      const ctx = this.ctx;
++      const graph = this.trapGraph;
++      const now = ctx.currentTime;
++      const peak = dbToGain(-18);
++
++      const osc = ctx.createOscillator();
++      osc.type = 'triangle';
++      osc.frequency.setValueAtTime(110, now);
++      osc.frequency.exponentialRampToValueAtTime(55, now + 0.065);
++
++      const filter = ctx.createBiquadFilter();
++      filter.type = 'lowpass';
++      filter.frequency.setValueAtTime(420, now);
++      filter.Q.setValueAtTime(2.2, now);
++
++      const env = ctx.createGain();
++      env.gain.setValueAtTime(0.0001, now);
++      env.gain.linearRampToValueAtTime(peak, now + 0.004);
++      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
++
++      osc.connect(filter);
++      filter.connect(env);
++      env.connect(graph.masterGain);
++
++      this.registerTransientTrapNodes(graph, [osc], [filter, env]);
++      osc.start(now);
++      osc.stop(now + 0.07);
++    } catch {
++      // Ignore synthesis errors
++    }
++  }
++
++  /**
++   * Triggers the rising dissonant brass cluster + pink-noise void rush (`ominous_jaw_swell`).
++   */
++  public triggerOminousMouthSwell(): void {
++    if (this.disposed || !this.ctx || !this.trapGraph || !this.pinkNoiseBuffer) return;
++
++    try {
++      const ctx = this.ctx;
++      const graph = this.trapGraph;
++      const now = ctx.currentTime;
++      const peak = dbToGain(-11);
++
++      const brassFilter = ctx.createBiquadFilter();
++      brassFilter.type = 'lowpass';
++      brassFilter.Q.setValueAtTime(2.0, now);
++      brassFilter.frequency.setValueAtTime(180, now);
++      brassFilter.frequency.exponentialRampToValueAtTime(1400, now + 1.4);
++
++      const brassEnv = ctx.createGain();
++      brassEnv.gain.setValueAtTime(0.0001, now);
++      brassEnv.gain.exponentialRampToValueAtTime(peak * 0.72, now + 1.36);
++      brassEnv.gain.exponentialRampToValueAtTime(0.0001, now + 1.48);
++
++      brassFilter.connect(brassEnv);
++      brassEnv.connect(graph.masterGain);
++
++      const freqs = [82.4, 87.3, 116.5];
++      const brassOscs: OscillatorNode[] = [];
++      const brassNodes: AudioNode[] = [brassFilter, brassEnv];
++      for (const f of freqs) {
++        const vg = ctx.createGain();
++        vg.gain.setValueAtTime(0.33, now);
++        const osc = ctx.createOscillator();
++        osc.type = 'sawtooth';
++        osc.frequency.setValueAtTime(f, now);
++        osc.connect(vg);
++        vg.connect(brassFilter);
++        brassOscs.push(osc);
++        brassNodes.push(vg);
++      }
++
++      const noise = ctx.createBufferSource();
++      noise.buffer = this.pinkNoiseBuffer;
++
++      const noiseFilter = ctx.createBiquadFilter();
++      noiseFilter.type = 'lowpass';
++      noiseFilter.Q.setValueAtTime(1.4, now);
++      noiseFilter.frequency.setValueAtTime(200, now);
++      noiseFilter.frequency.exponentialRampToValueAtTime(1600, now + 1.4);
++
++      const noiseEnv = ctx.createGain();
++      noiseEnv.gain.setValueAtTime(0.0001, now);
++      noiseEnv.gain.exponentialRampToValueAtTime(peak * 0.55, now + 1.36);
++      noiseEnv.gain.exponentialRampToValueAtTime(0.0001, now + 1.48);
++
++      noise.connect(noiseFilter);
++      noiseFilter.connect(noiseEnv);
++      noiseEnv.connect(graph.masterGain);
++
++      this.registerTransientTrapNodes(
++        graph,
++        [...brassOscs, noise],
++        [...brassNodes, noiseFilter, noiseEnv]
++      );
++
++      for (const osc of brassOscs) {
++        osc.start(now);
++        osc.stop(now + 1.5);
++      }
++      noise.start(now);
++      noise.stop(now + 1.5);
++    } catch {
++      // Ignore synthesis errors
++    }
++  }
++
++  /**
++   * Triggers the visceral jaw-snap sub-boom + low-passed crunch noise (`ominous_chomp`)
++   * and fades the underlying drone smoothly into blackout silence.
++   */
++  public triggerOminousChomp(): void {
++    if (this.disposed || !this.ctx || !this.trapGraph || !this.pinkNoiseBuffer) return;
++
++    try {
++      const ctx = this.ctx;
++      const graph = this.trapGraph;
++      const now = ctx.currentTime;
++      const peak = dbToGain(-8);
++
++      // Cut/fade active drone smoothly into tense BLACKOUT silence
++      const droneGain = graph.droneEnv.gain;
++      droneGain.cancelScheduledValues(now);
++      droneGain.setValueAtTime(Math.max(0.0001, droneGain.value), now);
++      droneGain.exponentialRampToValueAtTime(0.0001, now + 0.14);
++
++      const sub = ctx.createOscillator();
++      sub.type = 'sine';
++      sub.frequency.setValueAtTime(95, now);
++      sub.frequency.exponentialRampToValueAtTime(28, now + 0.34);
++
++      const subEnv = ctx.createGain();
++      subEnv.gain.setValueAtTime(0.0001, now);
++      subEnv.gain.linearRampToValueAtTime(peak * 0.85, now + 0.006);
++      subEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
++
++      sub.connect(subEnv);
++      subEnv.connect(graph.masterGain);
++
++      const noise = ctx.createBufferSource();
++      noise.buffer = this.pinkNoiseBuffer;
++
++      const noiseFilter = ctx.createBiquadFilter();
++      noiseFilter.type = 'lowpass';
++      noiseFilter.frequency.setValueAtTime(500, now);
++      noiseFilter.Q.setValueAtTime(1.2, now);
++
++      const noiseEnv = ctx.createGain();
++      noiseEnv.gain.setValueAtTime(0.0001, now);
++      noiseEnv.gain.linearRampToValueAtTime(peak * 0.65, now + 0.004);
++      noiseEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
++
++      noise.connect(noiseFilter);
++      noiseFilter.connect(noiseEnv);
++      noiseEnv.connect(graph.masterGain);
++
++      this.registerTransientTrapNodes(
++        graph,
++        [sub, noise],
++        [subEnv, noiseFilter, noiseEnv]
++      );
++
++      sub.start(now);
++      sub.stop(now + 0.43);
++      noise.start(now);
++      noise.stop(now + 0.43);
++    } catch {
++      // Ignore synthesis errors
++    }
++  }
++
++  /**
++   * Immediately stops and disconnects all active trap audio nodes, restoring the ambient pad
++   * if `[AUDIO]` is enabled or cleanly suspending `AudioContext` if muted.
++   */
++  public stopOminousSequence(): void {
++    const hadTrap = this.teardownTrapGraph();
++    if (!hadTrap || !this.ctx || this.disposed) return;
++
++    try {
++      if (this.enabled && this.padGraph) {
++        const now = this.ctx.currentTime;
++        const padGain = this.padGraph.masterGain.gain;
++        padGain.cancelScheduledValues(now);
++        padGain.setValueAtTime(Math.max(0.0001, padGain.value), now);
++        padGain.exponentialRampToValueAtTime(dbToGain(-24), now + 0.65);
++      } else if (!this.enabled && this.ctx.state === 'running') {
++        void this.ctx.suspend().catch(() => {});
++      }
++    } catch {
++      // Ignore restore/suspend errors
++    }
++  }
++
+   public dispose(): void {
+     if (this.disposed) return;
+     this.disposed = true;
+     this.enabled = false;
++    this.teardownTrapGraph();
+     this.stopAmbientPad();
+ 
+     if (this.masterGain) {
+diff --git a/src/scene/SecretsTrapController.ts b/src/scene/SecretsTrapController.ts
+index 17a16e3..b5e363b 100644
+--- a/src/scene/SecretsTrapController.ts
++++ b/src/scene/SecretsTrapController.ts
+@@ -16,6 +16,7 @@ const DARKENING_END = 2.4;
+ const EYES_WARNING_END = 6.8;
+ const MOUTH_SWALLOW_END = 8.4;
+ const BLACKOUT_END = 9.4;
++const CHOMP_TIME = 8.2;
+ const REBOOT_LIFT_DURATION = 0.45;
+ 
+ const BLINK_TIMES = [3.3, 4.6, 5.8] as const;
+@@ -35,6 +36,9 @@ interface NodeRestTransform {
+ 
+ export interface SecretsTrapControllerOptions {
+   onComplete: () => void;
++  onBlink?: (blinkIndex: number) => void;
++  onMouthSwell?: () => void;
++  onChomp?: () => void;
+ }
+ 
+ function clamp01(v: number): number {
+@@ -76,6 +80,9 @@ export class SecretsTrapController {
+   public readonly voidCamera: THREE.PerspectiveCamera;
+ 
+   private readonly onComplete: () => void;
++  private readonly onBlink?: (blinkIndex: number) => void;
++  private readonly onMouthSwell?: () => void;
++  private readonly onChomp?: () => void;
+   private readonly throatLight: THREE.PointLight;
+ 
+   private guardianRoot: THREE.Object3D | null = null;
+@@ -103,10 +110,16 @@ export class SecretsTrapController {
+   private rebootLiftRemaining = 0;
+   private lastWarningOpacity = -1;
+   private lastWarningVisible = false;
++  private readonly firedBlinks = [false, false, false];
++  private firedMouthSwell = false;
++  private firedChomp = false;
+   private disposed = false;
+ 
+   constructor(opts: SecretsTrapControllerOptions) {
+     this.onComplete = opts.onComplete;
++    this.onBlink = opts.onBlink;
++    this.onMouthSwell = opts.onMouthSwell;
++    this.onChomp = opts.onChomp;
+ 
+     this.voidScene = new THREE.Scene();
+     this.voidScene.background = new THREE.Color('#05020A');
+@@ -297,6 +310,16 @@ export class SecretsTrapController {
+     if (this.guardianRoot) {
+       this.guardianRoot.visible = false;
+     }
++    this.voidCamera.fov = 42;
++    this.voidCamera.updateProjectionMatrix();
++  }
++
++  private resetCueFlags(): void {
++    this.firedBlinks[0] = false;
++    this.firedBlinks[1] = false;
++    this.firedBlinks[2] = false;
++    this.firedMouthSwell = false;
++    this.firedChomp = false;
+   }
+ 
+   private setEyeGlow(factor01: number): void {
+@@ -414,6 +437,7 @@ export class SecretsTrapController {
+     this.phase = 'DARKENING';
+     this.elapsed = 0;
+     this.rebootLiftRemaining = 0;
++    this.resetCueFlags();
+     this.restoreRestPose();
+     this.setWarningOverlay(false, 0);
+     document.body.classList.add('is-secrets-trap');
+@@ -424,6 +448,7 @@ export class SecretsTrapController {
+     this.phase = 'IDLE';
+     this.elapsed = 0;
+     this.rebootLiftRemaining = 0;
++    this.resetCueFlags();
+     this.restoreRestPose();
+     this.setWarningOverlay(false, 0);
+     document.body.classList.remove('is-secrets-trap');
+@@ -507,6 +532,12 @@ export class SecretsTrapController {
+       const dist = THREE.MathUtils.lerp(startDist, holdDist, driftU);
+ 
+       this.applyEyelidBlink(this.computeBlinkAmount(t));
++      for (let i = 0; i < BLINK_TIMES.length; i++) {
++        if (!this.firedBlinks[i] && t >= BLINK_TIMES[i]) {
++          this.firedBlinks[i] = true;
++          this.onBlink?.(i);
++        }
++      }
+ 
+       this.voidCamera.fov = isMobile ? 62 : 42;
+       this.voidCamera.position.set(0, 0.235, dist);
+@@ -530,6 +561,15 @@ export class SecretsTrapController {
+       this.setEyeGlow(1.0);
+       this.applyEyelidBlink(0);
+ 
++      if (!this.firedMouthSwell) {
++        this.firedMouthSwell = true;
++        this.onMouthSwell?.();
++      }
++      if (!this.firedChomp && t >= CHOMP_TIME) {
++        this.firedChomp = true;
++        this.onChomp?.();
++      }
++
+       let jawOpen = 1.0;
+       if (t < 7.3) {
+         jawOpen = easeOutCubic((t - EYES_WARNING_END) / 0.5);
+@@ -580,15 +620,21 @@ export class SecretsTrapController {
+     const overshoot = Math.max(0, t - BLACKOUT_END);
+     this.phase = 'IDLE';
+     this.elapsed = 0;
++    this.resetCueFlags();
+     this.restoreRestPose();
+     this.setWarningOverlay(false, 0);
+     document.body.classList.remove('is-secrets-trap');
+-    this.rebootLiftRemaining = Math.max(0, REBOOT_LIFT_DURATION - overshoot);
+-    const liftDarkness =
+-      this.rebootLiftRemaining > 0
+-        ? smoothstep01(this.rebootLiftRemaining / REBOOT_LIFT_DURATION)
+-        : 0;
+-    pixelPass.setDarkness(liftDarkness, 0.0);
++    if (reduced) {
++      this.rebootLiftRemaining = 0;
++      pixelPass.setDarkness(0.0, 0.0);
++    } else {
++      this.rebootLiftRemaining = Math.max(0, REBOOT_LIFT_DURATION - overshoot);
++      const liftDarkness =
++        this.rebootLiftRemaining > 0
++          ? smoothstep01(this.rebootLiftRemaining / REBOOT_LIFT_DURATION)
++          : 0;
++      pixelPass.setDarkness(liftDarkness, 0.0);
++    }
+     this.onComplete();
+   }
+ 
+diff --git a/src/scene/VaporwaveScene.ts b/src/scene/VaporwaveScene.ts
+index 2a11e6d..aa3de23 100644
+--- a/src/scene/VaporwaveScene.ts
++++ b/src/scene/VaporwaveScene.ts
+@@ -221,6 +221,9 @@ export class VaporwaveScene {
+     this.audio = new VaporwaveAudio();
+     this.secretsTrap = new SecretsTrapController({
+       onComplete: () => this.onSecretsTrapComplete(),
++      onBlink: () => this.audio.triggerOminousBlinkTick(),
++      onMouthSwell: () => this.audio.triggerOminousMouthSwell(),
++      onChomp: () => this.audio.triggerOminousChomp(),
+     });
+ 
+     this.virtualFs = new VirtualFs();
+@@ -706,19 +709,24 @@ export class VaporwaveScene {
+   }
+ 
+   public startSecretsTrap(): void {
+-    if (this.secretsTrap.isActive()) return;
++    if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') return;
++    if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === 'BUTTON') {
++      document.activeElement.blur();
++    }
+     this.helpOpen = false;
+     this.floatingCvView.setVisible(false, true);
+     this.raycastController.resetCursor();
+     this.cameraRig.snapToView('terminal');
+     this.cameraRig.setSecretsTrapActive(true);
+     this.secretsTrap.start();
++    this.audio.startOminousSequence();
+     this.stateChangeListener?.();
+   }
+ 
+   public abortSecretsTrap(): void {
+     if (!this.secretsTrap.isActive() && this.cameraRig.getMode() !== 'SECRETS_TRAP') return;
+     this.secretsTrap.abort(this.pixelPass);
++    this.audio.stopOminousSequence();
+     this.cameraRig.snapToView('terminal');
+     this.terminalRenderer.appendLines([[{ text: '[CONNECTION ABORTED]', color: 'error' }]]);
+     this.terminalRenderer.renderIfDirty();
+@@ -728,6 +736,7 @@ export class VaporwaveScene {
+   }
+ 
+   private onSecretsTrapComplete(): void {
++    this.audio.stopOminousSequence();
+     this.terminalRenderer.appendLines([
+       [
+         { text: '[CONNECTION RESET BY GUARDIAN] ', color: 'error' },
+@@ -778,6 +787,9 @@ export class VaporwaveScene {
+     } else if (event.type === 'reboot') {
+       this.startRebootSwoop();
+     } else if (event.type === 'secrets_trap') {
++      if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') {
++        return;
++      }
+       this.startSecretsTrap();
+     } else if (event.type === 'open_url') {
+       this.triggerExternalOpen(event.url);
+@@ -788,6 +800,9 @@ export class VaporwaveScene {
+   }
+ 
+   private executeInteractiveCommand(rawCommand: string, pushToHistory: boolean): string {
++    if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') {
++      return '';
++    }
+     const promptBefore = this.getPromptPrefix();
+     const trimmed = rawCommand.trim();
+ 
+@@ -996,6 +1011,7 @@ export class VaporwaveScene {
+     }
+     if (this.secretsTrap.isActive()) {
+       this.secretsTrap.reset(this.pixelPass);
++      this.audio.stopOminousSequence();
+     }
+     const viewName = name as ViewName;
+     this.applyCameraPreset(viewName);
+@@ -1019,6 +1035,7 @@ export class VaporwaveScene {
+ 
+   public reset(): void {
+     this.secretsTrap.reset(this.pixelPass);
++    this.audio.stopOminousSequence();
+     this.elapsedSeconds = 0;
+     this.lastAmbientElapsed = 0;
+     this.keyboardDipOffset = 0;
+diff --git a/tests/test_feat_001_tmp_secrets_trap.mjs b/tests/test_feat_001_tmp_secrets_trap.mjs
+index be216d5..4ba88a1 100644
+--- a/tests/test_feat_001_tmp_secrets_trap.mjs
++++ b/tests/test_feat_001_tmp_secrets_trap.mjs
+@@ -42,7 +42,9 @@ try {
+     const b = window.__ONESHOT__;
+     const views = b.getViews();
+     const state = b.getState();
+-    const helpChips = document.querySelectorAll('#help-drawer .help-chip').length;
++    const helpChipCmds = [...document.querySelectorAll('#help-drawer .help-chip')].map(
++      (el) => el.getAttribute('data-cmd') || ''
++    );
+     const lsTmp = b.runCommand('ls /tmp');
+     b.runCommand('cd /tmp');
+     const lsCwd = b.runCommand('ls');
+@@ -50,7 +52,8 @@ try {
+     return {
+       views,
+       audioEnabled: state.audioEnabled,
+-      helpChips,
++      helpChips: helpChipCmds.length,
++      helpChipCmds,
+       lsTmp,
+       lsCwd,
+       loadedAssets: b.getMetrics().loadedAssets,
+@@ -59,6 +62,11 @@ try {
+   assert.deepEqual(guardrails.views, ['intro_start', 'terminal', 'cv_view', 'orbit']);
+   assert.equal(guardrails.audioEnabled, false);
+   assert.equal(guardrails.helpChips, 12);
++  assert.equal(
++    guardrails.helpChipCmds.some((c) => c.includes('secrets')),
++    false,
++    'secrets.txt must NOT appear in #help-drawer'
++  );
+   assert.ok(guardrails.lsTmp.includes('secrets.txt'), `Expected secrets.txt in ls /tmp, got: ${guardrails.lsTmp}`);
+   assert.ok(guardrails.lsCwd.includes('secrets.txt'), `Expected secrets.txt in cd /tmp && ls, got: ${guardrails.lsCwd}`);
+   assert.ok(guardrails.loadedAssets.includes('secrets_guardian'));
+@@ -140,6 +148,47 @@ try {
+   const baselineFull = await sampleRegionStats(0.05, 0.05, 0.95, 0.95, 20, 12);
+   assert.ok(baselineFull && baselineFull.meanLum > 0.15, `Expected bright baseline scene, got ${JSON.stringify(baselineFull)}`);
+ 
++  // Typing helper for real key events
++  const typeText = async (text) => {
++    for (const ch of text) {
++      if (ch === '/') {
++        await browser.send('Input.dispatchKeyEvent', {
++          type: 'keyDown',
++          key: '/',
++          code: 'Slash',
++          windowsVirtualKeyCode: 191,
++          nativeVirtualKeyCode: 191,
++          text: '/',
++        });
++        await browser.send('Input.dispatchKeyEvent', {
++          type: 'keyUp',
++          key: '/',
++          code: 'Slash',
++          windowsVirtualKeyCode: 191,
++          nativeVirtualKeyCode: 191,
++        });
++      } else if (ch === '.') {
++        await browser.send('Input.dispatchKeyEvent', {
++          type: 'keyDown',
++          key: '.',
++          code: 'Period',
++          windowsVirtualKeyCode: 190,
++          nativeVirtualKeyCode: 190,
++          text: '.',
++        });
++        await browser.send('Input.dispatchKeyEvent', {
++          type: 'keyUp',
++          key: '.',
++          code: 'Period',
++          windowsVirtualKeyCode: 190,
++          nativeVirtualKeyCode: 190,
++        });
++      } else {
++        await browser.pressKey(ch, { holdMs: 12 });
++      }
++    }
++  };
++
+   // 3. Real keyboard typing `cat /tmp/secrets.txt` + Enter triggers SECRETS_TRAP
+   await browser.evaluate(() => {
+     window.__testEvents = [];
+@@ -147,43 +196,7 @@ try {
+     window.__ONESHOT__.setDeterministic(false);
+   });
+   await browser.click(640, 360);
+-  for (const ch of 'cat /tmp/secrets.txt') {
+-    if (ch === '/') {
+-      await browser.send('Input.dispatchKeyEvent', {
+-        type: 'keyDown',
+-        key: '/',
+-        code: 'Slash',
+-        windowsVirtualKeyCode: 191,
+-        nativeVirtualKeyCode: 191,
+-        text: '/',
+-      });
+-      await browser.send('Input.dispatchKeyEvent', {
+-        type: 'keyUp',
+-        key: '/',
+-        code: 'Slash',
+-        windowsVirtualKeyCode: 191,
+-        nativeVirtualKeyCode: 191,
+-      });
+-    } else if (ch === '.') {
+-      await browser.send('Input.dispatchKeyEvent', {
+-        type: 'keyDown',
+-        key: '.',
+-        code: 'Period',
+-        windowsVirtualKeyCode: 190,
+-        nativeVirtualKeyCode: 190,
+-        text: '.',
+-      });
+-      await browser.send('Input.dispatchKeyEvent', {
+-        type: 'keyUp',
+-        key: '.',
+-        code: 'Period',
+-        windowsVirtualKeyCode: 190,
+-        nativeVirtualKeyCode: 190,
+-      });
+-    } else {
+-      await browser.pressKey(ch, { holdMs: 12 });
+-    }
+-  }
++  await typeText('cat /tmp/secrets.txt');
+   await browser.pressKey('Enter', { holdMs: 20 });
+ 
+   const afterTrigger = await browser.evaluate(() => {
+@@ -203,15 +216,49 @@ try {
+   assert.ok(afterTrigger.events.some((e) => e.type === 'secrets_trap'));
+   assert.ok(afterTrigger.termText.includes('[ACCESSING /tmp/secrets.txt...]'));
+ 
+-  // Typing during SECRETS_TRAP must be locked
++  // Typing during SECRETS_TRAP must be locked & re-triggering while active must be a no-op
+   await browser.pressKey('l', { holdMs: 10 });
+   await browser.pressKey('s', { holdMs: 10 });
+-  const termAfterLockedKeys = await browser.evaluate(() => window.__ONESHOT__.getTerminalText());
+-  assert.equal(termAfterLockedKeys, afterTrigger.termText, 'Typing must be locked during SECRETS_TRAP');
++  const retriggerCheck = await browser.evaluate(() => {
++    window.__testEvents = [];
++    window.__ONESHOT__.step(0.5);
++    const beforeTime = window.__ONESHOT__.getState().secretsTrapTime;
++    window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
++    window.__ONESHOT__.runCommand('open /tmp/secrets.txt');
++    return {
++      beforeTime,
++      stateAfter: window.__ONESHOT__.getState(),
++      eventsAfter: window.__testEvents,
++      termText: window.__ONESHOT__.getTerminalText(),
++    };
++  });
++  assert.equal(retriggerCheck.termText, afterTrigger.termText, 'Typing & commands must be locked during SECRETS_TRAP');
++  assert.equal(retriggerCheck.stateAfter.mode, 'SECRETS_TRAP');
++  assert.equal(retriggerCheck.stateAfter.secretsTrapTime, retriggerCheck.beforeTime);
++  assert.equal(retriggerCheck.eventsAfter.length, 0, 'Re-triggering while in SECRETS_TRAP must be a safe no-op');
++
++  // Relative `cd /tmp` then real typing `cat secrets.txt` triggers trap
++  await browser.evaluate(() => {
++    window.__testEvents = [];
++    window.__ONESHOT__.reset();
++    window.__ONESHOT__.setDeterministic(false);
++  });
++  await browser.click(640, 360);
++  await typeText('cd /tmp');
++  await browser.pressKey('Enter', { holdMs: 16 });
++  await typeText('cat secrets.txt');
++  await browser.pressKey('Enter', { holdMs: 20 });
++  const afterRelTrigger = await browser.evaluate(() => ({
++    state: window.__ONESHOT__.getState(),
++    events: window.__testEvents,
++  }));
++  assert.equal(afterRelTrigger.state.mode, 'SECRETS_TRAP');
++  assert.ok(afterRelTrigger.events.some((e) => e.type === 'secrets_trap'));
+ 
+   // Also verify `open /tmp/secrets.txt` triggers cleanly from reset
+   await browser.evaluate(() => {
+     window.__testEvents = [];
++    window.__ONESHOT__.setDeterministic(true);
+     window.__ONESHOT__.reset();
+     window.__ONESHOT__.runCommand('open /tmp/secrets.txt');
+   });
+@@ -276,6 +323,8 @@ try {
+   }));
+   assert.equal(textGone.state.secretsTrapPhase, 'EYES_WARNING');
+   assert.equal(textGone.layerOpacity, 0);
++  const eyeBoxStillBright = await sampleRegionStats(0.32, 0.34, 0.68, 0.54, 24, 14);
++  assert.ok(eyeBoxStillBright.amberRedCount >= 8, `Expected eyes still glowing at t=6.55s, got ${JSON.stringify(eyeBoxStillBright)}`);
+ 
+   // Step to t = 7.45s (+0.90s): MOUTH_SWALLOW climax
+   await browser.evaluate(() => window.__ONESHOT__.step(0.9));
+@@ -322,27 +371,115 @@ try {
+   assert.ok(postReboot.termText.includes('CONNECTION RESET BY GUARDIAN'));
+   assert.equal(postReboot.focused, true);
+ 
+-  // 5. Escape mid-trap aborts cleanly back to TERMINAL
++  // 4b. Verify [AUDIO] enabled state is preserved across full trap + cue sequence + auto-reboot
+   await browser.evaluate(() => {
++    window.__ONESHOT__.setDeterministic(false);
+     window.__ONESHOT__.reset();
++  });
++  await browser.clickSelector('[data-action="audio"]');
++  const audioBeforeTrap = await browser.evaluate(() => ({
++    audioEnabled: window.__ONESHOT__.getState().audioEnabled,
++    pressed: document.querySelector('[data-action="audio"]')?.getAttribute('aria-pressed'),
++  }));
++  assert.equal(audioBeforeTrap.audioEnabled, true);
++  assert.equal(audioBeforeTrap.pressed, 'true');
++
++  await browser.evaluate(() => {
++    window.__ONESHOT__.setDeterministic(true);
+     window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
+-    window.__ONESHOT__.step(3.8);
+-    window.__ONESHOT__.setDeterministic(false);
++    // Step through every cue milestone (drone, blinks, mouth swell, chomp, blackout, reboot)
++    const steps = [1.2, 2.2, 1.3, 1.2, 1.0, 1.4, 0.4, 1.0, 1.5];
++    for (const dt of steps) {
++      window.__ONESHOT__.step(dt);
++    }
+   });
+-  await browser.pressKey('Escape');
+-  const afterEsc = await browser.evaluate(() => ({
++  const audioAfterTrap = await browser.evaluate(() => ({
+     state: window.__ONESHOT__.getState(),
+-    hasBodyClass: document.body.classList.contains('is-secrets-trap'),
+-    termText: window.__ONESHOT__.getTerminalText(),
+-    focused: document.activeElement === document.getElementById('terminal-input'),
++    pressed: document.querySelector('[data-action="audio"]')?.getAttribute('aria-pressed'),
+   }));
+-  assert.equal(afterEsc.state.mode, 'TERMINAL');
+-  assert.equal(afterEsc.state.secretsTrapPhase, 'IDLE');
+-  assert.equal(afterEsc.hasBodyClass, false);
+-  assert.ok(afterEsc.termText.includes('[CONNECTION ABORTED]'));
+-  assert.equal(afterEsc.focused, true);
++  assert.equal(audioAfterTrap.state.mode, 'TERMINAL');
++  assert.equal(audioAfterTrap.state.secretsTrapPhase, 'IDLE');
++  assert.equal(audioAfterTrap.state.audioEnabled, true, 'audioEnabled: true must remain true after auto-reboot');
++  assert.equal(audioAfterTrap.pressed, 'true');
++
++  // Toggle audio back off via HUD pill for remaining checks
++  await browser.evaluate(() => window.__ONESHOT__.setDeterministic(false));
++  await browser.clickSelector('[data-action="audio"]');
++
++  // 5. Triggering from CV_VIEW & ORBIT dismisses overlays/controls; Escape aborts cleanly across sub-phases
++  await browser.evaluate(() => {
++    window.__ONESHOT__.setDeterministic(true);
++    window.__ONESHOT__.reset();
++    window.__ONESHOT__.setView('cv_view');
++  });
++  const fromCv = await browser.evaluate(() => {
++    const before = window.__ONESHOT__.getState();
++    window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
++    const after = window.__ONESHOT__.getState();
++    return { before, after };
++  });
++  assert.equal(fromCv.before.mode, 'CV_VIEW');
++  assert.equal(fromCv.before.cvVisible, true);
++  assert.equal(fromCv.after.mode, 'SECRETS_TRAP');
++  assert.equal(fromCv.after.cvVisible, false, 'CV overlay must immediately hide when trap starts');
++  assert.equal(fromCv.after.secretsTrapPhase, 'DARKENING');
++
++  // Trigger from ORBIT with help drawer open
++  await browser.evaluate(() => {
++    window.__ONESHOT__.reset();
++    window.__ONESHOT__.setView('orbit');
++    window.__ONESHOT__.setDeterministic(false);
++  });
++  await browser.clickSelector('[data-action="help"]');
++  const fromOrbit = await browser.evaluate(() => {
++    const before = window.__ONESHOT__.getState();
++    window.__ONESHOT__.setDeterministic(true);
++    window.__ONESHOT__.runCommand('open /tmp/secrets.txt');
++    const after = window.__ONESHOT__.getState();
++    return { before, after };
++  });
++  assert.equal(fromOrbit.before.mode, 'ORBIT');
++  assert.equal(fromOrbit.before.helpOpen, true);
++  assert.equal(fromOrbit.after.mode, 'SECRETS_TRAP');
++  assert.equal(fromOrbit.after.helpOpen, false);
++  assert.equal(fromOrbit.after.secretsTrapPhase, 'DARKENING');
++
++  // Escape mid-trap across all 4 sub-phases restores TERMINAL + luminance cleanly
++  for (const [stepSec, expectedPhase] of [
++    [1.0, 'DARKENING'],
++    [3.8, 'EYES_WARNING'],
++    [7.4, 'MOUTH_SWALLOW'],
++    [8.6, 'BLACKOUT'],
++  ]) {
++    await browser.evaluate((dt) => {
++      window.__ONESHOT__.setDeterministic(true);
++      window.__ONESHOT__.reset();
++      window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
++      window.__ONESHOT__.step(dt);
++    }, stepSec);
++    const midPhase = await browser.evaluate(() => window.__ONESHOT__.getState().secretsTrapPhase);
++    assert.equal(midPhase, expectedPhase);
++    await browser.evaluate(() => window.__ONESHOT__.setDeterministic(false));
++    await browser.pressKey('Escape');
++    const afterEsc = await browser.evaluate(() => ({
++      state: window.__ONESHOT__.getState(),
++      hasBodyClass: document.body.classList.contains('is-secrets-trap'),
++      termText: window.__ONESHOT__.getTerminalText(),
++      focused: document.activeElement === document.getElementById('terminal-input'),
++    }));
++    const restoredStats = await sampleRegionStats(0.05, 0.05, 0.95, 0.95, 14, 10);
++    assert.equal(afterEsc.state.mode, 'TERMINAL');
++    assert.equal(afterEsc.state.secretsTrapPhase, 'IDLE');
++    assert.equal(afterEsc.hasBodyClass, false);
++    assert.ok(afterEsc.termText.includes('[CONNECTION ABORTED]'));
++    assert.equal(afterEsc.focused, true);
++    assert.ok(
++      restoredStats.meanLum > 0.15,
++      `Expected bright restored luminance after Escape from ${expectedPhase}, got ${restoredStats.meanLum}`
++    );
++  }
+ 
+-  // 6. prefers-reduced-motion: reduce completes without swoop/shake
++  // 6. prefers-reduced-motion: reduce completes without swoop/shake and snaps cleanly at t >= 9.4s
+   await browser.send('Emulation.setEmulatedMedia', {
+     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+   });
+@@ -353,8 +490,10 @@ try {
+     window.__ONESHOT__.step(9.5);
+   });
+   const reducedPost = await browser.evaluate(() => window.__ONESHOT__.getState());
++  const reducedStats = await sampleRegionStats(0.05, 0.05, 0.95, 0.95, 14, 10);
+   assert.equal(reducedPost.secretsTrapPhase, 'IDLE');
+   assert.equal(reducedPost.mode, 'TERMINAL', 'Reduced motion should snap straight to TERMINAL without swoop');
++  assert.ok(reducedStats.meanLum > 0.15, 'Reduced motion should snap darkness straight to 0 at t >= 9.4s');
+   await browser.send('Emulation.setEmulatedMedia', {
+     features: [{ name: 'prefers-reduced-motion', value: '' }],
+   });
+@@ -394,6 +533,37 @@ try {
+   assert.equal(mobileMouth.state.secretsTrapPhase, 'MOUTH_SWALLOW');
+   assert.equal(mobileMouth.overflowX, false);
+ 
++  // Mid-trap resize (desktop -> mobile -> desktop during active EYES_WARNING)
++  await browser.setViewport(1280, 720, 1, false);
++  await browser.evaluate(() => {
++    window.__ONESHOT__.setDeterministic(true);
++    window.__ONESHOT__.reset();
++    window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
++    window.__ONESHOT__.step(4.0);
++  });
++  await browser.setViewport(390, 844, 2, true);
++  await new Promise((r) => setTimeout(r, 120));
++  const midResizeMobile = await browser.evaluate(() => {
++    const canvas = document.getElementById('secrets-warning-canvas');
++    const r = canvas.getBoundingClientRect();
++    return {
++      state: window.__ONESHOT__.getState(),
++      overflowX: document.documentElement.scrollWidth > window.innerWidth,
++      rect: { left: r.left, right: r.right, width: r.width, bottom: r.bottom },
++    };
++  });
++  assert.equal(midResizeMobile.state.secretsTrapPhase, 'EYES_WARNING');
++  assert.equal(midResizeMobile.overflowX, false);
++  assert.ok(midResizeMobile.rect.left >= 0 && midResizeMobile.rect.right <= 390 && midResizeMobile.rect.width < 390 * 0.9);
++  await browser.setViewport(1280, 720, 1, false);
++  await new Promise((r) => setTimeout(r, 120));
++  const midResizeDesktop = await browser.evaluate(() => ({
++    state: window.__ONESHOT__.getState(),
++    overflowX: document.documentElement.scrollWidth > window.innerWidth,
++  }));
++  assert.equal(midResizeDesktop.state.secretsTrapPhase, 'EYES_WARNING');
++  assert.equal(midResizeDesktop.overflowX, false);
++
+   // 8. GPU memory leak check across 3 full trap + reset() cycles
+   await browser.setViewport(1280, 720, 1, false);
+   const leakCheck = await browser.evaluate(() => {

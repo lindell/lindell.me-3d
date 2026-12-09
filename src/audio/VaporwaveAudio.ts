@@ -4,7 +4,11 @@ export type AudioCueId =
   | 'cmd_enter'
   | 'cmd_error'
   | 'cam_whoosh'
-  | 'ui_tick';
+  | 'ui_tick'
+  | 'ominous_drone'
+  | 'ominous_blink_tick'
+  | 'ominous_jaw_swell'
+  | 'ominous_chomp';
 
 const CHORD_FMAJ7 = [174.61, 220.0, 261.63, 329.63];
 const CHORD_EM7 = [164.81, 196.0, 246.94, 293.66];
@@ -28,6 +32,19 @@ interface ActivePadGraph {
   chordTimerId: number;
 }
 
+interface ActiveTrapGraph {
+  masterGain: GainNode;
+  droneEnv: GainNode;
+  droneFilter: BiquadFilterNode;
+  dronePulseGain: GainNode;
+  droneLfo: OscillatorNode;
+  droneLfoGain: GainNode;
+  droneOscs: OscillatorNode[];
+  droneVoiceGains: GainNode[];
+  transientSources: Set<OscillatorNode | AudioBufferSourceNode>;
+  transientNodes: Set<AudioNode>;
+}
+
 /**
  * 100% procedural Web Audio API soundscape for lindell.me.
  * Starts muted by default; lazily unlocks AudioContext on `[AUDIO]` user gesture
@@ -39,6 +56,7 @@ export class VaporwaveAudio {
   private whiteNoiseBuffer: AudioBuffer | null = null;
   private pinkNoiseBuffer: AudioBuffer | null = null;
   private padGraph: ActivePadGraph | null = null;
+  private trapGraph: ActiveTrapGraph | null = null;
 
   private enabled = false;
   private disposed = false;
@@ -77,13 +95,13 @@ export class VaporwaveAudio {
     try {
       const ctx = new Ctor();
       const master = ctx.createGain();
-      master.gain.setValueAtTime(1.0, ctx.currentTime);
+      master.gain.setValueAtTime(this.enabled ? 1.0 : 0.0, ctx.currentTime);
       master.connect(ctx.destination);
 
       this.ctx = ctx;
       this.masterGain = master;
       this.whiteNoiseBuffer = this.buildWhiteNoiseBuffer(ctx, 0.04);
-      this.pinkNoiseBuffer = this.buildPinkNoiseBuffer(ctx, 0.5);
+      this.pinkNoiseBuffer = this.buildPinkNoiseBuffer(ctx, 1.6);
       return ctx;
     } catch {
       return null;
@@ -145,6 +163,7 @@ export class VaporwaveAudio {
   }
 
   private muteAndSuspend(): void {
+    this.stopOminousSequence();
     this.stopAmbientPad();
     if (!this.ctx || !this.masterGain) return;
     try {
@@ -464,10 +483,430 @@ export class VaporwaveAudio {
     }
   }
 
+  private registerTransientTrapNodes(
+    graph: ActiveTrapGraph,
+    sources: Array<OscillatorNode | AudioBufferSourceNode>,
+    nodes: AudioNode[]
+  ): void {
+    for (const src of sources) {
+      graph.transientSources.add(src);
+    }
+    for (const node of nodes) {
+      graph.transientNodes.add(node);
+    }
+    const lastSource = sources[sources.length - 1];
+    if (lastSource) {
+      lastSource.onended = () => {
+        for (const src of sources) {
+          graph.transientSources.delete(src);
+          try {
+            src.disconnect();
+          } catch {
+            // Ignore
+          }
+        }
+        for (const node of nodes) {
+          graph.transientNodes.delete(node);
+          try {
+            node.disconnect();
+          } catch {
+            // Ignore
+          }
+        }
+      };
+    }
+  }
+
+  private teardownTrapGraph(): boolean {
+    const graph = this.trapGraph;
+    if (!graph) return false;
+    this.trapGraph = null;
+
+    try {
+      const now = this.ctx?.currentTime ?? 0;
+      graph.droneEnv.gain.cancelScheduledValues(now);
+      graph.droneFilter.frequency.cancelScheduledValues(now);
+      graph.masterGain.gain.cancelScheduledValues(now);
+    } catch {
+      // Ignore cancellation errors
+    }
+
+    for (const src of graph.transientSources) {
+      try {
+        src.onended = null;
+        src.stop();
+      } catch {
+        // Ignore already-stopped nodes
+      }
+      try {
+        src.disconnect();
+      } catch {
+        // Ignore
+      }
+    }
+    graph.transientSources.clear();
+
+    for (const node of graph.transientNodes) {
+      try {
+        node.disconnect();
+      } catch {
+        // Ignore
+      }
+    }
+    graph.transientNodes.clear();
+
+    try {
+      graph.droneLfo.stop();
+    } catch {
+      // Ignore
+    }
+    try {
+      graph.droneLfo.disconnect();
+      graph.droneLfoGain.disconnect();
+    } catch {
+      // Ignore
+    }
+
+    for (const osc of graph.droneOscs) {
+      try {
+        osc.stop();
+      } catch {
+        // Ignore
+      }
+      try {
+        osc.disconnect();
+      } catch {
+        // Ignore
+      }
+    }
+    for (const vg of graph.droneVoiceGains) {
+      try {
+        vg.disconnect();
+      } catch {
+        // Ignore
+      }
+    }
+
+    try {
+      graph.droneFilter.disconnect();
+      graph.dronePulseGain.disconnect();
+      graph.droneEnv.disconnect();
+      graph.masterGain.disconnect();
+    } catch {
+      // Ignore
+    }
+    return true;
+  }
+
+  /**
+   * Starts the isolated procedural ominous trap score (`ominous_drone`),
+   * lazily unlocking AudioContext without changing the user's `[AUDIO]` state
+   * and smoothly ducking the ambient vaporwave pad if currently active.
+   */
+  public startOminousSequence(): void {
+    if (this.disposed) return;
+    this.teardownTrapGraph();
+
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    try {
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+
+      const now = ctx.currentTime;
+
+      if (this.enabled && this.padGraph) {
+        const padGain = this.padGraph.masterGain.gain;
+        padGain.cancelScheduledValues(now);
+        padGain.setValueAtTime(Math.max(0.0001, padGain.value), now);
+        padGain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+      }
+
+      const trapMaster = ctx.createGain();
+      trapMaster.gain.setValueAtTime(1.0, now);
+      trapMaster.connect(ctx.destination);
+
+      const droneFilter = ctx.createBiquadFilter();
+      droneFilter.type = 'lowpass';
+      droneFilter.Q.setValueAtTime(2.8, now);
+      droneFilter.frequency.setValueAtTime(90, now);
+      droneFilter.frequency.exponentialRampToValueAtTime(380, now + 7.5);
+
+      const dronePulseGain = ctx.createGain();
+      dronePulseGain.gain.setValueAtTime(0.82, now);
+
+      const droneLfo = ctx.createOscillator();
+      droneLfo.type = 'sine';
+      droneLfo.frequency.setValueAtTime(0.65, now);
+
+      const droneLfoGain = ctx.createGain();
+      droneLfoGain.gain.setValueAtTime(0.18, now);
+      droneLfo.connect(droneLfoGain);
+      droneLfoGain.connect(dronePulseGain.gain);
+
+      const droneEnv = ctx.createGain();
+      const dronePeak = dbToGain(-16);
+      droneEnv.gain.setValueAtTime(0.0001, now);
+      droneEnv.gain.exponentialRampToValueAtTime(dronePeak, now + 0.8);
+      droneEnv.gain.setValueAtTime(dronePeak, now + 8.2);
+      droneEnv.gain.exponentialRampToValueAtTime(0.0001, now + 9.2);
+
+      droneFilter.connect(dronePulseGain);
+      dronePulseGain.connect(droneEnv);
+      droneEnv.connect(trapMaster);
+
+      const droneSpecs: Array<{ freq: number; type: OscillatorType; mix: number }> = [
+        { freq: 41.2, type: 'sawtooth', mix: 0.28 },
+        { freq: 43.65, type: 'triangle', mix: 0.38 },
+        { freq: 58.27, type: 'sine', mix: 0.34 },
+      ];
+
+      const droneOscs: OscillatorNode[] = [];
+      const droneVoiceGains: GainNode[] = [];
+      for (const spec of droneSpecs) {
+        const vg = ctx.createGain();
+        vg.gain.setValueAtTime(spec.mix, now);
+
+        const osc = ctx.createOscillator();
+        osc.type = spec.type;
+        osc.frequency.setValueAtTime(spec.freq, now);
+
+        osc.connect(vg);
+        vg.connect(droneFilter);
+        osc.start(now);
+
+        droneOscs.push(osc);
+        droneVoiceGains.push(vg);
+      }
+
+      droneLfo.start(now);
+
+      this.trapGraph = {
+        masterGain: trapMaster,
+        droneEnv,
+        droneFilter,
+        dronePulseGain,
+        droneLfo,
+        droneLfoGain,
+        droneOscs,
+        droneVoiceGains,
+        transientSources: new Set(),
+        transientNodes: new Set(),
+      };
+    } catch {
+      this.teardownTrapGraph();
+    }
+  }
+
+  /**
+   * Triggers the hollow low-mid blink thud (`ominous_blink_tick`) on each eye blink.
+   */
+  public triggerOminousBlinkTick(): void {
+    if (this.disposed || !this.ctx || !this.trapGraph) return;
+
+    try {
+      const ctx = this.ctx;
+      const graph = this.trapGraph;
+      const now = ctx.currentTime;
+      const peak = dbToGain(-18);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.065);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(420, now);
+      filter.Q.setValueAtTime(2.2, now);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(peak, now + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(graph.masterGain);
+
+      this.registerTransientTrapNodes(graph, [osc], [filter, env]);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    } catch {
+      // Ignore synthesis errors
+    }
+  }
+
+  /**
+   * Triggers the rising dissonant brass cluster + pink-noise void rush (`ominous_jaw_swell`).
+   */
+  public triggerOminousMouthSwell(): void {
+    if (this.disposed || !this.ctx || !this.trapGraph || !this.pinkNoiseBuffer) return;
+
+    try {
+      const ctx = this.ctx;
+      const graph = this.trapGraph;
+      const now = ctx.currentTime;
+      const peak = dbToGain(-11);
+
+      const brassFilter = ctx.createBiquadFilter();
+      brassFilter.type = 'lowpass';
+      brassFilter.Q.setValueAtTime(2.0, now);
+      brassFilter.frequency.setValueAtTime(180, now);
+      brassFilter.frequency.exponentialRampToValueAtTime(1400, now + 1.4);
+
+      const brassEnv = ctx.createGain();
+      brassEnv.gain.setValueAtTime(0.0001, now);
+      brassEnv.gain.exponentialRampToValueAtTime(peak * 0.72, now + 1.36);
+      brassEnv.gain.exponentialRampToValueAtTime(0.0001, now + 1.48);
+
+      brassFilter.connect(brassEnv);
+      brassEnv.connect(graph.masterGain);
+
+      const freqs = [82.4, 87.3, 116.5];
+      const brassOscs: OscillatorNode[] = [];
+      const brassNodes: AudioNode[] = [brassFilter, brassEnv];
+      for (const f of freqs) {
+        const vg = ctx.createGain();
+        vg.gain.setValueAtTime(0.33, now);
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, now);
+        osc.connect(vg);
+        vg.connect(brassFilter);
+        brassOscs.push(osc);
+        brassNodes.push(vg);
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.pinkNoiseBuffer;
+
+      const noiseFilter = ctx.createBiquadFilter();
+      noiseFilter.type = 'lowpass';
+      noiseFilter.Q.setValueAtTime(1.4, now);
+      noiseFilter.frequency.setValueAtTime(200, now);
+      noiseFilter.frequency.exponentialRampToValueAtTime(1600, now + 1.4);
+
+      const noiseEnv = ctx.createGain();
+      noiseEnv.gain.setValueAtTime(0.0001, now);
+      noiseEnv.gain.exponentialRampToValueAtTime(peak * 0.55, now + 1.36);
+      noiseEnv.gain.exponentialRampToValueAtTime(0.0001, now + 1.48);
+
+      noise.connect(noiseFilter);
+      noiseFilter.connect(noiseEnv);
+      noiseEnv.connect(graph.masterGain);
+
+      this.registerTransientTrapNodes(
+        graph,
+        [...brassOscs, noise],
+        [...brassNodes, noiseFilter, noiseEnv]
+      );
+
+      for (const osc of brassOscs) {
+        osc.start(now);
+        osc.stop(now + 1.5);
+      }
+      noise.start(now);
+      noise.stop(now + 1.5);
+    } catch {
+      // Ignore synthesis errors
+    }
+  }
+
+  /**
+   * Triggers the visceral jaw-snap sub-boom + low-passed crunch noise (`ominous_chomp`)
+   * and fades the underlying drone smoothly into blackout silence.
+   */
+  public triggerOminousChomp(): void {
+    if (this.disposed || !this.ctx || !this.trapGraph || !this.pinkNoiseBuffer) return;
+
+    try {
+      const ctx = this.ctx;
+      const graph = this.trapGraph;
+      const now = ctx.currentTime;
+      const peak = dbToGain(-8);
+
+      // Cut/fade active drone smoothly into tense BLACKOUT silence
+      const droneGain = graph.droneEnv.gain;
+      droneGain.cancelScheduledValues(now);
+      droneGain.setValueAtTime(Math.max(0.0001, droneGain.value), now);
+      droneGain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(95, now);
+      sub.frequency.exponentialRampToValueAtTime(28, now + 0.34);
+
+      const subEnv = ctx.createGain();
+      subEnv.gain.setValueAtTime(0.0001, now);
+      subEnv.gain.linearRampToValueAtTime(peak * 0.85, now + 0.006);
+      subEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+
+      sub.connect(subEnv);
+      subEnv.connect(graph.masterGain);
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.pinkNoiseBuffer;
+
+      const noiseFilter = ctx.createBiquadFilter();
+      noiseFilter.type = 'lowpass';
+      noiseFilter.frequency.setValueAtTime(500, now);
+      noiseFilter.Q.setValueAtTime(1.2, now);
+
+      const noiseEnv = ctx.createGain();
+      noiseEnv.gain.setValueAtTime(0.0001, now);
+      noiseEnv.gain.linearRampToValueAtTime(peak * 0.65, now + 0.004);
+      noiseEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+
+      noise.connect(noiseFilter);
+      noiseFilter.connect(noiseEnv);
+      noiseEnv.connect(graph.masterGain);
+
+      this.registerTransientTrapNodes(
+        graph,
+        [sub, noise],
+        [subEnv, noiseFilter, noiseEnv]
+      );
+
+      sub.start(now);
+      sub.stop(now + 0.43);
+      noise.start(now);
+      noise.stop(now + 0.43);
+    } catch {
+      // Ignore synthesis errors
+    }
+  }
+
+  /**
+   * Immediately stops and disconnects all active trap audio nodes, restoring the ambient pad
+   * if `[AUDIO]` is enabled or cleanly suspending `AudioContext` if muted.
+   */
+  public stopOminousSequence(): void {
+    const hadTrap = this.teardownTrapGraph();
+    if (!hadTrap || !this.ctx || this.disposed) return;
+
+    try {
+      if (this.enabled && this.padGraph) {
+        const now = this.ctx.currentTime;
+        const padGain = this.padGraph.masterGain.gain;
+        padGain.cancelScheduledValues(now);
+        padGain.setValueAtTime(Math.max(0.0001, padGain.value), now);
+        padGain.exponentialRampToValueAtTime(dbToGain(-24), now + 0.65);
+      } else if (!this.enabled && this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => {});
+      }
+    } catch {
+      // Ignore restore/suspend errors
+    }
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.enabled = false;
+    this.teardownTrapGraph();
     this.stopAmbientPad();
 
     if (this.masterGain) {

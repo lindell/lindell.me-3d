@@ -42,7 +42,9 @@ try {
     const b = window.__ONESHOT__;
     const views = b.getViews();
     const state = b.getState();
-    const helpChips = document.querySelectorAll('#help-drawer .help-chip').length;
+    const helpChipCmds = [...document.querySelectorAll('#help-drawer .help-chip')].map(
+      (el) => el.getAttribute('data-cmd') || ''
+    );
     const lsTmp = b.runCommand('ls /tmp');
     b.runCommand('cd /tmp');
     const lsCwd = b.runCommand('ls');
@@ -50,7 +52,8 @@ try {
     return {
       views,
       audioEnabled: state.audioEnabled,
-      helpChips,
+      helpChips: helpChipCmds.length,
+      helpChipCmds,
       lsTmp,
       lsCwd,
       loadedAssets: b.getMetrics().loadedAssets,
@@ -59,6 +62,11 @@ try {
   assert.deepEqual(guardrails.views, ['intro_start', 'terminal', 'cv_view', 'orbit']);
   assert.equal(guardrails.audioEnabled, false);
   assert.equal(guardrails.helpChips, 12);
+  assert.equal(
+    guardrails.helpChipCmds.some((c) => c.includes('secrets')),
+    false,
+    'secrets.txt must NOT appear in #help-drawer'
+  );
   assert.ok(guardrails.lsTmp.includes('secrets.txt'), `Expected secrets.txt in ls /tmp, got: ${guardrails.lsTmp}`);
   assert.ok(guardrails.lsCwd.includes('secrets.txt'), `Expected secrets.txt in cd /tmp && ls, got: ${guardrails.lsCwd}`);
   assert.ok(guardrails.loadedAssets.includes('secrets_guardian'));
@@ -140,6 +148,47 @@ try {
   const baselineFull = await sampleRegionStats(0.05, 0.05, 0.95, 0.95, 20, 12);
   assert.ok(baselineFull && baselineFull.meanLum > 0.15, `Expected bright baseline scene, got ${JSON.stringify(baselineFull)}`);
 
+  // Typing helper for real key events
+  const typeText = async (text) => {
+    for (const ch of text) {
+      if (ch === '/') {
+        await browser.send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: '/',
+          code: 'Slash',
+          windowsVirtualKeyCode: 191,
+          nativeVirtualKeyCode: 191,
+          text: '/',
+        });
+        await browser.send('Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          key: '/',
+          code: 'Slash',
+          windowsVirtualKeyCode: 191,
+          nativeVirtualKeyCode: 191,
+        });
+      } else if (ch === '.') {
+        await browser.send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: '.',
+          code: 'Period',
+          windowsVirtualKeyCode: 190,
+          nativeVirtualKeyCode: 190,
+          text: '.',
+        });
+        await browser.send('Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          key: '.',
+          code: 'Period',
+          windowsVirtualKeyCode: 190,
+          nativeVirtualKeyCode: 190,
+        });
+      } else {
+        await browser.pressKey(ch, { holdMs: 12 });
+      }
+    }
+  };
+
   // 3. Real keyboard typing `cat /tmp/secrets.txt` + Enter triggers SECRETS_TRAP
   await browser.evaluate(() => {
     window.__testEvents = [];
@@ -147,43 +196,7 @@ try {
     window.__ONESHOT__.setDeterministic(false);
   });
   await browser.click(640, 360);
-  for (const ch of 'cat /tmp/secrets.txt') {
-    if (ch === '/') {
-      await browser.send('Input.dispatchKeyEvent', {
-        type: 'keyDown',
-        key: '/',
-        code: 'Slash',
-        windowsVirtualKeyCode: 191,
-        nativeVirtualKeyCode: 191,
-        text: '/',
-      });
-      await browser.send('Input.dispatchKeyEvent', {
-        type: 'keyUp',
-        key: '/',
-        code: 'Slash',
-        windowsVirtualKeyCode: 191,
-        nativeVirtualKeyCode: 191,
-      });
-    } else if (ch === '.') {
-      await browser.send('Input.dispatchKeyEvent', {
-        type: 'keyDown',
-        key: '.',
-        code: 'Period',
-        windowsVirtualKeyCode: 190,
-        nativeVirtualKeyCode: 190,
-        text: '.',
-      });
-      await browser.send('Input.dispatchKeyEvent', {
-        type: 'keyUp',
-        key: '.',
-        code: 'Period',
-        windowsVirtualKeyCode: 190,
-        nativeVirtualKeyCode: 190,
-      });
-    } else {
-      await browser.pressKey(ch, { holdMs: 12 });
-    }
-  }
+  await typeText('cat /tmp/secrets.txt');
   await browser.pressKey('Enter', { holdMs: 20 });
 
   const afterTrigger = await browser.evaluate(() => {
@@ -203,15 +216,49 @@ try {
   assert.ok(afterTrigger.events.some((e) => e.type === 'secrets_trap'));
   assert.ok(afterTrigger.termText.includes('[ACCESSING /tmp/secrets.txt...]'));
 
-  // Typing during SECRETS_TRAP must be locked
+  // Typing during SECRETS_TRAP must be locked & re-triggering while active must be a no-op
   await browser.pressKey('l', { holdMs: 10 });
   await browser.pressKey('s', { holdMs: 10 });
-  const termAfterLockedKeys = await browser.evaluate(() => window.__ONESHOT__.getTerminalText());
-  assert.equal(termAfterLockedKeys, afterTrigger.termText, 'Typing must be locked during SECRETS_TRAP');
+  const retriggerCheck = await browser.evaluate(() => {
+    window.__testEvents = [];
+    window.__ONESHOT__.step(0.5);
+    const beforeTime = window.__ONESHOT__.getState().secretsTrapTime;
+    window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
+    window.__ONESHOT__.runCommand('open /tmp/secrets.txt');
+    return {
+      beforeTime,
+      stateAfter: window.__ONESHOT__.getState(),
+      eventsAfter: window.__testEvents,
+      termText: window.__ONESHOT__.getTerminalText(),
+    };
+  });
+  assert.equal(retriggerCheck.termText, afterTrigger.termText, 'Typing & commands must be locked during SECRETS_TRAP');
+  assert.equal(retriggerCheck.stateAfter.mode, 'SECRETS_TRAP');
+  assert.equal(retriggerCheck.stateAfter.secretsTrapTime, retriggerCheck.beforeTime);
+  assert.equal(retriggerCheck.eventsAfter.length, 0, 'Re-triggering while in SECRETS_TRAP must be a safe no-op');
+
+  // Relative `cd /tmp` then real typing `cat secrets.txt` triggers trap
+  await browser.evaluate(() => {
+    window.__testEvents = [];
+    window.__ONESHOT__.reset();
+    window.__ONESHOT__.setDeterministic(false);
+  });
+  await browser.click(640, 360);
+  await typeText('cd /tmp');
+  await browser.pressKey('Enter', { holdMs: 16 });
+  await typeText('cat secrets.txt');
+  await browser.pressKey('Enter', { holdMs: 20 });
+  const afterRelTrigger = await browser.evaluate(() => ({
+    state: window.__ONESHOT__.getState(),
+    events: window.__testEvents,
+  }));
+  assert.equal(afterRelTrigger.state.mode, 'SECRETS_TRAP');
+  assert.ok(afterRelTrigger.events.some((e) => e.type === 'secrets_trap'));
 
   // Also verify `open /tmp/secrets.txt` triggers cleanly from reset
   await browser.evaluate(() => {
     window.__testEvents = [];
+    window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.reset();
     window.__ONESHOT__.runCommand('open /tmp/secrets.txt');
   });
@@ -276,6 +323,8 @@ try {
   }));
   assert.equal(textGone.state.secretsTrapPhase, 'EYES_WARNING');
   assert.equal(textGone.layerOpacity, 0);
+  const eyeBoxStillBright = await sampleRegionStats(0.32, 0.34, 0.68, 0.54, 24, 14);
+  assert.ok(eyeBoxStillBright.amberRedCount >= 8, `Expected eyes still glowing at t=6.55s, got ${JSON.stringify(eyeBoxStillBright)}`);
 
   // Step to t = 7.45s (+0.90s): MOUTH_SWALLOW climax
   await browser.evaluate(() => window.__ONESHOT__.step(0.9));
@@ -322,27 +371,115 @@ try {
   assert.ok(postReboot.termText.includes('CONNECTION RESET BY GUARDIAN'));
   assert.equal(postReboot.focused, true);
 
-  // 5. Escape mid-trap aborts cleanly back to TERMINAL
+  // 4b. Verify [AUDIO] enabled state is preserved across full trap + cue sequence + auto-reboot
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(false);
+    window.__ONESHOT__.reset();
+  });
+  await browser.clickSelector('[data-action="audio"]');
+  const audioBeforeTrap = await browser.evaluate(() => ({
+    audioEnabled: window.__ONESHOT__.getState().audioEnabled,
+    pressed: document.querySelector('[data-action="audio"]')?.getAttribute('aria-pressed'),
+  }));
+  assert.equal(audioBeforeTrap.audioEnabled, true);
+  assert.equal(audioBeforeTrap.pressed, 'true');
+
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
+    // Step through every cue milestone (drone, blinks, mouth swell, chomp, blackout, reboot)
+    const steps = [1.2, 2.2, 1.3, 1.2, 1.0, 1.4, 0.4, 1.0, 1.5];
+    for (const dt of steps) {
+      window.__ONESHOT__.step(dt);
+    }
+  });
+  const audioAfterTrap = await browser.evaluate(() => ({
+    state: window.__ONESHOT__.getState(),
+    pressed: document.querySelector('[data-action="audio"]')?.getAttribute('aria-pressed'),
+  }));
+  assert.equal(audioAfterTrap.state.mode, 'TERMINAL');
+  assert.equal(audioAfterTrap.state.secretsTrapPhase, 'IDLE');
+  assert.equal(audioAfterTrap.state.audioEnabled, true, 'audioEnabled: true must remain true after auto-reboot');
+  assert.equal(audioAfterTrap.pressed, 'true');
+
+  // Toggle audio back off via HUD pill for remaining checks
+  await browser.evaluate(() => window.__ONESHOT__.setDeterministic(false));
+  await browser.clickSelector('[data-action="audio"]');
+
+  // 5. Triggering from CV_VIEW & ORBIT dismisses overlays/controls; Escape aborts cleanly across sub-phases
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.reset();
+    window.__ONESHOT__.setView('cv_view');
+  });
+  const fromCv = await browser.evaluate(() => {
+    const before = window.__ONESHOT__.getState();
+    window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
+    const after = window.__ONESHOT__.getState();
+    return { before, after };
+  });
+  assert.equal(fromCv.before.mode, 'CV_VIEW');
+  assert.equal(fromCv.before.cvVisible, true);
+  assert.equal(fromCv.after.mode, 'SECRETS_TRAP');
+  assert.equal(fromCv.after.cvVisible, false, 'CV overlay must immediately hide when trap starts');
+  assert.equal(fromCv.after.secretsTrapPhase, 'DARKENING');
+
+  // Trigger from ORBIT with help drawer open
   await browser.evaluate(() => {
     window.__ONESHOT__.reset();
-    window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
-    window.__ONESHOT__.step(3.8);
+    window.__ONESHOT__.setView('orbit');
     window.__ONESHOT__.setDeterministic(false);
   });
-  await browser.pressKey('Escape');
-  const afterEsc = await browser.evaluate(() => ({
-    state: window.__ONESHOT__.getState(),
-    hasBodyClass: document.body.classList.contains('is-secrets-trap'),
-    termText: window.__ONESHOT__.getTerminalText(),
-    focused: document.activeElement === document.getElementById('terminal-input'),
-  }));
-  assert.equal(afterEsc.state.mode, 'TERMINAL');
-  assert.equal(afterEsc.state.secretsTrapPhase, 'IDLE');
-  assert.equal(afterEsc.hasBodyClass, false);
-  assert.ok(afterEsc.termText.includes('[CONNECTION ABORTED]'));
-  assert.equal(afterEsc.focused, true);
+  await browser.clickSelector('[data-action="help"]');
+  const fromOrbit = await browser.evaluate(() => {
+    const before = window.__ONESHOT__.getState();
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.runCommand('open /tmp/secrets.txt');
+    const after = window.__ONESHOT__.getState();
+    return { before, after };
+  });
+  assert.equal(fromOrbit.before.mode, 'ORBIT');
+  assert.equal(fromOrbit.before.helpOpen, true);
+  assert.equal(fromOrbit.after.mode, 'SECRETS_TRAP');
+  assert.equal(fromOrbit.after.helpOpen, false);
+  assert.equal(fromOrbit.after.secretsTrapPhase, 'DARKENING');
 
-  // 6. prefers-reduced-motion: reduce completes without swoop/shake
+  // Escape mid-trap across all 4 sub-phases restores TERMINAL + luminance cleanly
+  for (const [stepSec, expectedPhase] of [
+    [1.0, 'DARKENING'],
+    [3.8, 'EYES_WARNING'],
+    [7.4, 'MOUTH_SWALLOW'],
+    [8.6, 'BLACKOUT'],
+  ]) {
+    await browser.evaluate((dt) => {
+      window.__ONESHOT__.setDeterministic(true);
+      window.__ONESHOT__.reset();
+      window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
+      window.__ONESHOT__.step(dt);
+    }, stepSec);
+    const midPhase = await browser.evaluate(() => window.__ONESHOT__.getState().secretsTrapPhase);
+    assert.equal(midPhase, expectedPhase);
+    await browser.evaluate(() => window.__ONESHOT__.setDeterministic(false));
+    await browser.pressKey('Escape');
+    const afterEsc = await browser.evaluate(() => ({
+      state: window.__ONESHOT__.getState(),
+      hasBodyClass: document.body.classList.contains('is-secrets-trap'),
+      termText: window.__ONESHOT__.getTerminalText(),
+      focused: document.activeElement === document.getElementById('terminal-input'),
+    }));
+    const restoredStats = await sampleRegionStats(0.05, 0.05, 0.95, 0.95, 14, 10);
+    assert.equal(afterEsc.state.mode, 'TERMINAL');
+    assert.equal(afterEsc.state.secretsTrapPhase, 'IDLE');
+    assert.equal(afterEsc.hasBodyClass, false);
+    assert.ok(afterEsc.termText.includes('[CONNECTION ABORTED]'));
+    assert.equal(afterEsc.focused, true);
+    assert.ok(
+      restoredStats.meanLum > 0.15,
+      `Expected bright restored luminance after Escape from ${expectedPhase}, got ${restoredStats.meanLum}`
+    );
+  }
+
+  // 6. prefers-reduced-motion: reduce completes without swoop/shake and snaps cleanly at t >= 9.4s
   await browser.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
   });
@@ -353,8 +490,10 @@ try {
     window.__ONESHOT__.step(9.5);
   });
   const reducedPost = await browser.evaluate(() => window.__ONESHOT__.getState());
+  const reducedStats = await sampleRegionStats(0.05, 0.05, 0.95, 0.95, 14, 10);
   assert.equal(reducedPost.secretsTrapPhase, 'IDLE');
   assert.equal(reducedPost.mode, 'TERMINAL', 'Reduced motion should snap straight to TERMINAL without swoop');
+  assert.ok(reducedStats.meanLum > 0.15, 'Reduced motion should snap darkness straight to 0 at t >= 9.4s');
   await browser.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: '' }],
   });
@@ -393,6 +532,37 @@ try {
   }));
   assert.equal(mobileMouth.state.secretsTrapPhase, 'MOUTH_SWALLOW');
   assert.equal(mobileMouth.overflowX, false);
+
+  // Mid-trap resize (desktop -> mobile -> desktop during active EYES_WARNING)
+  await browser.setViewport(1280, 720, 1, false);
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.reset();
+    window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
+    window.__ONESHOT__.step(4.0);
+  });
+  await browser.setViewport(390, 844, 2, true);
+  await new Promise((r) => setTimeout(r, 120));
+  const midResizeMobile = await browser.evaluate(() => {
+    const canvas = document.getElementById('secrets-warning-canvas');
+    const r = canvas.getBoundingClientRect();
+    return {
+      state: window.__ONESHOT__.getState(),
+      overflowX: document.documentElement.scrollWidth > window.innerWidth,
+      rect: { left: r.left, right: r.right, width: r.width, bottom: r.bottom },
+    };
+  });
+  assert.equal(midResizeMobile.state.secretsTrapPhase, 'EYES_WARNING');
+  assert.equal(midResizeMobile.overflowX, false);
+  assert.ok(midResizeMobile.rect.left >= 0 && midResizeMobile.rect.right <= 390 && midResizeMobile.rect.width < 390 * 0.9);
+  await browser.setViewport(1280, 720, 1, false);
+  await new Promise((r) => setTimeout(r, 120));
+  const midResizeDesktop = await browser.evaluate(() => ({
+    state: window.__ONESHOT__.getState(),
+    overflowX: document.documentElement.scrollWidth > window.innerWidth,
+  }));
+  assert.equal(midResizeDesktop.state.secretsTrapPhase, 'EYES_WARNING');
+  assert.equal(midResizeDesktop.overflowX, false);
 
   // 8. GPU memory leak check across 3 full trap + reset() cycles
   await browser.setViewport(1280, 720, 1, false);

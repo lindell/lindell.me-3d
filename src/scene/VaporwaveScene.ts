@@ -221,6 +221,9 @@ export class VaporwaveScene {
     this.audio = new VaporwaveAudio();
     this.secretsTrap = new SecretsTrapController({
       onComplete: () => this.onSecretsTrapComplete(),
+      onBlink: () => this.audio.triggerOminousBlinkTick(),
+      onMouthSwell: () => this.audio.triggerOminousMouthSwell(),
+      onChomp: () => this.audio.triggerOminousChomp(),
     });
 
     this.virtualFs = new VirtualFs();
@@ -706,19 +709,24 @@ export class VaporwaveScene {
   }
 
   public startSecretsTrap(): void {
-    if (this.secretsTrap.isActive()) return;
+    if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') return;
+    if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === 'BUTTON') {
+      document.activeElement.blur();
+    }
     this.helpOpen = false;
     this.floatingCvView.setVisible(false, true);
     this.raycastController.resetCursor();
     this.cameraRig.snapToView('terminal');
     this.cameraRig.setSecretsTrapActive(true);
     this.secretsTrap.start();
+    this.audio.startOminousSequence();
     this.stateChangeListener?.();
   }
 
   public abortSecretsTrap(): void {
     if (!this.secretsTrap.isActive() && this.cameraRig.getMode() !== 'SECRETS_TRAP') return;
     this.secretsTrap.abort(this.pixelPass);
+    this.audio.stopOminousSequence();
     this.cameraRig.snapToView('terminal');
     this.terminalRenderer.appendLines([[{ text: '[CONNECTION ABORTED]', color: 'error' }]]);
     this.terminalRenderer.renderIfDirty();
@@ -728,6 +736,7 @@ export class VaporwaveScene {
   }
 
   private onSecretsTrapComplete(): void {
+    this.audio.stopOminousSequence();
     this.terminalRenderer.appendLines([
       [
         { text: '[CONNECTION RESET BY GUARDIAN] ', color: 'error' },
@@ -778,6 +787,9 @@ export class VaporwaveScene {
     } else if (event.type === 'reboot') {
       this.startRebootSwoop();
     } else if (event.type === 'secrets_trap') {
+      if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') {
+        return;
+      }
       this.startSecretsTrap();
     } else if (event.type === 'open_url') {
       this.triggerExternalOpen(event.url);
@@ -788,6 +800,9 @@ export class VaporwaveScene {
   }
 
   private executeInteractiveCommand(rawCommand: string, pushToHistory: boolean): string {
+    if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') {
+      return '';
+    }
     const promptBefore = this.getPromptPrefix();
     const trimmed = rawCommand.trim();
 
@@ -996,6 +1011,7 @@ export class VaporwaveScene {
     }
     if (this.secretsTrap.isActive()) {
       this.secretsTrap.reset(this.pixelPass);
+      this.audio.stopOminousSequence();
     }
     const viewName = name as ViewName;
     this.applyCameraPreset(viewName);
@@ -1019,6 +1035,7 @@ export class VaporwaveScene {
 
   public reset(): void {
     this.secretsTrap.reset(this.pixelPass);
+    this.audio.stopOminousSequence();
     this.elapsedSeconds = 0;
     this.lastAmbientElapsed = 0;
     this.keyboardDipOffset = 0;

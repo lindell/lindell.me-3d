@@ -13,4 +13,8 @@
 ## Phase 4: Implementation Steps (`3` sequential)
 - [x] `step_01`: Terminal trigger, dark-void render pipeline, `SecretsTrapController`, and warning overlay — **PASSED** (`w1=2, w2=2`, 3 global iters, `8/8` tests green, zero GPU leaks)
 - [x] `step_02`: Pure Visual Fidelity Gate (`VISUAL_FIDELITY_GATE: true`) — **PASSED** (`w1=6, w2=3`, 8 global iters, **`5/5 MATCH`** in Brutal Art Director Mode across both `hero_mockup.png` and `swallow_climax_mockup.png`, `0%` regression vs. `baseline/view_terminal.png`, `8/8` tests green)
-- [ ] `step_03`: Procedural ominous audio score, edge-case hardening, and final E2E polish (`FINAL_STEP: true`)
+- [x] `step_03`: Procedural ominous audio score, edge-case hardening, and final E2E polish (`FINAL_STEP: true`) — **PASSED** (`w1=1, w2=1`, 1 global iter, **`5/5 MATCH`** in Wave 2 Brutal Art Director Mode, `8/8` tests green)
+
+## Phase 5: Final Verification, `DESIGN.md` Sync & Summary
+- [ ] Run final end-to-end showcase build, smoke suite, and visual/MP4 capture
+- [ ] Sync living `DESIGN.md` and write `SUMMARY.md`
