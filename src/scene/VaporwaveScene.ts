@@ -644,8 +644,9 @@ export class VaporwaveScene {
     // 1b. Retro Desktop Speaker on right side of lavender pedestal
     const speakerRoot = speakerGltf.scene;
     speakerRoot.name = 'RetroSpeaker';
-    speakerRoot.position.set(0.545, 0.420, 0.035);
+    speakerRoot.position.set(0.540, 0.420, 0.035);
     speakerRoot.rotation.y = -0.14;
+    speakerRoot.scale.setScalar(0.94);
     this.speakerDial = new SpeakerDialController(speakerRoot);
     this.speakerHitTargets.push(...this.speakerDial.getHitTargets());
     screenOccluders.push(...this.speakerDial.getOccluderMeshes());

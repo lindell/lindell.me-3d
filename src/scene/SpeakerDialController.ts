@@ -26,8 +26,8 @@ const EASE_BACK_C3 = EASE_BACK_C1 + 1;
 const LOOP_OMEGA = (2 * Math.PI) / 3.0;
 
 const LED_RED_BASE = new THREE.Color('#2B060D');
-const LED_RED_EMISSIVE = new THREE.Color('#FF3B5C');
-const HALO_RED_COLOR = new THREE.Color('#FF4D6D');
+const LED_RED_EMISSIVE = new THREE.Color('#FF0032');
+const HALO_RED_COLOR = new THREE.Color('#FF0A3A');
 
 const LED_GREEN_BASE = new THREE.Color('#021A0D');
 const LED_GREEN_EMISSIVE = new THREE.Color('#00FF98');
@@ -49,6 +49,14 @@ function applySpeakerMaterialTuning(mat: THREE.Material): void {
     mat.color.set('#C6C1B8');
   } else if (mat.name === 'Mat_Speaker_Shaded') {
     mat.color.set('#ABA69E');
+  } else if (mat.name === 'Mat_Speaker_BezelDark') {
+    mat.color.set('#726E68');
+    mat.roughness = 0.68;
+    mat.envMapIntensity = 0.24;
+  } else if (mat.name === 'Mat_Speaker_Recess') {
+    mat.color.set('#1E1629');
+    mat.roughness = 0.85;
+    mat.envMapIntensity = 0.08;
   }
 }
 
@@ -138,7 +146,8 @@ export class SpeakerDialController {
           applySpeakerMaterialTuning(mat);
           if (isLed && mat instanceof THREE.MeshStandardMaterial) {
             this.ledMaterial = mat;
-            mat.roughness = 0.2;
+            mat.roughness = 0.28;
+            mat.envMapIntensity = 0.15;
             mat.toneMapped = false;
           }
         }
@@ -167,8 +176,9 @@ export class SpeakerDialController {
     const ctx = haloCanvas.getContext('2d');
     if (ctx) {
       const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 16);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-      grad.addColorStop(0.4, 'rgba(255, 255, 255, 0.55)');
+      grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+      grad.addColorStop(0.25, 'rgba(255, 255, 255, 0.78)');
+      grad.addColorStop(0.50, 'rgba(255, 255, 255, 0.30)');
       grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 32, 32);
@@ -181,13 +191,13 @@ export class SpeakerDialController {
       map: this.haloTexture,
       color: HALO_RED_COLOR.clone(),
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.90,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
     });
 
-    const haloGeo = new THREE.PlaneGeometry(0.036, 0.036);
+    const haloGeo = new THREE.PlaneGeometry(0.044, 0.044);
     this.haloMesh = new THREE.Mesh(haloGeo, this.haloMaterial);
     this.haloMesh.name = 'SpeakerLED_Halo';
     if (ledObj) {
@@ -197,7 +207,7 @@ export class SpeakerDialController {
         ledObj.position.z + 0.0042
       );
     } else {
-      this.haloMesh.position.set(0.046, 0.088, 0.0827);
+      this.haloMesh.position.set(0.043, 0.092, 0.0802);
     }
     this.haloMesh.castShadow = false;
     this.haloMesh.receiveShadow = false;
@@ -382,8 +392,9 @@ export class SpeakerDialController {
     const harmonicPulse =
       this.audioOn && !reduced ? Math.sin(animTime * LOOP_OMEGA * 2.0) : 0;
 
+    const baseIntensity = this.audioOn ? 1.50 : 1.70;
     const emissiveIntensity =
-      1.45 + harmonicPulse * 0.35 + flashBell * FLASH_EMISSIVE_BOOST + hoverBoost;
+      baseIntensity + harmonicPulse * 0.35 + flashBell * FLASH_EMISSIVE_BOOST + hoverBoost;
 
     if (this.ledMaterial) {
       this.ledMaterial.color.copy(this.liveBaseColor);
@@ -394,8 +405,8 @@ export class SpeakerDialController {
     if (this.haloMaterial && this.haloMesh) {
       this.haloMaterial.color.copy(this.liveHaloColor);
       const baseOpacity = this.audioOn
-        ? 0.85 + harmonicPulse * 0.15
-        : 0.85;
+        ? 0.88 + harmonicPulse * 0.12
+        : 0.90;
       this.haloMaterial.opacity = Math.min(1.0, baseOpacity + flashBell * 0.15);
 
       const scale =

@@ -7,6 +7,7 @@ Usage:
 from __future__ import annotations
 
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -18,7 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ASSET_ID = "retro_speaker"
 BLEND_PATH = Path(__file__).resolve().parent / f"{ASSET_ID}.blend"
 EXPORT_PATH = REPO_ROOT / "public" / "assets" / "models" / f"{ASSET_ID}.glb"
-REVIEW_DIR = (
+DEFAULT_REVIEW_DIR = (
     REPO_ROOT
     / ".oneshot"
     / "features"
@@ -26,8 +27,27 @@ REVIEW_DIR = (
     / "reviews"
     / "assets"
     / ASSET_ID
-    / "iter_1"
+    / "rev_step_02"
+    / "iter_3"
 )
+
+
+def _resolve_review_dir() -> Path:
+    env_dir = os.environ.get("RETRO_SPEAKER_REVIEW_DIR")
+    if env_dir:
+        return Path(env_dir)
+    argv = sys.argv
+    if "--" in argv:
+        argv = argv[argv.index("--") + 1 :]
+    for idx, arg in enumerate(argv):
+        if arg == "--review-dir" and idx + 1 < len(argv):
+            return Path(argv[idx + 1])
+        if arg.startswith("--review-dir="):
+            return Path(arg.split("=", 1)[1])
+    return DEFAULT_REVIEW_DIR
+
+
+REVIEW_DIR = _resolve_review_dir()
 
 SKILL_SCRIPTS = Path("/home/lindell/.gemini/config/skills/iterate-three/scripts")
 if str(SKILL_SCRIPTS) not in sys.path:
@@ -38,18 +58,23 @@ import review_studio  # noqa: E402
 
 
 # Exact shared dimensions & coordinates (Blender Z-up, front facing -Y -> Three.js +Z)
-SPEAKER_W = 0.165
-SPEAKER_D = 0.155
-SPEAKER_H = 0.275
+SPEAKER_W = 0.156
+SPEAKER_D = 0.150
+SPEAKER_H = 0.296
 FOOT_H = 0.005
 
-HALF_W = SPEAKER_W * 0.5       # 0.0825
-HALF_D = SPEAKER_D * 0.5       # 0.0775
-CAB_Z0 = FOOT_H                # 0.005
-CAB_Z1 = SPEAKER_H             # 0.275
+HALF_W = SPEAKER_W * 0.5       # 0.0780
+HALF_D = SPEAKER_D * 0.5       # 0.0750
+CAB_Z0 = FOOT_H                # 0.0050
+CAB_Z1 = SPEAKER_H             # 0.2960
 
-DIAL_PIVOT_BLENDER = (-0.024, -HALF_D, 0.064)
-LED_CENTER_BLENDER = (0.046, -0.0785, 0.088)
+DIAL_X = -0.022
+DIAL_Z = 0.068
+LED_X = 0.043
+LED_Z = 0.092
+
+DIAL_PIVOT_BLENDER = (DIAL_X, -HALF_D, DIAL_Z)
+LED_CENTER_BLENDER = (LED_X, -(HALF_D + 0.001), LED_Z)
 
 
 def _clear_scene() -> None:
@@ -249,23 +274,27 @@ def _build_cabinet_shell_to_bm(
     mat_recess_idx: int,
 ) -> None:
     """Build manifold chamfered cabinet shell with recessed grille, dial well, and plain rear face."""
-    ch_f = 0.0070
+    ch_f = 0.0075
     ch_b = 0.0110
 
-    # Front chamfered face bounds (Y = -HALF_D = -0.0775)
-    fx0, fx1 = -HALF_W + ch_f, HALF_W - ch_f     # -0.0755 .. +0.0755
-    fz0, fz1 = CAB_Z0 + ch_f, CAB_Z1 - ch_f      #  0.0120 ..  0.2680
+    # Front chamfered face bounds (Y = -HALF_D = -0.0750)
+    fx0, fx1 = -HALF_W + ch_f, HALF_W - ch_f     # -0.0705 .. +0.0705
+    fz0, fz1 = CAB_Z0 + ch_f, CAB_Z1 - ch_f      #  0.0125 ..  0.2885
     y_front = -HALF_D
 
-    # Build the flat front panel on Y = -0.0775 around two clean cutouts:
-    # 1) Upper grille aperture: X in [-0.056, +0.056], Z in [0.118, 0.238]
-    # 2) Lower dial well square: X in [-0.062, +0.014], Z in [0.026, 0.102] (circle centered at -0.024, 0.064)
-    gx0, gx1 = -0.056, 0.056
-    gz0, gz1 = 0.118, 0.238
+    # Build the flat front panel on Y = -0.0750 around two clean cutouts:
+    # 1) Upper grille aperture: X in [-0.0525, +0.0525], Z in [0.128, 0.258]
+    # 2) Lower dial well square: centered at (DIAL_X=-0.022, DIAL_Z=0.068), half-size 0.036
+    gx0, gx1 = -0.0525, 0.0525
+    gz0, gz1 = 0.128, 0.258
+    gz_c1, gz_mid, gz_c3 = 0.1605, 0.1930, 0.2255
 
-    dx_c, dz_c = -0.024, 0.064
-    dsx0, dsx1 = -0.062, 0.014
-    dsz0, dsz1 = 0.026, 0.102
+    dx_c, dz_c = DIAL_X, DIAL_Z
+    hs = 0.036
+    dsx0, dsx1 = dx_c - hs, dx_c + hs          # -0.058 .. +0.014
+    dsz0, dsz1 = dz_c - hs, dz_c + hs          #  0.032 ..  0.104
+    dx_ml, dx_mr = dx_c - 0.5 * hs, dx_c + 0.5 * hs  # -0.040, -0.004
+    dz_mb, dz_mt = dz_c - 0.5 * hs, dz_c + 0.5 * hs  #  0.050,  0.086
 
     v_front: dict[tuple[float, float], bmesh.types.BMVert] = {}
 
@@ -280,146 +309,140 @@ def _build_cabinet_shell_to_bm(
         f = bm.faces.new([vf(x_a, z_a), vf(x_a, z_b), vf(x_b, z_b), vf(x_b, z_a)])
         f.material_index = m_idx
 
-    # Top band above grille: Z in [0.238, 0.268]
-    # Subdivide X at gx0, 0.0, gx1 so top edge has clean segment lengths (~0.05m)
+    # Top band above grille: Z in [0.258, 0.2885]
     x_top_cuts = [fx0, gx0, 0.0, gx1, fx1]
     for i in range(len(x_top_cuts) - 1):
         add_front_quad(x_top_cuts[i], x_top_cuts[i + 1], gz1, fz1)
 
-    # Grille left & right flanking bands: Z in [0.118, 0.238], split at 0.148, 0.178, 0.208 to keep aspect < 12
-    for za, zb in ((gz0, 0.148), (0.148, 0.178), (0.178, 0.208), (0.208, gz1)):
+    # Grille left & right flanking bands: Z in [0.128, 0.258]
+    for za, zb in ((gz0, gz_c1), (gz_c1, gz_mid), (gz_mid, gz_c3), (gz_c3, gz1)):
         add_front_quad(fx0, gx0, za, zb)
         add_front_quad(gx1, fx1, za, zb)
 
-    # Strip Z in [dsz1 (0.102), gz0 (0.118)] bridging dial square top edge to grille bottom edge (zero T-junctions)
+    # Strip Z in [dsz1 (0.104), gz0 (0.128)] bridging dial square top edge to grille bottom edge (zero T-junctions)
     f = bm.faces.new([vf(fx0, dsz1), vf(fx0, gz0), vf(gx0, gz0), vf(dsx0, dsz1)])
     f.material_index = mat_body_idx
-    f = bm.faces.new([vf(dsx0, dsz1), vf(gx0, gz0), vf(-0.043, dsz1)])
+    f = bm.faces.new([vf(dsx0, dsz1), vf(gx0, gz0), vf(dx_ml, dsz1)])
     f.material_index = mat_body_idx
-    f = bm.faces.new([vf(-0.043, dsz1), vf(gx0, gz0), vf(0.0, gz0), vf(dx_c, dsz1)])
+    f = bm.faces.new([vf(dx_ml, dsz1), vf(gx0, gz0), vf(0.0, gz0), vf(dx_c, dsz1)])
     f.material_index = mat_body_idx
-    f = bm.faces.new([vf(dx_c, dsz1), vf(0.0, gz0), vf(-0.005, dsz1)])
+    f = bm.faces.new([vf(dx_c, dsz1), vf(0.0, gz0), vf(dx_mr, dsz1)])
     f.material_index = mat_body_idx
-    f = bm.faces.new([vf(-0.005, dsz1), vf(0.0, gz0), vf(dsx1, dsz1)])
+    f = bm.faces.new([vf(dx_mr, dsz1), vf(0.0, gz0), vf(dsx1, dsz1)])
     f.material_index = mat_body_idx
     f = bm.faces.new([vf(dsx1, dsz1), vf(0.0, gz0), vf(gx1, gz0), vf(gx1, dsz1)])
     f.material_index = mat_body_idx
     add_front_quad(gx1, fx1, dsz1, gz0)
 
     # Left of dial square: X in [fx0, dsx0], matching every Z node on dial square left edge
-    z_left_cuts = [fz0, dsz0, 0.045, dz_c, 0.083, dsz1]
+    z_left_cuts = [fz0, dsz0, dz_mb, dz_c, dz_mt, dsz1]
     for i in range(len(z_left_cuts) - 1):
         add_front_quad(fx0, dsx0, z_left_cuts[i], z_left_cuts[i + 1])
 
     # Below dial square: Z in [fz0, dsz0], matching every X node on dial square bottom edge
-    x_bot_cuts = [fx0, dsx0, -0.043, dx_c, -0.005, dsx1, gx1, fx1]
+    x_bot_cuts = [fx0, dsx0, dx_ml, dx_c, dx_mr, dsx1, gx1, fx1]
     for i in range(1, len(x_bot_cuts) - 1):
         add_front_quad(x_bot_cuts[i], x_bot_cuts[i + 1], fz0, dsz0)
 
     # Right of dial square: X in [dsx1, gx1, fx1], matching every Z node on dial square right edge
-    z_right_cuts = [dsz0, 0.045, dz_c, 0.083, dsz1]
+    z_right_cuts = [dsz0, dz_mb, dz_c, dz_mt, dsz1]
     for i in range(len(z_right_cuts) - 1):
         add_front_quad(dsx1, gx1, z_right_cuts[i], z_right_cuts[i + 1])
         add_front_quad(gx1, fx1, z_right_cuts[i], z_right_cuts[i + 1])
 
-    # Dial Square-to-Circle Transition (12 perimeter vertices on square -> 12 circle vertices at r=0.0308m)
-    # Square perimeter vertices in CCW order viewed from -Y (start at top-center, go right->bottom->left):
+    # Dial Square-to-Circle Transition (16 perimeter vertices on square -> 16 circle vertices)
     sq_pts = [
-        (dx_c, dsz1),              # 0: top center (-0.024, 0.102)
-        (-0.005, dsz1),            # 1: top-right-mid
-        (dsx1, dsz1),              # 2: top-right corner (0.014, 0.102)
-        (dsx1, 0.083),             # 3: right-upper-mid
-        (dsx1, dz_c),              # 4: right center (0.014, 0.064)
-        (dsx1, 0.045),             # 5: right-lower-mid
-        (dsx1, dsz0),              # 6: bottom-right corner (0.014, 0.026)
-        (-0.005, dsz0),            # 7: bottom-right-mid
-        (dx_c, dsz0),              # 8: bottom center (-0.024, 0.026)
-        (-0.043, dsz0),            # 9: bottom-left-mid
-        (dsx0, dsz0),              # 10: bottom-left corner (-0.062, 0.026)
-        (dsx0, 0.045),             # 11: left-lower-mid
-        (dsx0, dz_c),              # 12: left center (-0.062, 0.064)
-        (dsx0, 0.083),             # 13: left-upper-mid
-        (dsx0, dsz1),              # 14: top-left corner (-0.062, 0.102)
-        (-0.043, dsz1),            # 15: top-left-mid
+        (dx_c, dsz1),      # 0: top center
+        (dx_mr, dsz1),     # 1: top-right-mid
+        (dsx1, dsz1),      # 2: top-right corner
+        (dsx1, dz_mt),     # 3: right-upper-mid
+        (dsx1, dz_c),      # 4: right center
+        (dsx1, dz_mb),     # 5: right-lower-mid
+        (dsx1, dsz0),      # 6: bottom-right corner
+        (dx_mr, dsz0),     # 7: bottom-right-mid
+        (dx_c, dsz0),      # 8: bottom center
+        (dx_ml, dsz0),     # 9: bottom-left-mid
+        (dsx0, dsz0),      # 10: bottom-left corner
+        (dsx0, dz_mb),     # 11: left-lower-mid
+        (dsx0, dz_c),      # 12: left center
+        (dsx0, dz_mt),     # 13: left-upper-mid
+        (dsx0, dsz1),      # 14: top-left corner
+        (dx_ml, dsz1),     # 15: top-left-mid
     ]
-    n_well = len(sq_pts)  # 16 segments for a crisp round dial well!
+    n_well = len(sq_pts)
     sq_verts = [vf(px, pz) for px, pz in sq_pts]
 
-    r_well_outer = 0.0310
-    r_well_inner = 0.0295
+    r_well_outer = 0.0305
+    r_well_inner = 0.0292
     well_rim_outer: list[bmesh.types.BMVert] = []
     well_rim_chamfer: list[bmesh.types.BMVert] = []
     well_rim_back: list[bmesh.types.BMVert] = []
 
     for i in range(n_well):
-        # Clockwise in (X, Z) from top-center (+Z) so order matches sq_pts (viewed from -Y):
         ang = (2.0 * math.pi * i) / n_well
         cx_u = math.sin(ang)
         cz_u = math.cos(ang)
         well_rim_outer.append(bm.verts.new((dx_c + r_well_outer * cx_u, y_front, dz_c + r_well_outer * cz_u)))
-        well_rim_chamfer.append(bm.verts.new((dx_c + r_well_inner * cx_u, y_front + 0.0025, dz_c + r_well_inner * cz_u)))
+        well_rim_chamfer.append(bm.verts.new((dx_c + r_well_inner * cx_u, y_front + 0.0018, dz_c + r_well_inner * cz_u)))
         well_rim_back.append(bm.verts.new((dx_c + r_well_inner * cx_u, y_front + 0.0095, dz_c + r_well_inner * cz_u)))
 
-    # Bridge square -> well outer -> well chamfer -> well back (recess) -> cap well back
-    # Winding check from -Y: sq_pts goes top -> right -> bottom -> left (CW in XZ -> CCW when looking from -Y!)
     for i in range(n_well):
         j = (i + 1) % n_well
         bm.faces.new([sq_verts[i], well_rim_outer[i], well_rim_outer[j], sq_verts[j]]).material_index = mat_body_idx
         bm.faces.new([well_rim_outer[i], well_rim_chamfer[i], well_rim_chamfer[j], well_rim_outer[j]]).material_index = mat_bezel_dark_idx
-        bm.faces.new([well_rim_chamfer[i], well_rim_back[i], well_rim_back[j], well_rim_chamfer[j]]).material_index = mat_recess_idx
-    _cap_ring_with_center(bm, well_rim_back, (dx_c, y_front + 0.0095, dz_c), mat_recess_idx)
+        bm.faces.new([well_rim_chamfer[i], well_rim_back[i], well_rim_back[j], well_rim_chamfer[j]]).material_index = mat_bezel_dark_idx
+    _cap_ring_with_center(bm, well_rim_back, (dx_c, y_front + 0.0095, dz_c), mat_bezel_dark_idx)
 
     # Upper Grille Aperture Recess:
-    # Outer ring at Y = -0.0775: shares exact perimeter vertices with the flanking panels!
     gr_outer = [
         vf(gx0, gz0),
         vf(0.0, gz0),
         vf(gx1, gz0),
-        vf(gx1, 0.148),
-        vf(gx1, 0.178),
-        vf(gx1, 0.208),
+        vf(gx1, gz_c1),
+        vf(gx1, gz_mid),
+        vf(gx1, gz_c3),
         vf(gx1, gz1),
         vf(0.0, gz1),
         vf(gx0, gz1),
-        vf(gx0, 0.208),
-        vf(gx0, 0.178),
-        vf(gx0, 0.148),
+        vf(gx0, gz_c3),
+        vf(gx0, gz_mid),
+        vf(gx0, gz_c1),
     ]
-    ix0, ix1 = -0.052, 0.052
-    iz0, iz1 = 0.122, 0.234
+    ix0, ix1 = -0.0485, 0.0485
+    iz0, iz1 = 0.132, 0.254
+    iz_c1, iz_mid, iz_c3 = 0.1625, 0.1930, 0.2235
     gr_mid_pts = [
-        (ix0, iz0), (0.0, iz0), (ix1, iz0), (ix1, 0.150), (ix1, 0.178), (ix1, 0.206),
-        (ix1, iz1), (0.0, iz1), (ix0, iz1), (ix0, 0.206), (ix0, 0.178), (ix0, 0.150),
+        (ix0, iz0), (0.0, iz0), (ix1, iz0), (ix1, iz_c1), (ix1, iz_mid), (ix1, iz_c3),
+        (ix1, iz1), (0.0, iz1), (ix0, iz1), (ix0, iz_c3), (ix0, iz_mid), (ix0, iz_c1),
     ]
     gr_chamfer = [bm.verts.new((px, y_front + 0.0035, pz)) for px, pz in gr_mid_pts]
-    gr_back = [bm.verts.new((px, y_front + 0.0195, pz)) for px, pz in gr_mid_pts]
+    gr_back = [bm.verts.new((px, y_front + 0.0210, pz)) for px, pz in gr_mid_pts]
 
     for i in range(len(gr_outer)):
         j = (i + 1) % len(gr_outer)
         bm.faces.new([gr_outer[i], gr_chamfer[i], gr_chamfer[j], gr_outer[j]]).material_index = mat_bezel_dark_idx
         bm.faces.new([gr_chamfer[i], gr_back[i], gr_back[j], gr_chamfer[j]]).material_index = mat_bezel_dark_idx
-    _cap_ring_with_center(bm, gr_back, (0.0, y_front + 0.0195, 0.178), mat_bezel_dark_idx)
+    _cap_ring_with_center(bm, gr_back, (0.0, y_front + 0.0210, gz_mid), mat_bezel_dark_idx)
 
-    # Outer Front Perimeter Loop (shared with front face edges!) -> Outer Cabinet & Plain Chamfered Back!
-    # Collect the exact outer boundary vertices of the front face in CCW order (viewed from -Y):
+    # Outer Front Perimeter Loop (shared with front face edges) -> Clean Side Walls & Plain Chamfered Back
     front_perim = [
         vf(fx0, fz0),
         vf(dsx0, fz0),
-        vf(-0.043, fz0),
+        vf(dx_ml, fz0),
         vf(dx_c, fz0),
-        vf(-0.005, fz0),
+        vf(dx_mr, fz0),
         vf(dsx1, fz0),
         vf(gx1, fz0),
         vf(fx1, fz0),
         vf(fx1, dsz0),
-        vf(fx1, 0.045),
+        vf(fx1, dz_mb),
         vf(fx1, dz_c),
-        vf(fx1, 0.083),
+        vf(fx1, dz_mt),
         vf(fx1, dsz1),
         vf(fx1, gz0),
-        vf(fx1, 0.148),
-        vf(fx1, 0.178),
-        vf(fx1, 0.208),
+        vf(fx1, gz_c1),
+        vf(fx1, gz_mid),
+        vf(fx1, gz_c3),
         vf(fx1, gz1),
         vf(fx1, fz1),
         vf(gx1, fz1),
@@ -427,18 +450,17 @@ def _build_cabinet_shell_to_bm(
         vf(gx0, fz1),
         vf(fx0, fz1),
         vf(fx0, gz1),
-        vf(fx0, 0.208),
-        vf(fx0, 0.178),
-        vf(fx0, 0.148),
+        vf(fx0, gz_c3),
+        vf(fx0, gz_mid),
+        vf(fx0, gz_c1),
         vf(fx0, gz0),
         vf(fx0, dsz1),
-        vf(fx0, 0.083),
+        vf(fx0, dz_mt),
         vf(fx0, dz_c),
-        vf(fx0, 0.045),
+        vf(fx0, dz_mb),
         vf(fx0, dsz0),
     ]
 
-    # Map each perimeter vertex proportionally onto any rectangular ring (x_min, x_max, z_min, z_max, y)
     def make_mapped_ring(x0: float, x1: float, z0: float, z1: float, y_val: float) -> list[bmesh.types.BMVert]:
         ring: list[bmesh.types.BMVert] = []
         for v in front_perim:
@@ -447,29 +469,22 @@ def _build_cabinet_shell_to_bm(
             ring.append(bm.verts.new((x0 + (x1 - x0) * ux, y_val, z0 + (z1 - z0) * uz)))
         return ring
 
-    # Front outer chamfer -> side wall -> subtle fascia seam V-groove -> rear wall -> rear chamfer -> plain back cap
+    # Front outer chamfer -> smooth flush side walls (no recessed side-seam dashes) -> rear chamfer -> plain back cap
     r_f_side = make_mapped_ring(-HALF_W, HALF_W, CAB_Z0, CAB_Z1, y_front + ch_f)
-    r_seam_f = make_mapped_ring(-HALF_W, HALF_W, CAB_Z0, CAB_Z1, -0.0588)
-    r_seam_in = make_mapped_ring(-HALF_W + 0.0020, HALF_W - 0.0020, CAB_Z0 + 0.0020, CAB_Z1 - 0.0020, -0.0558)
-    r_seam_b = make_mapped_ring(-HALF_W, HALF_W, CAB_Z0, CAB_Z1, -0.0528)
-    r_mid_a = make_mapped_ring(-HALF_W, HALF_W, CAB_Z0, CAB_Z1, -0.0140)
-    r_mid_b = make_mapped_ring(-HALF_W, HALF_W, CAB_Z0, CAB_Z1, 0.0260)
+    r_mid_a = make_mapped_ring(-HALF_W, HALF_W, CAB_Z0, CAB_Z1, -0.0240)
+    r_mid_b = make_mapped_ring(-HALF_W, HALF_W, CAB_Z0, CAB_Z1, 0.0200)
     r_b_side = make_mapped_ring(-HALF_W, HALF_W, CAB_Z0, CAB_Z1, HALF_D - ch_b)
     r_b_ch = make_mapped_ring(-HALF_W + ch_b, HALF_W - ch_b, CAB_Z0 + ch_b, CAB_Z1 - ch_b, HALF_D)
 
     _bridge_loops(bm, front_perim, r_f_side, mat_body_idx)
-    _bridge_loops(bm, r_f_side, r_seam_f, mat_body_idx)
-    _bridge_loops(bm, r_seam_f, r_seam_in, mat_shaded_idx)
-    _bridge_loops(bm, r_seam_in, r_seam_b, mat_shaded_idx)
-    _bridge_loops(bm, r_seam_b, r_mid_a, mat_body_idx)
+    _bridge_loops(bm, r_f_side, r_mid_a, mat_body_idx)
     _bridge_loops(bm, r_mid_a, r_mid_b, mat_body_idx)
     _bridge_loops(bm, r_mid_b, r_b_side, mat_body_idx)
     _bridge_loops(bm, r_b_side, r_b_ch, mat_body_idx)
 
     # Completely plain smooth chamfered back face (2-pole spine keeps every triangle aspect < 10)
-    # r_b_ch has 33 vertices: 15 is right-mid (0.178), 25 is left-mid (0.178)
-    vb_bot = bm.verts.new((0.0, HALF_D, 0.080))
-    vb_top = bm.verts.new((0.0, HALF_D, 0.200))
+    vb_bot = bm.verts.new((0.0, HALF_D, 0.088))
+    vb_top = bm.verts.new((0.0, HALF_D, 0.212))
     n_rb = len(r_b_ch)
     for i in range(n_rb):
         j = (i + 1) % n_rb
@@ -490,30 +505,29 @@ def _build_grille_driver_and_louvers(
     mat_bezel_dark_idx: int,
     mat_recess_idx: int,
 ) -> None:
-    """Build recessed circular speaker cone shadow and 9 angled horizontal louver slats."""
-    # 1. Recessed circular speaker cone shadow behind slats (centered at X=0, Z=0.178)
-    # Grille backplate is at Y = -0.0775 + 0.0195 = -0.0580.
-    # Place cone surround rim slightly in front of backplate (-0.0605) tapering deeper to -0.0585, then dust cap -0.0615.
-    cx, cz = 0.0, 0.178
+    """Build recessed circular speaker cone shadow and 8 bold horizontal louver slats."""
+    # 1. Recessed circular speaker cone shadow behind slats (centered at X=0, Z=0.193)
+    cx, cz = 0.0, 0.1930
     sides = 16
-    r_outer = 0.0475
-    r_mid = 0.0415
-    r_cone_in = 0.0155
+    r_outer = 0.0455
+    r_mid = 0.0395
+    r_cone_in = 0.0145
 
     ring_back: list[bmesh.types.BMVert] = []
     ring_rim: list[bmesh.types.BMVert] = []
     ring_dish: list[bmesh.types.BMVert] = []
     ring_cap: list[bmesh.types.BMVert] = []
 
+    y_back = -HALF_D + 0.0210  # -0.0540 (recessed cleanly behind slats so louvers read crisply)
     for i in range(sides):
         ang = (2.0 * math.pi * i) / sides
         dx, dz = math.cos(ang), math.sin(ang)
-        ring_back.append(bm.verts.new((cx + r_outer * dx, -0.0578, cz + r_outer * dz)))
-        ring_rim.append(bm.verts.new((cx + r_mid * dx, -0.0642, cz + r_mid * dz)))
-        ring_dish.append(bm.verts.new((cx + r_cone_in * dx, -0.0602, cz + r_cone_in * dz)))
-        ring_cap.append(bm.verts.new((cx + r_cone_in * 0.65 * dx, -0.0626, cz + r_cone_in * 0.65 * dz)))
+        ring_back.append(bm.verts.new((cx + r_outer * dx, y_back + 0.0002, cz + r_outer * dz)))
+        ring_rim.append(bm.verts.new((cx + r_mid * dx, y_back - 0.0045, cz + r_mid * dz)))
+        ring_dish.append(bm.verts.new((cx + r_cone_in * dx, y_back - 0.0015, cz + r_cone_in * dz)))
+        ring_cap.append(bm.verts.new((cx + r_cone_in * 0.65 * dx, y_back - 0.0032, cz + r_cone_in * 0.65 * dz)))
 
-    v_center = bm.verts.new((cx, -0.0634, cz))
+    v_center = bm.verts.new((cx, y_back - 0.0038, cz))
 
     for i in range(sides):
         j = (i + 1) % sides
@@ -521,24 +535,28 @@ def _build_grille_driver_and_louvers(
         bm.faces.new([ring_rim[i], ring_rim[j], ring_dish[j], ring_dish[i]]).material_index = mat_recess_idx
         bm.faces.new([ring_dish[i], ring_dish[j], ring_cap[j], ring_cap[i]]).material_index = mat_recess_idx
         bm.faces.new([ring_cap[i], ring_cap[j], v_center]).material_index = mat_recess_idx
-    _cap_ring_with_center(bm, ring_back, (cx, -0.0578, cz), mat_recess_idx, reverse_winding=True)
+    _cap_ring_with_center(bm, ring_back, (cx, y_back + 0.0002, cz), mat_recess_idx, reverse_winding=True)
 
-    # 2. 9 evenly spaced horizontal louver slats (subdivided 4x along X so aspect <= 7)
-    num_slats = 9
-    z_first = 0.1285
-    z_last = 0.2275
-    pitch = (z_last - z_first) / (num_slats - 1)  # 0.012375m
-    slat_x0, slat_x1 = -0.0530, 0.0530            # embedded slightly into +/-0.052 side walls
+    # 2. 8 bold evenly-spaced horizontal louver slats (0.0082m height > 0.0073m gap, pitch 0.0155m)
+    num_slats = 8
+    z_first = 0.1388
+    z_last = 0.2473
+    pitch = (z_last - z_first) / (num_slats - 1)  # 0.0155m
+    slat_x0, slat_x1 = -0.0498, 0.0498            # embedded slightly into +/-0.0485 side walls
     x_segs = 4
     xs = [slat_x0 + (slat_x1 - slat_x0) * (k / x_segs) for k in range(x_segs + 1)]
 
-    # Sleek slanted louver cross-section in (Y, Z) leaving crisp gaps for circular cone shadow to read through
+    # 5-point profile (total height 0.0082m): slightly upward-angled front catch-light face + 45-deg upward bevel
+    y_slat_f = -HALF_D + 0.0008  # -0.0742
+    y_slat_r = -HALF_D + 0.0105  # -0.0645
     slat_profile_yz = [
-        (-0.0755, -0.0020),  # front-bottom
-        (-0.0675, -0.0004),  # rear-bottom
-        (-0.0675, +0.0032),  # rear-top
-        (-0.0755, +0.0018),  # front-top
+        (y_slat_f, -0.0041),          # front-bottom
+        (y_slat_r, -0.0026),          # rear-bottom
+        (y_slat_r, +0.0041),          # rear-top (flat top catches overhead key light)
+        (y_slat_f + 0.0032, +0.0041), # front-top crest
+        (y_slat_f + 0.0006, +0.0015), # front-top catch-light chamfer start
     ]
+    n_prof = len(slat_profile_yz)
 
     for s_idx in range(num_slats):
         zc = z_first + s_idx * pitch
@@ -549,46 +567,12 @@ def _build_grille_driver_and_louvers(
 
         for k in range(x_segs):
             ra, rb = rings[k], rings[k + 1]
-            for c in range(4):
-                nc = (c + 1) % 4
+            for c in range(n_prof):
+                nc = (c + 1) % n_prof
                 bm.faces.new([ra[c], ra[nc], rb[nc], rb[c]]).material_index = mat_bezel_dark_idx
 
         bm.faces.new(list(reversed(rings[0]))).material_index = mat_bezel_dark_idx
         bm.faces.new(rings[-1]).material_index = mat_bezel_dark_idx
-
-
-def _build_led_collar_to_bm(
-    bm: bmesh.types.BMesh,
-    mat_bezel_dark_idx: int,
-) -> None:
-    """Build subtle dark 8-sided LED bezel collar seated on front panel around SpeakerLED."""
-    cx, _, cz = LED_CENTER_BLENDER
-    sides = 8
-    r_out = 0.0092
-    r_in = 0.0068
-    y_embed = -0.0755
-    y_face = -0.0786
-
-    ring_e: list[bmesh.types.BMVert] = []
-    ring_f: list[bmesh.types.BMVert] = []
-    ring_in: list[bmesh.types.BMVert] = []
-    ring_b: list[bmesh.types.BMVert] = []
-
-    for i in range(sides):
-        ang = (2.0 * math.pi * i) / sides + math.pi / sides
-        dx, dz = math.cos(ang), math.sin(ang)
-        ring_e.append(bm.verts.new((cx + r_out * dx, y_embed, cz + r_out * dz)))
-        ring_f.append(bm.verts.new((cx + (r_out - 0.0007) * dx, y_face, cz + (r_out - 0.0007) * dz)))
-        ring_in.append(bm.verts.new((cx + r_in * dx, y_face, cz + r_in * dz)))
-        ring_b.append(bm.verts.new((cx + r_in * dx, y_embed, cz + r_in * dz)))
-
-    for i in range(sides):
-        j = (i + 1) % sides
-        bm.faces.new([ring_e[i], ring_e[j], ring_f[j], ring_f[i]]).material_index = mat_bezel_dark_idx
-        bm.faces.new([ring_f[i], ring_f[j], ring_in[j], ring_in[i]]).material_index = mat_bezel_dark_idx
-        bm.faces.new([ring_in[i], ring_in[j], ring_b[j], ring_b[i]]).material_index = mat_bezel_dark_idx
-    bm.faces.new(list(reversed(ring_e))).material_index = mat_bezel_dark_idx
-    bm.faces.new(ring_b).material_index = mat_bezel_dark_idx
 
 
 def _build_rubber_feet_to_bm(
@@ -603,8 +587,8 @@ def _build_rubber_feet_to_bm(
 
     for sx in (-1.0, 1.0):
         for sy in (-1.0, 1.0):
-            cx = sx * 0.0615
-            cy = sy * 0.0565
+            cx = sx * (HALF_W - 0.0210)
+            cy = sy * (HALF_D - 0.0210)
             _add_box_to_bm(
                 bm,
                 cx - foot_hw,
@@ -639,7 +623,6 @@ def _build_speaker_body(
         mat_bezel_dark_idx=2,
         mat_recess_idx=3,
     )
-    _build_led_collar_to_bm(bm, mat_bezel_dark_idx=2)
     _build_rubber_feet_to_bm(bm, mat_foot_idx=4)
 
     return _create_mesh_object(
@@ -662,7 +645,7 @@ def _build_speaker_dial(
     bm = bmesh.new()
 
     sides = 12
-    r_shaft = 0.0272
+    r_shaft = 0.0270
     r_base = 0.0285
     r_shoulder = 0.0278
     r_face = 0.0245
@@ -671,12 +654,12 @@ def _build_speaker_dial(
     y_base = 0.0000
     y_shoulder = -0.0165
     y_face = -0.0200
-    y_groove = -0.0152  # strictly behind BOTH y_shoulder (-0.0165) and y_face (-0.0200) -> 100% convex planar walls!
+    y_groove = -0.0155  # 0.0045m recessed behind y_face, strictly behind y_shoulder -> 100% convex planar walls
 
-    # Top facet spans angles +105 deg (left of 12 o'clock) to +75 deg (right of 12 o'clock).
-    # Groove width 0.0042m (X in [-0.0021, +0.0021]) sits cleanly in the center of the top facet!
-    gw = 0.0021
-    g_z_inner = 0.0102
+    # Top facet spans angles +105 deg to +75 deg (half-width at r_face = 0.00634m).
+    # Groove half-width gw = 0.0046m (0.0092m total width) extends deep to g_z_inner = 0.0030m.
+    gw = 0.0046
+    g_z_inner = 0.0030
 
     def make_knob_ring(r: float, y_val: float, y_notch: float | None = None) -> list[bmesh.types.BMVert]:
         z_top = r * math.cos(math.radians(15.0))
@@ -740,17 +723,26 @@ def _build_speaker_dial(
     bm.faces.new([v_fc_r, v_in_r, v_top_r, r3_face[13]]).material_index = 2
     bm.faces.new([v_top_l, v_top_r, v_in_r, v_in_l]).material_index = 2
 
-    # Cap remaining front face cleanly around (v_top_l, v_top_r) and center (0, y_face, 0)
-    # Connect groove inner end to 45 deg (idx 1) and 135 deg (idx 10) for wide, sliver-free triangles
-    v_fc_center = bm.verts.new((0.0, y_face, 0.0))
-    bm.faces.new([r3_face[10], r3_face[11], r3_face[12], v_top_l]).material_index = 0
-    bm.faces.new([r3_face[10], v_top_l, v_fc_center]).material_index = 0
-    bm.faces.new([v_fc_center, v_top_r, r3_face[1]]).material_index = 0
-    bm.faces.new([v_top_r, r3_face[13], r3_face[0], r3_face[1]]).material_index = 0
-    bm.faces.new([v_top_l, v_top_r, v_fc_center]).material_index = 0
-    # Radial fan for segments 1..9
-    for i in range(1, 10):
-        bm.faces.new([r3_face[i], r3_face[i + 1], v_fc_center]).material_index = 0
+    # Cap remaining front face cleanly around (v_top_l, v_top_r) and lower cap vertex (0, y_face, -0.0080)
+    # Every face uses uniform CCW winding (normal strictly -Y) and wide aspect ratios (zero slivers).
+    v_fc_low = bm.verts.new((0.0, y_face, -0.0080))
+    # Left of groove (explicit diagonal r3_face[11] -> v_top_l keeps every triangle aspect < 12)
+    bm.faces.new([r3_face[12], r3_face[11], v_top_l]).material_index = 0
+    bm.faces.new([r3_face[11], r3_face[10], v_top_l]).material_index = 0
+    bm.faces.new([v_top_l, r3_face[10], r3_face[9]]).material_index = 0
+    bm.faces.new([v_top_l, r3_face[9], r3_face[8]]).material_index = 0
+    bm.faces.new([v_top_l, r3_face[8], v_fc_low]).material_index = 0
+    # Center below groove
+    bm.faces.new([v_top_l, v_fc_low, v_top_r]).material_index = 0
+    # Right of groove (explicit diagonal r3_face[0] -> v_top_r keeps every triangle aspect < 12)
+    bm.faces.new([r3_face[13], v_top_r, r3_face[0]]).material_index = 0
+    bm.faces.new([r3_face[0], v_top_r, r3_face[1]]).material_index = 0
+    bm.faces.new([v_top_r, r3_face[2], r3_face[1]]).material_index = 0
+    bm.faces.new([v_top_r, r3_face[3], r3_face[2]]).material_index = 0
+    bm.faces.new([v_top_r, v_fc_low, r3_face[3]]).material_index = 0
+    # Bottom fan across segments 3..7 (from -15 deg to -165 deg)
+    for i in range(3, 8):
+        bm.faces.new([v_fc_low, r3_face[i + 1], r3_face[i]]).material_index = 0
 
     return _create_mesh_object(
         "SpeakerDial",
@@ -773,12 +765,12 @@ def _build_speaker_led(
     r_bevel = 0.0056
     r_dome = 0.0028
 
-    # Object origin at (0.046, -0.0785, 0.088); local Y in [+0.0045, -0.0032] -> world Y in [-0.0740, -0.0817]
+    # Object origin at (0.043, -0.0760, 0.092); local Y in [+0.0045, -0.0045] -> world Y in [-0.0715, -0.0805]
     y_back = 0.0045
-    y_shld = -0.0010
-    y_bevel = -0.0024
-    y_dome = -0.0031
-    y_tip = -0.0033
+    y_shld = -0.0012
+    y_bevel = -0.0028
+    y_dome = -0.0040
+    y_tip = -0.0045
 
     def make_ring(r: float, y_v: float) -> list[bmesh.types.BMVert]:
         pts = []
@@ -884,7 +876,7 @@ def build() -> dict[str, object]:
 
     mat_body = _make_material("Mat_Speaker_Body", "#B8B4AC", roughness=0.62)
     mat_shaded = _make_material("Mat_Speaker_Shaded", "#9E9A92", roughness=0.64)
-    mat_bezel_dark = _make_material("Mat_Speaker_BezelDark", "#5E5B56", roughness=0.68)
+    mat_bezel_dark = _make_material("Mat_Speaker_BezelDark", "#6B6761", roughness=0.68)
     mat_recess = _make_material("Mat_Speaker_Recess", "#1E1629", roughness=0.75)
     mat_foot = _make_material("Mat_Speaker_Foot", "#3B3834", roughness=0.85)
     mat_led = _make_material(

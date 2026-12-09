@@ -1,0 +1,85 @@
+{
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "deviceScaleFactor": 1,
+    "mobile": false
+  },
+  "title": "Johan Lindell — lindell.me",
+  "hasBridge": true,
+  "ready": true,
+  "webglInfo": {
+    "hasCanvas": true,
+    "width": 1280,
+    "height": 720,
+    "renderer": null,
+    "contextLost": false,
+    "cssWidth": 1280,
+    "cssHeight": 720
+  },
+  "metrics": {
+    "fps": 56,
+    "drawCalls": 71,
+    "triangles": 55206,
+    "geometries": 34,
+    "textures": 6,
+    "programs": 9,
+    "renderWidth": 480,
+    "renderHeight": 270,
+    "cameraPosition": [
+      0.54,
+      0.63,
+      0.74
+    ],
+    "cameraTarget": [
+      0.46,
+      0.54,
+      0.05
+    ],
+    "loadedAssets": [
+      "retro_workstation",
+      "vaporwave_palm",
+      "floating_monolith",
+      "retro_speaker",
+      "secrets_guardian"
+    ],
+    "activeAnimations": [
+      "power_led_pulse",
+      "palm_sway",
+      "monolith_hover",
+      "cursor_blink",
+      "camera_rig_swoop",
+      "cv_levitation",
+      "projects_levitation",
+      "speaker_dial_turn"
+    ]
+  },
+  "state": {
+    "mode": "TERMINAL",
+    "palette": "vaporwave",
+    "crtPreset": "mid",
+    "cwd": "/home/johan",
+    "audioEnabled": false,
+    "helpOpen": false,
+    "speakerDialAngleDeg": 145,
+    "speakerLedState": "red",
+    "speakerDialTransitioning": false,
+    "cvVisible": false,
+    "projectsVisible": false,
+    "barcodeClockText": "21:54:19",
+    "lastCommand": "ls",
+    "secretsTrapPhase": "IDLE",
+    "secretsTrapTime": 0
+  },
+  "views": [
+    "intro_start",
+    "terminal",
+    "cv_view",
+    "orbit"
+  ],
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "consoleMessages": [],
+  "pageErrors": [],
+  "networkFailures": []
+}

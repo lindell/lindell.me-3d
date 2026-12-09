@@ -84,7 +84,7 @@ try {
     42,
     1280,
     720,
-    [0.545, 0.545, 0.095]
+    [0.540, 0.555, 0.090]
   );
 
   // 2. Desktop TERMINAL ON (real click on 3D speaker -> settle at -45 deg, mint-green LED)
@@ -132,7 +132,7 @@ try {
     46,
     390,
     844,
-    [0.545, 0.545, 0.095]
+    [0.540, 0.555, 0.090]
   );
 
   await browser.send('Input.dispatchTouchEvent', {
@@ -161,7 +161,7 @@ try {
     42,
     1280,
     720,
-    [0.545, 0.545, 0.095]
+    [0.540, 0.555, 0.090]
   );
 
   await browser.setViewport(1280, 720, 1, false);

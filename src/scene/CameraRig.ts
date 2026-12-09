@@ -50,8 +50,8 @@ export const CAMERA_PRESETS: Record<CameraPresetName, CameraPreset> = {
 };
 
 export const MOBILE_TERMINAL_PRESET: CameraPreset = {
-  pos: [0.06, 1.12, 3.16],
-  target: [0.06, 0.72, 0.0],
+  pos: [0.09, 1.12, 3.24],
+  target: [0.09, 0.72, 0.0],
   fov: 46,
 };
 
