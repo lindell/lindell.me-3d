@@ -1,6 +1,6 @@
 {
   "feature_id": "001_tmp_secrets_trap",
-  "status": "in_progress",
+  "status": "completed",
   "requires_visual_fidelity_gate": true,
   "baseline_dir": ".oneshot/features/001_tmp_secrets_trap/baseline",
   "assets": [

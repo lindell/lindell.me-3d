@@ -16,5 +16,5 @@
 - [x] `step_03`: Procedural ominous audio score, edge-case hardening, and final E2E polish (`FINAL_STEP: true`) — **PASSED** (`w1=1, w2=1`, 1 global iter, **`5/5 MATCH`** in Wave 2 Brutal Art Director Mode, `8/8` tests green)
 
 ## Phase 5: Final Verification, `DESIGN.md` Sync & Summary
-- [ ] Run final end-to-end showcase build, smoke suite, and visual/MP4 capture
-- [ ] Sync living `DESIGN.md` and write `SUMMARY.md`
+- [x] Run final end-to-end showcase build, smoke suite (`8/8`), and visual/MP4 capture (`final_showcase/`)
+- [x] Sync living `DESIGN.md` and write `SUMMARY.md`

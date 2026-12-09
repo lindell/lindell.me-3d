@@ -78,6 +78,7 @@
       - `projects/multi-gitter.md` -> `cat` prints project summary + GitHub URL in terminal; `open projects/multi-gitter.md` opens `https://github.com/lindell/multi-gitter` in a new tab (`noopener,noreferrer`) and prints confirmation.
       - `projects/jsbarcode.md` -> `cat` prints project summary + GitHub URL in terminal; `open projects/jsbarcode.md` opens `https://github.com/lindell/JsBarcode` in a new tab and prints confirmation.
       - `links/github.url`, `links/linkedin.url`, `links/email.url` -> `cat` OR `open` triggers external open (`https://github.com/lindell`, `https://www.linkedin.com/in/johan-lindell/`, `mailto:johan@lindell.me`) and logs `[OPENING] <url>` in the terminal (with clickable fallback link hint if browser popup blocker intervenes).
+      - `/tmp/secrets.txt` *(hidden Easter egg, omitted from `#help-drawer`)* -> `cat` OR `open` (when not piped and without `--raw`) triggers **`SECRETS_TRAP`** mode: a `9.4s` cinematic horror-vaporwave sequence where the scene and CRT monitor slowly fade to pitch-black `#05020A`, ominous procedural Web Audio starts, glowing inward-slanted pixelated square eyes materialize and blink 3 times while `"Are you trying to steal?!"` glows and fades out, a giant shadowed low-poly mouth opens beneath the eyes and lunges forward to swallow the camera into blackout, and the workstation automatically reboots via the `1.35s` intro swoop with `[CONNECTION RESET BY GUARDIAN] Nice try.` (`Esc` aborts cleanly at any point; `cat --raw /tmp/secrets.txt` or piping outputs classified decoy text safely).
       - `look` / `orbit` -> Enters **`ORBIT`** mode (same as clicking `[LOOK AROUND]`).
       - `palette <vaporwave|midnight|sunset>` (no args prints current & options) -> Smoothly cross-fades sky gradient, sun color, fog, lighting, and checkered terrain palette over `0.7s`:
         - `vaporwave` (default): pink sunset sky `#FF5EA8`–`#F8A9C2`, yellow sun `#FFE46B`, purple-to-lime checkers.
@@ -103,6 +104,7 @@
   - `TERMINAL` <-> `CV_VIEW` (triggered by `cv` / `cat cv.html` / `open cv.html`; exits via `Esc`, `[CLOSE · ESC]`, or backdrop click)
   - `TERMINAL` <-> `ORBIT` (triggered by `[LOOK AROUND]` or `look`/`orbit`; exits via `Esc`, `[TERMINAL]`, or raycast click on CRT monitor)
   - `CV_VIEW` -> `ORBIT` (if user clicks `[LOOK AROUND]` while viewing CV, CV cleanly dismisses first and camera glides to orbit view)
+  - Any mode -> `SECRETS_TRAP` (triggered by `cat`/`open /tmp/secrets.txt`; plays `9.4s` `DARKENING -> EYES_WARNING -> MOUTH_SWALLOW -> BLACKOUT` sequence then auto-reboots via `INTRO -> TERMINAL`, or aborts cleanly to `TERMINAL` on `Esc`)
   - Any mode -> `INTRO` (triggered by `reboot` command or `window.__ONESHOT__.reset()`)
 
 ---
@@ -149,6 +151,7 @@
 ### 5.2 Distant Landmarks & Interactive Entities
 - **`vaporwave_palm.glb`:** Placed on a rolling left-horizon hill (`[-14.5, terrainY, -18.0]`, height `~4.6m`, dark sunset-violet silhouette), gentle procedural wind sway (`rotation.z = sin(t * 0.9) * 0.035`).
 - **`floating_monolith.glb`:** Minimalist low-poly elongated octahedron (`0.75m W × 0.75m D × 2.1m H`) hovering over the left checkered hills (`[-16.0, 4.4, -4.5]`) so it frames the left side of both `environment_style.png` and `cv_floating_view.png`; gentle procedural hover (`y += sin(t * 1.1) * 0.18`) and slow rotation (`rotation.y = t * 0.25`).
+- **`secrets_guardian.glb`:** Isolated dark-void low-poly guardian creature (`1.41m W × 1.31m D × 0.995m H`, centered geometric origin `(0, 0, 0)`, facing `+Z`, `1,080` tris) rendered exclusively inside `SecretsTrapController`'s isolated pitch-black `#05020A` void overlay pass through the same `PixelCrtPass` low-res pixelation + horizontal CRT scanlines. Exposes 9 named nodes (`EyeLeft`, `EyeRight`, `EyelidUpperLeft`, `EyelidUpperRight`, `EyelidLowerLeft`, `EyelidLowerRight`, `UpperJaw`, `LowerJaw`, `ThroatAbyss`) for procedural blinking, jaw hinging, internal dark blood-crimson throat illumination, and camera-swallow lunging.
 - **Clickable 3D Hit Target:** `CRT_MonitorBody` / `ScreenSurface` acts as a raycast click target in `ORBIT` mode (hover shows `cursor: pointer`, click glides smoothly back to `TERMINAL` mode).
 
 ---
@@ -201,6 +204,10 @@
 | `cmd_error` | Unknown command / invalid path | Soft muted low retro buzz (`190Hz -> 145Hz` filtered triangle) | `110 ms` | `-14 dBFS` |
 | `cam_whoosh` | `INTRO` swoop, 90° `CV_VIEW` pan, `ORBIT` glide | Airy low-pass swept pink-noise + soft sub-sine shimmer | `450 ms` | `-16 dBFS` |
 | `ui_tick` | Hover/click on HUD pills & help chips | Ultra-short crisp `1.2kHz` sine tick | `20 ms` | `-16 dBFS` |
+| `ominous_drone` | `/tmp/secrets.txt` trap start (`t = 0.0s -> 9.2s`) | Deep detuned minor-2nd + tritone dark synth bass drone (`41.2Hz` + `43.65Hz` + `58.27Hz`) with resonant low-pass sweep (`90Hz -> 380Hz`) & `0.65Hz` heartbeat pulse on dedicated trap bus (unlocks even when `[AUDIO]` is OFF; ducks `ambient_pad` if ON without altering pill state) | `9.2s` | `-16 dBFS` |
+| `ominous_blink_tick` | Each of the 3 guardian blinks (`t = 3.3s, 4.6s, 5.8s`) | Hollow low-mid filtered triangle thud (`110Hz -> 55Hz`) | `65 ms` | `-18 dBFS` |
+| `ominous_jaw_swell` | Guardian mouth open & lunge (`t = 6.8s -> 8.2s`) | Rising dissonant dark brass/sawtooth cluster (`82.4Hz` + `87.3Hz` + `116.5Hz`, cutoff `180Hz -> 1400Hz`) + filtered pink-noise rush | `1.4s` | `-11 dBFS` |
+| `ominous_chomp` | Jaws snap shut around camera (`t = 8.2s`) | Visceral sub-boom (`95Hz -> 28Hz` sine drop) + low-passed crunch noise burst decaying into blackout | `420 ms` | `-8 dBFS` |
 
 ---
 
@@ -223,6 +230,7 @@
 | `retro_workstation` | `blender_3d` | `public/assets/models/retro_workstation.glb` | `1.30 × 1.10 × 1.56` | `3,500 / 8,000` | Static geometry; named nodes `ScreenSurface`, `PowerLED`, `CRT_MonitorBody`, `MechanicalKeyboard` animated/driven in Three.js |
 | `vaporwave_palm` | `blender_3d` | `public/assets/models/vaporwave_palm.glb` | `2.40 × 2.40 × 4.60` | `600 / 1,500` | Static geometry; subtle procedural wind sway in Three.js |
 | `floating_monolith` | `blender_3d` | `public/assets/models/floating_monolith.glb` | `0.75 × 0.75 × 2.10` | `120 / 400` | Static faceted octahedron; procedural hover + Y-spin in Three.js |
+| `secrets_guardian` | `blender_3d` | `public/assets/models/secrets_guardian.glb` | `1.41 × 1.31 × 1.00` | `1,200 / 3,000` | Articulated dark-void creature (`1,080` tris); 9 named nodes (`EyeLeft/Right`, `EyelidUpper/LowerLeft/Right`, `UpperJaw`, `LowerJaw`, `ThroatAbyss`) procedurally driven in `SecretsTrapController` |
 
 ---
 
@@ -231,7 +239,7 @@
 - **Project Layout:**
   - `index.html`
   - `src/main.ts`
-  - `src/scene/` (`VaporwaveScene.ts`, `TerrainShader.ts`, `SkySunShader.ts`, `PixelCrtPass.ts`, `CameraRig.ts`, `FloatingCvView.ts`, `Palettes.ts`)
+  - `src/scene/` (`VaporwaveScene.ts`, `TerrainShader.ts`, `SkySunShader.ts`, `PixelCrtPass.ts`, `CameraRig.ts`, `FloatingCvView.ts`, `Palettes.ts`, `SecretsTrapController.ts`, `motionPreference.ts`)
   - `src/terminal/` (`VirtualFs.ts`, `ShellParser.ts`, `ShellCommands.ts`, `TerminalRenderer.ts`, `PortfolioContent.ts`)
   - `src/interaction/` (`InputController.ts`, `RaycastController.ts`)
   - `src/ui/` (`HudOverlay.ts`, `HelpDrawer.ts`)
@@ -249,7 +257,7 @@
     - `setDeterministic(enabled: boolean): void` (freezes cursor blink phase & ambient animation clock to fixed deterministic time unless stepped)
     - `step(dtSeconds: number): void` (advances camera transitions, swoop intro, floating CV bob, monolith hover, and cursor blink deterministically)
     - `render(): void`
-    - `getState(): { mode: 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT'; palette: string; crtPreset: string; cwd: string; audioEnabled: boolean; helpOpen: boolean; cvVisible: boolean; lastCommand: string }`
+    - `getState(): { mode: 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT' | 'SECRETS_TRAP'; palette: string; crtPreset: string; cwd: string; audioEnabled: boolean; helpOpen: boolean; cvVisible: boolean; lastCommand: string; secretsTrapPhase: 'IDLE' | 'DARKENING' | 'EYES_WARNING' | 'MOUTH_SWALLOW' | 'BLACKOUT'; secretsTrapTime: number }`
     - `getMetrics(): { fps: number; drawCalls: number; triangles: number; renderWidth: number; renderHeight: number }`
     - `getViews(): string[]` (`['intro_start', 'terminal', 'cv_view', 'orbit']`)
     - `setView(name: string): void` (immediately jumps camera & mode cleanly to named view for visual QA)
@@ -265,3 +273,8 @@
 - Backend APIs, persistent database/localStorage user accounts, contact form submission endpoints, or analytics trackers.
 - External CDN font/icon dependencies that fail offline (all terminal/HUD styling uses clean local/system monospace stacks; only the live `https://lindell.me` iframe loads external content).
 - Multi-user networking, WebXR/VR headsets, or physics ragdolls.
+
+---
+
+## Iteration History
+- **2026-12-09 — `001_tmp_secrets_trap` (`/tmp/secrets.txt` Dark Guardian Trap Easter Egg):** Seeded hidden `/tmp/secrets.txt` action-on-view Easter egg triggering a `9.4s` dark-void sequence with new Blender asset `public/assets/models/secrets_guardian.glb` (`1,080` tris, 9 named articulated nodes), synced `PixelCrtPass` darkness fade + dark-void low-res CRT pass, pixel-font crimson warning overlay (`#secrets-warning-layer`), 4 procedural Web Audio ominous synth cues on an isolated trap bus, `Esc` abort, reduced-motion & mobile `390x844` adaptation, and full E2E verification (`8/8` tests green, `5/5 MATCH` Brutal Art Director Mode).
