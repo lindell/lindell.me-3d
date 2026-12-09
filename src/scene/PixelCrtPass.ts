@@ -71,10 +71,15 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
 
 const SCREEN_OVERLAY_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
+  varying vec3 vViewNormal;
+  varying vec3 vViewPos;
 
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vViewNormal = normalize(normalMatrix * normal);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewPos = mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
   }
 `;
 
@@ -84,36 +89,58 @@ const SCREEN_OVERLAY_FRAGMENT_SHADER = /* glsl */ `
   uniform float uScanlineStrength;
 
   varying vec2 vUv;
+  varying vec3 vViewNormal;
+  varying vec3 vViewPos;
 
   void main() {
-    // Sharp pixel-art anti-aliased texel sampling: keeps 1px retro bitmap strokes
-    // razor-sharp and uniform at any zoom or DPR without bilinear blur or shimmer.
-    vec2 texel = vUv * uTexSize;
+    vec2 centered = vUv * 2.0 - 1.0;
+
+    // Classic convex CRT barrel curvature — bows text rows & scanlines gently outward
+    // while keeping all 40x16 characters comfortably inside the rounded glass aperture.
+    vec2 curveK = vec2(0.11, 0.14);
+    vec2 warpedCentered = centered * (0.955 + curveK * centered.yx * centered.yx);
+    vec2 warpedUv = warpedCentered * 0.5 + 0.5;
+
+    // Soft superellipse rounded CRT tube corner mask
+    vec2 absC = abs(warpedCentered);
+    float cornerDist = pow(pow(absC.x, 8.0) + pow(absC.y, 8.0), 0.125);
+    float tubeMask = 1.0 - smoothstep(0.985, 1.015, cornerDist);
+
+    // Sharp pixel-art anti-aliased texel sampling on warped UVs: keeps 1px retro bitmap
+    // strokes razor-sharp and uniform along the convex curve without blur or shimmer.
+    vec2 texel = warpedUv * uTexSize;
     vec2 seam = floor(texel + 0.5);
     vec2 fw = max(fwidth(texel), vec2(1e-4));
-    vec2 sharpUv = (seam + clamp((texel - seam) / fw, -0.5, 0.5)) / uTexSize;
+    vec2 sharpUv = clamp((seam + clamp((texel - seam) / fw, -0.5, 0.5)) / uTexSize, 0.0, 1.0);
 
-    vec4 texCol = texture2D(uScreenTex, sharpUv);
-    vec3 col = texCol.rgb;
+    vec3 texCol = texture2D(uScreenTex, sharpUv).rgb;
+    vec3 outerGlass = vec3(0.004, 0.001, 0.010);
+    vec3 col = mix(outerGlass, texCol, tubeMask);
 
-    // Subtle diagonal CRT dark-glass reflection sheen (matching hero_subject/hero_mockup)
-    float diag = vUv.x + vUv.y * 0.44;
-    float sheenMask = 1.0 - smoothstep(0.70, 0.72, diag);
-    col += vec3(0.018, 0.009, 0.032) * sheenMask;
+    // View-dependent convex 3D CRT glass dome shading driven by smooth mesh normals
+    vec3 N = normalize(vViewNormal);
+    vec3 V = normalize(-vViewPos);
+    float ndotv = clamp(dot(N, V), 0.0, 1.0);
 
-    // Subtle recessed CRT glass edge vignette
-    vec2 centered = (vUv - 0.5) * 2.0;
-    float r2 = dot(centered, centered);
-    float vig = 1.0 - 0.24 * smoothstep(0.45, 1.45, r2);
-    col *= vig;
+    // Curved overhead/upper-left specular highlight across the glass bulge
+    vec3 L = normalize(vec3(-0.30, 0.46, 0.84));
+    vec3 H = normalize(L + V);
+    float specBroad = pow(max(dot(N, H), 0.0), 12.0);
+    float specTight = pow(max(dot(N, H), 0.0), 56.0);
+    col += (vec3(0.030, 0.018, 0.052) * specBroad + vec3(0.048, 0.036, 0.068) * specTight);
+
+    // Subtle convex Fresnel rim darkening + glass edge vignette
+    float fresnel = pow(1.0 - ndotv, 2.2);
+    float vig = 1.0 - 0.24 * smoothstep(0.40, 1.35, dot(centered, centered));
+    col *= vig * (1.0 - 0.35 * fresnel);
 
     gl_FragColor = vec4(col, 1.0);
 
     #include <colorspace_fragment>
 
-    // Matching subtle horizontal CRT scanlines aligned to the terminal pixel rows
-    float scanWave = 0.5 - 0.5 * cos(vUv.y * uTexSize.y * 6.2831853);
-    gl_FragColor.rgb *= (1.0 - uScanlineStrength * scanWave);
+    // Matching subtle horizontal CRT scanlines curving along the convex tube
+    float scanWave = 0.5 - 0.5 * cos(warpedUv.y * uTexSize.y * 6.2831853);
+    gl_FragColor.rgb *= (1.0 - uScanlineStrength * scanWave * tubeMask);
     gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0.0, 1.0);
   }
 `;

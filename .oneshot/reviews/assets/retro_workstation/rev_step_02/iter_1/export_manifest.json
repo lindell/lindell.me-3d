@@ -1,6 +1,6 @@
 {
   "file": "/home/lindell/DevZone/lindell_me_3d/public/assets/models/retro_workstation.glb",
-  "glb_bytes": 218288,
+  "glb_bytes": 223544,
   "gltf_version": 2,
   "extensions_used": [
     "KHR_materials_emissive_strength"
@@ -23,9 +23,9 @@
     "MechanicalKeyboard": 1512,
     "PedestalBase": 1564,
     "PowerLED": 28,
-    "ScreenSurface": 160
+    "ScreenSurface": 384
   },
-  "total_triangles": 5382,
+  "total_triangles": 5606,
   "bounds_yup": {
     "min": [
       -0.65,
@@ -44,11 +44,11 @@
     ]
   },
   "mesh_quality": {
-    "audited_triangles": 5382,
+    "audited_triangles": 5606,
     "degenerate_triangles": 0,
     "sliver_triangles": 75,
     "non_manifold_edges": 0,
-    "smooth_shaded_triangles": 194,
+    "smooth_shaded_triangles": 342,
     "is_fully_flat_shaded": false
   },
   "materials": [
@@ -387,7 +387,7 @@
   "screen_center_three": [
     0.0,
     0.875,
-    0.097
+    0.123
   ],
   "screen_size_m": [
     0.62,

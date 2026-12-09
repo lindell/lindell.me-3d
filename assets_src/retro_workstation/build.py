@@ -600,11 +600,11 @@ def _build_screen_surface(
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
 
-    nx, nz = 10, 8
+    nx, nz = 16, 12
     x_min, x_max = -0.310, 0.310
     z_min, z_max = 0.650, 1.100
     y_edge = -0.085
-    bulge = 0.012
+    bulge = 0.038
 
     grid: list[list[bmesh.types.BMVert]] = []
     for iz in range(nz + 1):
