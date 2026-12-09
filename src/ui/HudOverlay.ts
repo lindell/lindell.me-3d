@@ -33,6 +33,8 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
   const syncFromScene = (): void => {
     const state = scene.getState();
     document.documentElement.dataset.palette = state.palette;
+    const isTrap = state.mode === 'SECRETS_TRAP';
+    document.body.classList.toggle('is-secrets-trap', isTrap);
     const isOrbit = state.mode === 'ORBIT';
     if (orbitBtn) {
       orbitBtn.textContent = isOrbit ? 'TERMINAL' : 'LOOK AROUND';
@@ -47,10 +49,11 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
       audioBtn.setAttribute('aria-pressed', String(state.audioEnabled));
       audioBtn.setAttribute('aria-label', state.audioEnabled ? 'Mute audio' : 'Enable audio');
     }
-    helpDrawer?.setOpen(state.helpOpen);
+    helpDrawer?.setOpen(state.helpOpen && !isTrap);
   };
 
   const onOrbitClick = (): void => {
+    if (scene.getState().mode === 'SECRETS_TRAP') return;
     scene.playUiTick();
     scene.toggleOrbitMode();
     orbitBtn?.blur();
@@ -58,6 +61,7 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
   };
 
   const onHelpClick = (): void => {
+    if (scene.getState().mode === 'SECRETS_TRAP') return;
     scene.playUiTick();
     const next = !scene.getState().helpOpen;
     scene.setHelpOpen(next);
@@ -69,6 +73,7 @@ export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
   };
 
   const onAudioClick = (): void => {
+    if (scene.getState().mode === 'SECRETS_TRAP') return;
     const next = !scene.getState().audioEnabled;
     scene.setAudioEnabled(next);
     syncFromScene();

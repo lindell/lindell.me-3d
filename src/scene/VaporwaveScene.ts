@@ -28,6 +28,7 @@ import { RaycastController } from '../interaction/RaycastController';
 import { isPaletteName, PaletteController } from './Palettes';
 import { prefersReducedMotion } from './motionPreference';
 import { VaporwaveAudio } from '../audio/VaporwaveAudio';
+import { SecretsTrapController, SecretsTrapPhase } from './SecretsTrapController';
 
 export { CAMERA_PRESETS, type CameraPreset, type SceneMode, type ViewName };
 
@@ -40,6 +41,8 @@ export interface SceneStateSnapshot {
   helpOpen: boolean;
   cvVisible: boolean;
   lastCommand: string;
+  secretsTrapPhase: SecretsTrapPhase;
+  secretsTrapTime: number;
   [key: string]: unknown;
 }
 
@@ -90,6 +93,7 @@ export class VaporwaveScene {
   private readonly terrain: TerrainController;
   private readonly paletteController: PaletteController;
   private readonly audio: VaporwaveAudio;
+  private readonly secretsTrap: SecretsTrapController;
   private readonly virtualFs: VirtualFs;
   private readonly terminalRenderer: TerminalRenderer;
   private readonly inputController: InputController;
@@ -215,10 +219,18 @@ export class VaporwaveScene {
     );
 
     this.audio = new VaporwaveAudio();
+    this.secretsTrap = new SecretsTrapController({
+      onComplete: () => this.onSecretsTrapComplete(),
+    });
 
     this.virtualFs = new VirtualFs();
     this.terminalRenderer = new TerminalRenderer();
     this.pixelPass = new PixelCrtPass(this.renderer, width, height);
+    this.pixelPass.setVoidOverlay(
+      this.secretsTrap.voidScene,
+      this.secretsTrap.voidCamera,
+      () => this.secretsTrap.isVoidOverlayActive()
+    );
 
     this.inputController = new InputController({
       canvasEl: this.renderer.domElement,
@@ -262,6 +274,12 @@ export class VaporwaveScene {
     this.handleResizeBound = () => this.onResize();
     this.handleEscapeKeyBound = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || this.disposed) return;
+      const mode = this.cameraRig.getMode();
+      if (mode === 'SECRETS_TRAP') {
+        e.preventDefault();
+        this.abortSecretsTrap();
+        return;
+      }
       if (this.helpOpen) {
         e.preventDefault();
         this.setHelpOpen(false);
@@ -269,7 +287,6 @@ export class VaporwaveScene {
         this.stateChangeListener?.();
         return;
       }
-      const mode = this.cameraRig.getMode();
       if (mode === 'CV_VIEW') {
         e.preventDefault();
         this.closeCvView();
@@ -459,6 +476,7 @@ export class VaporwaveScene {
       { id: 'retro_workstation', url: `${base}assets/models/retro_workstation.glb` },
       { id: 'vaporwave_palm', url: `${base}assets/models/vaporwave_palm.glb` },
       { id: 'floating_monolith', url: `${base}assets/models/floating_monolith.glb` },
+      { id: 'secrets_guardian', url: `${base}assets/models/secrets_guardian.glb` },
     ];
 
     let completed = 0;
@@ -467,7 +485,7 @@ export class VaporwaveScene {
       onProgress?.(completed / specs.length);
     };
 
-    const [workstationGltf, palmGltf, monolithGltf] = await Promise.all(
+    const [workstationGltf, palmGltf, monolithGltf, secretsGltf] = await Promise.all(
       specs.map(async (spec) => {
         const gltf = await loader.loadAsync(spec.url);
         this.loadedAssetNames.push(spec.id);
@@ -599,6 +617,9 @@ export class VaporwaveScene {
     this.loadedModels.push(monolithMain);
     this.monolithEntries.push({ root: monolithMain, baseY: monoY, phase: 0.0 });
 
+    // 4. Isolated Void Guardian for /tmp/secrets.txt trap
+    this.secretsTrap.bindModel(secretsGltf.scene);
+
     this.cameraRig.startIntroSwoop();
     this.updateAmbient(0);
     this.render();
@@ -684,6 +705,41 @@ export class VaporwaveScene {
     this.stateChangeListener?.();
   }
 
+  public startSecretsTrap(): void {
+    if (this.secretsTrap.isActive()) return;
+    this.helpOpen = false;
+    this.floatingCvView.setVisible(false, true);
+    this.raycastController.resetCursor();
+    this.cameraRig.snapToView('terminal');
+    this.cameraRig.setSecretsTrapActive(true);
+    this.secretsTrap.start();
+    this.stateChangeListener?.();
+  }
+
+  public abortSecretsTrap(): void {
+    if (!this.secretsTrap.isActive() && this.cameraRig.getMode() !== 'SECRETS_TRAP') return;
+    this.secretsTrap.abort(this.pixelPass);
+    this.cameraRig.snapToView('terminal');
+    this.terminalRenderer.appendLines([[{ text: '[CONNECTION ABORTED]', color: 'error' }]]);
+    this.terminalRenderer.renderIfDirty();
+    this.inputController.focus();
+    this.render();
+    this.stateChangeListener?.();
+  }
+
+  private onSecretsTrapComplete(): void {
+    this.terminalRenderer.appendLines([
+      [
+        { text: '[CONNECTION RESET BY GUARDIAN] ', color: 'error' },
+        { text: 'Nice try.', color: 'header' },
+      ],
+    ]);
+    this.terminalRenderer.renderIfDirty();
+    this.cameraRig.startIntroSwoop();
+    this.inputController.focus();
+    this.stateChangeListener?.();
+  }
+
   private triggerExternalOpen(url: string): void {
     try {
       if (url.startsWith('mailto:')) {
@@ -721,6 +777,8 @@ export class VaporwaveScene {
       }
     } else if (event.type === 'reboot') {
       this.startRebootSwoop();
+    } else if (event.type === 'secrets_trap') {
+      this.startSecretsTrap();
     } else if (event.type === 'open_url') {
       this.triggerExternalOpen(event.url);
     }
@@ -870,6 +928,12 @@ export class VaporwaveScene {
         const clampedDt = Math.min(rawDt, 0.1);
         this.elapsedSeconds += clampedDt;
         this.cameraRig.update(clampedDt);
+        this.secretsTrap.update(
+          clampedDt,
+          this.camera,
+          this.cameraRig.getPresetForViewport('terminal'),
+          this.pixelPass
+        );
         this.paletteController.update(clampedDt);
         this.floatingCvView.update(clampedDt, this.elapsedSeconds);
         this.updateAmbient(this.elapsedSeconds);
@@ -899,6 +963,12 @@ export class VaporwaveScene {
     const dt = Math.max(0, dtSeconds);
     this.elapsedSeconds += dt;
     this.cameraRig.update(dt);
+    this.secretsTrap.update(
+      dt,
+      this.camera,
+      this.cameraRig.getPresetForViewport('terminal'),
+      this.pixelPass
+    );
     this.paletteController.update(dt);
     this.floatingCvView.update(dt, this.elapsedSeconds);
     this.updateAmbient(this.elapsedSeconds);
@@ -924,6 +994,9 @@ export class VaporwaveScene {
     if (!(name in CAMERA_PRESETS)) {
       return false;
     }
+    if (this.secretsTrap.isActive()) {
+      this.secretsTrap.reset(this.pixelPass);
+    }
     const viewName = name as ViewName;
     this.applyCameraPreset(viewName);
     this.render();
@@ -945,6 +1018,7 @@ export class VaporwaveScene {
   }
 
   public reset(): void {
+    this.secretsTrap.reset(this.pixelPass);
     this.elapsedSeconds = 0;
     this.lastAmbientElapsed = 0;
     this.keyboardDipOffset = 0;
@@ -982,6 +1056,8 @@ export class VaporwaveScene {
       helpOpen: this.helpOpen,
       cvVisible: this.floatingCvView.isVisible(),
       lastCommand: this.lastCommand,
+      secretsTrapPhase: this.secretsTrap.getPhase(),
+      secretsTrapTime: Number(this.secretsTrap.getTime().toFixed(4)),
     };
   }
 
@@ -1027,6 +1103,15 @@ export class VaporwaveScene {
 
     this.camera.aspect = width / height;
     this.cameraRig.handleResize();
+    this.secretsTrap.setAspect(width / height);
+    if (this.secretsTrap.isActive()) {
+      this.secretsTrap.update(
+        0,
+        this.camera,
+        this.cameraRig.getPresetForViewport('terminal'),
+        this.pixelPass
+      );
+    }
 
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height);
@@ -1075,6 +1160,7 @@ export class VaporwaveScene {
     this.raycastController.dispose();
     this.floatingCvView.dispose();
     this.cameraRig.dispose();
+    this.secretsTrap.dispose();
     this.inputController.dispose();
     this.audio.dispose();
     this.skySun.dispose();

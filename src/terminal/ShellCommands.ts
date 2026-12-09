@@ -18,7 +18,8 @@ export type ShellEvent =
   | { type: 'palette'; palette?: string }
   | { type: 'crt'; preset?: string }
   | { type: 'reboot' }
-  | { type: 'clear' };
+  | { type: 'clear' }
+  | { type: 'secrets_trap' };
 
 export interface ShellExecutionContext {
   fs: VirtualFs;
@@ -264,6 +265,10 @@ function triggerFileAction(
   if (action.type === 'open_cv') {
     ctx.emitEvent({ type: 'open_cv' });
     return [line('[CV] Opening floating live CV...', 'header')];
+  }
+  if (action.type === 'trigger_secrets_trap') {
+    ctx.emitEvent({ type: 'secrets_trap' });
+    return [line('[ACCESSING /tmp/secrets.txt...]', 'error')];
   }
   ctx.emitEvent({ type: 'open_url', url: action.url, label: action.label });
   return [

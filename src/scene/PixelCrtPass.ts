@@ -22,8 +22,12 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
   uniform vec2 uResolution;
   uniform float uScanlineStrength;
   uniform float uDitherStrength;
+  uniform float uWorldDarkness;
+  uniform float uBlackout;
 
   varying vec2 vUv;
+
+  const vec3 VOID_SRGB = vec3(5.0 / 255.0, 2.0 / 255.0, 10.0 / 255.0);
 
   // 4x4 Bayer ordered dithering threshold in [-0.5, 0.5]
   float bayer4x4(vec2 pos) {
@@ -65,6 +69,8 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
     float scanWave = 0.5 - 0.5 * cos(vUv.y * uResolution.y * 6.2831853);
     float scanFactor = 1.0 - uScanlineStrength * scanWave;
     gl_FragColor.rgb *= scanFactor;
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, VOID_SRGB, clamp(uWorldDarkness, 0.0, 1.0));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, VOID_SRGB, clamp(uBlackout, 0.0, 1.0));
     gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0.0, 1.0);
   }
 `;
@@ -87,10 +93,13 @@ const SCREEN_OVERLAY_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uScreenTex;
   uniform vec2 uTexSize;
   uniform float uScanlineStrength;
+  uniform float uWorldDarkness;
 
   varying vec2 vUv;
   varying vec3 vViewNormal;
   varying vec3 vViewPos;
+
+  const vec3 VOID_SRGB = vec3(5.0 / 255.0, 2.0 / 255.0, 10.0 / 255.0);
 
   void main() {
     vec2 centered = vUv * 2.0 - 1.0;
@@ -141,6 +150,7 @@ const SCREEN_OVERLAY_FRAGMENT_SHADER = /* glsl */ `
     // Matching subtle horizontal CRT scanlines curving along the convex tube
     float scanWave = 0.5 - 0.5 * cos(warpedUv.y * uTexSize.y * 6.2831853);
     gl_FragColor.rgb *= (1.0 - uScanlineStrength * scanWave * tubeMask);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, VOID_SRGB, clamp(uWorldDarkness, 0.0, 1.0));
     gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0.0, 1.0);
   }
 `;
@@ -182,6 +192,14 @@ export class PixelCrtPass {
   private renderWidth = 480;
   private renderHeight = 270;
 
+  private worldDarkness = 0;
+  private blackout = 0;
+  private voidScene: THREE.Scene | null = null;
+  private voidCamera: THREE.Camera | null = null;
+  private voidOverlayActiveFn: (() => boolean) | null = null;
+  private readonly voidClearColor = new THREE.Color('#05020A');
+  private readonly savedClearColor = new THREE.Color();
+
   constructor(renderer: THREE.WebGLRenderer, viewportWidth: number, viewportHeight: number) {
     this.renderer = renderer;
     // Aggregate draw calls and triangles across the 3D scene pass and composite quad pass
@@ -205,6 +223,8 @@ export class PixelCrtPass {
         uResolution: { value: new THREE.Vector2(this.renderWidth, this.renderHeight) },
         uScanlineStrength: { value: 0.11 },
         uDitherStrength: { value: 2.0 / 255.0 },
+        uWorldDarkness: { value: 0.0 },
+        uBlackout: { value: 0.0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -237,6 +257,7 @@ export class PixelCrtPass {
         uScreenTex: { value: config.screenTexture },
         uTexSize: { value: new THREE.Vector2(config.textureWidth, config.textureHeight) },
         uScanlineStrength: { value: 0.1 },
+        uWorldDarkness: { value: this.worldDarkness },
       },
       depthTest: true,
       depthWrite: false,
@@ -322,20 +343,67 @@ export class PixelCrtPass {
     return { width: this.renderWidth, height: this.renderHeight };
   }
 
+  public setDarkness(worldDarkness: number, blackout: number): void {
+    this.worldDarkness = THREE.MathUtils.clamp(worldDarkness, 0, 1);
+    this.blackout = THREE.MathUtils.clamp(blackout, 0, 1);
+  }
+
+  public setVoidOverlay(
+    voidScene: THREE.Scene | null,
+    voidCamera: THREE.Camera | null,
+    isActive: (() => boolean) | null
+  ): void {
+    this.voidScene = voidScene;
+    this.voidCamera = voidCamera;
+    this.voidOverlayActiveFn = isActive;
+  }
+
   public render(scene: THREE.Scene, camera: THREE.Camera): void {
     this.renderer.info.reset();
 
-    // Pass 1: Low-res vaporwave 3D world
-    this.renderer.setRenderTarget(this.renderTarget);
-    this.renderer.clear();
-    this.renderer.render(scene, camera);
+    const voidActive = Boolean(
+      this.voidScene && this.voidCamera && this.voidOverlayActiveFn?.()
+    );
 
-    // Pass 2: Fullscreen nearest-neighbor pixelation + dithering + scanlines
+    // Pass 1: Low-res vaporwave 3D world (or pitch-black void clear when void overlay is active)
+    this.renderer.setRenderTarget(this.renderTarget);
+    if (voidActive) {
+      this.renderer.getClearColor(this.savedClearColor);
+      const prevAlpha = this.renderer.getClearAlpha();
+      this.renderer.setClearColor(this.voidClearColor, 1);
+      this.renderer.clear();
+      this.renderer.setClearColor(this.savedClearColor, prevAlpha);
+
+      // Pass 1B: Render void guardian directly into the same low-res pixel target
+      if (this.blackout < 0.999 && this.voidScene && this.voidCamera) {
+        const prevAutoClear = this.renderer.autoClear;
+        this.renderer.autoClear = false;
+        this.renderer.clearDepth();
+        this.renderer.render(this.voidScene, this.voidCamera);
+        this.renderer.autoClear = prevAutoClear;
+      }
+    } else {
+      this.renderer.clear();
+      if (this.worldDarkness < 0.999) {
+        this.renderer.render(scene, camera);
+      }
+    }
+
+    // Pass 2: Fullscreen nearest-neighbor pixelation + dithering + scanlines + void/blackout fade
+    this.quadMat.uniforms.uWorldDarkness.value = voidActive ? 0.0 : this.worldDarkness;
+    this.quadMat.uniforms.uBlackout.value = this.blackout;
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.quadScene, this.quadCamera);
 
     // Pass 3: Selective high-res CRT screen with native depth occlusion against monitor bezel
-    if (this.overlayBindings.length > 0 && this.screenOverlayMat) {
+    if (
+      !voidActive &&
+      this.worldDarkness < 0.999 &&
+      this.blackout < 0.999 &&
+      this.overlayBindings.length > 0 &&
+      this.screenOverlayMat
+    ) {
+      this.screenOverlayMat.uniforms.uWorldDarkness.value = this.worldDarkness;
       for (const binding of this.overlayBindings) {
         binding.proxy.matrix.copy(binding.source.matrixWorld);
         binding.proxy.matrixWorld.copy(binding.source.matrixWorld);

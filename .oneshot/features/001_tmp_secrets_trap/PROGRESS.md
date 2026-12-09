@@ -11,6 +11,6 @@
   - [x] `secrets_guardian` (`blender_3d`, `mode: create`, Hero, Wave 2 Mandatory) — **PASSED** (`w1=2, w2=2`, 3 global iters, `816` tris, `73.5 KB`, `9` named nodes verified, `0` warnings)
 
 ## Phase 4: Implementation Steps (`3` sequential)
-- [ ] `step_01`: Terminal trigger, dark-void render pipeline, `SecretsTrapController`, and warning overlay
+- [x] `step_01`: Terminal trigger, dark-void render pipeline, `SecretsTrapController`, and warning overlay — **PASSED** (`w1=2, w2=2`, 3 global iters, `8/8` tests green, 1 scoped Blender revision `rev_step_01`, zero GPU leaks)
 - [ ] `step_02`: Pure Visual Fidelity Gate (`VISUAL_FIDELITY_GATE: true`)
 - [ ] `step_03`: Procedural ominous audio score, edge-case hardening, and final E2E polish (`FINAL_STEP: true`)

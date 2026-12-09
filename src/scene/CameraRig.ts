@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { prefersReducedMotion } from './motionPreference';
 
-export type SceneMode = 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT';
+export type SceneMode = 'LOADING' | 'INTRO' | 'TERMINAL' | 'CV_VIEW' | 'ORBIT' | 'SECRETS_TRAP';
 export type ViewName = 'intro_start' | 'terminal' | 'cv_view' | 'orbit';
 
 export interface CameraPreset {
@@ -227,10 +227,30 @@ export class CameraRig {
   }
 
   /**
+   * Enters or exits the dedicated `SECRETS_TRAP` mode, disabling OrbitControls
+   * and cancelling active camera transitions.
+   */
+  public setSecretsTrapActive(active: boolean): void {
+    this.transition = null;
+    this.customCameraActive = false;
+    this.orbitControls.enabled = false;
+    if (active) {
+      this.setMode('SECRETS_TRAP');
+    } else if (this.mode === 'SECRETS_TRAP') {
+      this.snapToView('terminal');
+    }
+  }
+
+  /**
    * Re-applies viewport-dependent framing when window resizes while not in a custom pose.
    */
   public handleResize(): void {
-    if (this.customCameraActive || this.transition || this.mode === 'ORBIT') {
+    if (
+      this.customCameraActive ||
+      this.transition ||
+      this.mode === 'ORBIT' ||
+      this.mode === 'SECRETS_TRAP'
+    ) {
       this.camera.updateProjectionMatrix();
       return;
     }
@@ -246,7 +266,7 @@ export class CameraRig {
    * Advances active camera transitions and OrbitControls damping by `dtSeconds`.
    */
   public update(dtSeconds: number): void {
-    if (this.disposed) return;
+    if (this.disposed || this.mode === 'SECRETS_TRAP') return;
 
     if (this.transition) {
       const tr = this.transition;

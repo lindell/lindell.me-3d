@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import math
+import os
 import shutil
 import struct
 import sys
@@ -29,15 +30,21 @@ ASSET_ID = "secrets_guardian"
 SRC_DIR = Path(__file__).resolve().parent
 BLEND_PATH = SRC_DIR / f"{ASSET_ID}.blend"
 EXPORT_PATH = REPO_ROOT / "public" / "assets" / "models" / f"{ASSET_ID}.glb"
-REVIEW_DIR = (
-    REPO_ROOT
-    / ".oneshot"
-    / "features"
-    / "001_tmp_secrets_trap"
-    / "reviews"
-    / "assets"
-    / ASSET_ID
-    / "iter_3"
+REVIEW_DIR = Path(
+    os.environ.get(
+        "GUARDIAN_REVIEW_DIR",
+        str(
+            REPO_ROOT
+            / ".oneshot"
+            / "features"
+            / "001_tmp_secrets_trap"
+            / "reviews"
+            / "assets"
+            / ASSET_ID
+            / "rev_step_01"
+            / "iter_1"
+        ),
+    )
 )
 
 SKILL_SCRIPTS = Path("/home/lindell/.gemini/config/skills/iterate-three/scripts")
@@ -890,9 +897,10 @@ def _build_throat_abyss(
 ) -> bpy.types.Object:
     """Build large continuous dark-crimson stepped octagonal throat funnel inside rear cranium box.
 
-    No black front moat: front bezel uses dark crimson throat material (Mat_Guardian_ThroatOuter)
-    matching secrets_guardian.png and swallow_climax_mockup.png, while remaining tucked behind
-    closed 0 deg jaws (Y_world >= +0.16, Z in [-0.36, -0.08]).
+    The outer rectangular front bezel uses matte pitch-black Mat_Guardian_Shell (mat_idx = 0)
+    so it merges seamlessly into the #05020A void with zero exposed red rectangle, while
+    only the receding stepped octagonal throat funnel renders in dark blood-crimson -> black,
+    tucked behind closed 0 deg jaws (Y_world >= +0.385).
     """
     bm = bmesh.new()
     p = THROAT_PIVOT_BL  # (0, +0.25, -0.18)
@@ -914,7 +922,7 @@ def _build_throat_abyss(
 
     # 4 stepped concentric octagonal rings telescoping backward
     steps = [
-        (y_front, 0.47, 0.39, 0.195, 1),  # Mat_Guardian_ThroatOuter (#3D0614)
+        (y_front, 0.47, 0.41, 0.205, 1),  # Mat_Guardian_ThroatOuter (#3D0614)
         (0.47, 0.56, 0.30, 0.145, 1),     # Mat_Guardian_ThroatOuter
         (0.56, 0.65, 0.21, 0.100, 2),     # Mat_Guardian_ThroatMid (#1F030A)
         (0.65, 0.72, 0.13, 0.062, 3),     # Mat_Guardian_ThroatAbyss (#05020A)
@@ -977,7 +985,7 @@ def _build_throat_abyss(
     ]
     for q in bezel_faces:
         f = bm.faces.new(q)
-        f.material_index = 1
+        f.material_index = 0
 
     for idx, (yf, yb, rx, rz, mat_idx) in enumerate(steps):
         ring_back = oct_ring(yb, rx, rz, z_center)

@@ -1,6 +1,7 @@
 export type FileAction =
   | { type: 'open_cv' }
-  | { type: 'open_url'; url: string; label: string };
+  | { type: 'open_url'; url: string; label: string }
+  | { type: 'trigger_secrets_trap' };
 
 export interface SeedFileSpec {
   path: string;
@@ -133,5 +134,14 @@ export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
       label: 'Email',
     },
     content: '[InternetShortcut]\nURL=mailto:johan@lindell.me',
+  },
+  {
+    path: '/tmp/secrets.txt',
+    action: { type: 'trigger_secrets_trap' },
+    content: [
+      '[CLASSIFIED // /tmp/secrets.txt]',
+      'ACCESS LEVEL: RESTRICTED',
+      'Nice try. Nothing to steal here.',
+    ].join('\n'),
   },
 ];

@@ -587,7 +587,7 @@
   },
   "secrets_guardian": {
     "export_path": "public/assets/models/secrets_guardian.glb",
-    "glb_bytes": 73464,
+    "glb_bytes": 73460,
     "forward_axis_three": "+Z",
     "bounds_yup": {
       "min": [
@@ -607,7 +607,17 @@
       ]
     },
     "total_triangles": 816,
-    "named_nodes": [],
+    "named_nodes": [
+      "EyeLeft",
+      "EyelidLowerLeft",
+      "EyelidLowerRight",
+      "EyelidUpperLeft",
+      "EyelidUpperRight",
+      "EyeRight",
+      "LowerJaw",
+      "ThroatAbyss",
+      "UpperJaw"
+    ],
     "materials": [
       {
         "name": "Mat_Guardian_Eye",

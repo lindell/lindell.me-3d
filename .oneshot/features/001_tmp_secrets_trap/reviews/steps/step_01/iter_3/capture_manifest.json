@@ -1,0 +1,77 @@
+{
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "deviceScaleFactor": 1,
+    "mobile": false
+  },
+  "title": "Johan Lindell — lindell.me",
+  "hasBridge": true,
+  "ready": true,
+  "webglInfo": {
+    "hasCanvas": true,
+    "width": 1280,
+    "height": 720,
+    "renderer": null,
+    "contextLost": false,
+    "cssWidth": 1280,
+    "cssHeight": 720
+  },
+  "metrics": {
+    "fps": 57,
+    "drawCalls": 50,
+    "triangles": 52808,
+    "geometries": 43,
+    "textures": 7,
+    "programs": 12,
+    "renderWidth": 480,
+    "renderHeight": 270,
+    "cameraPosition": [
+      0,
+      0.91,
+      1.52
+    ],
+    "cameraTarget": [
+      0,
+      0.822,
+      0
+    ],
+    "loadedAssets": [
+      "vaporwave_palm",
+      "retro_workstation",
+      "floating_monolith",
+      "secrets_guardian"
+    ],
+    "activeAnimations": [
+      "power_led_pulse",
+      "palm_sway",
+      "monolith_hover",
+      "cursor_blink",
+      "camera_rig_swoop",
+      "cv_levitation"
+    ]
+  },
+  "state": {
+    "mode": "TERMINAL",
+    "palette": "vaporwave",
+    "crtPreset": "mid",
+    "cwd": "/home/johan",
+    "audioEnabled": false,
+    "helpOpen": false,
+    "cvVisible": false,
+    "lastCommand": "cat /tmp/secrets.txt",
+    "secretsTrapPhase": "IDLE",
+    "secretsTrapTime": 0
+  },
+  "views": [
+    "intro_start",
+    "terminal",
+    "cv_view",
+    "orbit"
+  ],
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "consoleMessages": [],
+  "pageErrors": [],
+  "networkFailures": []
+}

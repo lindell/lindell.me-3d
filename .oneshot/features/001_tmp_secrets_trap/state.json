@@ -30,9 +30,10 @@
       "max_w1": 4,
       "max_w2": 3,
       "spec_path": ".oneshot/features/001_tmp_secrets_trap/specs/steps/step_01.md",
-      "status": "pending",
-      "w1_iters": 0,
-      "w2_iters": 0
+      "status": "passed",
+      "w1_iters": 2,
+      "w2_iters": 2,
+      "global_iters": 3
     },
     {
       "id": "step_02",

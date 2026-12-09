@@ -1,0 +1,35 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/001_tmp_secrets_trap/reviews/steps/step_01/iter_2",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/001_tmp_secrets_trap/reviews/steps/step_01/iter_2/secrets_trap_sequence.mp4",
+      "label": "secrets_trap_sequence",
+      "encoded": true,
+      "source_frames": 264,
+      "loop_count": 1,
+      "encoded_frames": 264,
+      "source_fps": 24.0,
+      "playback_speed": 1.0,
+      "realtime_duration_sec": 11.0,
+      "duration_sec": 11.0,
+      "size_bytes": 568782,
+      "sha256": "68edc286b477ab42da3904cefee89b0253f4e54ba75c7a62b71a83bf6d3ef020",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 0.010012,
+      "max_frame_diff": 0.130639,
+      "min_frame_diff": 0.0,
+      "static_frame_pairs": 91,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": null,
+      "loop_seam_ratio": null,
+      "warnings": [],
+      "description": "Complete 9.4s /tmp/secrets.txt trap + auto-reboot swoop: darkening, 3 eye blinks + warning text, text fade, giant mouth lunge, blackout, and reboot recovery",
+      "loop": false
+    }
+  ],
+  "warnings": []
+}
