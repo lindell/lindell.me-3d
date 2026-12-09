@@ -157,115 +157,93 @@ try {
   assert.equal(crtRes.midM.renderHeight, 270);
   assert.equal(crtRes.afterLoopM.textures, crtRes.midM.textures, 'CRT preset switching must dispose old RenderTargets');
 
-  // 3. Interactive [HELP] Quick-Command Drawer
+  // 3. Top-right HUD bar removed; terminal `help` + `look`/`orbit` + `audio` parity
   await browser.evaluate(() => window.__ONESHOT__.setDeterministic(false));
-  await browser.clickSelector('[data-action="help"]');
-  const helpOpened = await browser.evaluate(() => {
-    const drawer = document.getElementById('help-drawer');
-    const chips = [...document.querySelectorAll('#help-drawer .help-chip')].map((el) => el.dataset.cmd);
-    const rect = drawer?.getBoundingClientRect();
-    return {
-      helpOpen: window.__ONESHOT__.getState().helpOpen,
-      hidden: drawer?.hidden,
-      pointerEvents: drawer ? getComputedStyle(drawer).pointerEvents : null,
-      chips,
-      rect: rect ? { left: rect.left, right: rect.right, top: rect.top, width: rect.width } : null,
-    };
-  });
-
-  assert.equal(helpOpened.helpOpen, true);
-  assert.equal(helpOpened.hidden, false);
-  assert.equal(helpOpened.pointerEvents, 'auto');
-  assert.equal(helpOpened.chips.length, 12);
-  assert.ok(helpOpened.chips.includes('cat cv.html'));
-  assert.ok(helpOpened.chips.includes('palette midnight'));
-  assert.ok(helpOpened.chips.includes('crt low'));
-  assert.ok(helpOpened.rect.width >= 250 && helpOpened.rect.right <= 1280);
-
-  // Esc closes help drawer
-  await browser.pressKey('Escape');
-  const afterEscHelp = await browser.evaluate(() => ({
+  const hudRemoved = await browser.evaluate(() => ({
+    hudBar: document.getElementById('hud-bar'),
+    helpDrawer: document.getElementById('help-drawer'),
+    oldPills: document.querySelectorAll('[data-action="orbit"],[data-action="help"],[data-action="audio"]').length,
+    helpOut: window.__ONESHOT__.runCommand('help'),
     helpOpen: window.__ONESHOT__.getState().helpOpen,
-    hidden: document.getElementById('help-drawer')?.hidden,
   }));
-  assert.equal(afterEscHelp.helpOpen, false);
-  assert.equal(afterEscHelp.hidden, true);
 
-  // Clicking a chip closes drawer, runs command in terminal, and restores focus
-  await browser.clickSelector('[data-action="help"]');
-  await browser.clickSelector('#help-drawer [data-cmd="cat about.txt"]');
-  const afterAboutChip = await browser.evaluate(() => ({
-    helpOpen: window.__ONESHOT__.getState().helpOpen,
-    lastCommand: window.__ONESHOT__.getState().lastCommand,
-    buf: window.__ONESHOT__.getTerminalText(),
-    focused: document.activeElement === document.getElementById('terminal-input'),
-  }));
-  assert.equal(afterAboutChip.helpOpen, false);
-  assert.equal(afterAboutChip.lastCommand, 'cat about.txt');
-  assert.ok(afterAboutChip.buf.includes('Google'));
-  assert.equal(afterAboutChip.focused, true);
+  assert.equal(hudRemoved.hudBar, null, '#hud-bar must be removed');
+  assert.equal(hudRemoved.helpDrawer, null, '#help-drawer must be removed');
+  assert.equal(hudRemoved.oldPills, 0, 'Old HUD pill buttons must be removed');
+  assert.equal(hudRemoved.helpOpen, false);
+  assert.ok(hudRemoved.helpOut.includes('audio') && hudRemoved.helpOut.includes('look'));
 
-  // Clicking a chip while in ORBIT mode returns to TERMINAL and executes the command
-  await browser.clickSelector('[data-action="orbit"]');
+  // Entering ORBIT via `look` command and returning via Escape
   await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('look');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.9);
     window.__ONESHOT__.setDeterministic(false);
   });
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'ORBIT');
 
-  await browser.clickSelector('[data-action="help"]');
-  await browser.clickSelector('#help-drawer [data-cmd="palette midnight"]');
+  await browser.pressKey('Escape');
   await browser.evaluate(() => {
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.8);
     window.__ONESHOT__.setDeterministic(false);
   });
-  const afterOrbitChip = await browser.evaluate(() => ({
+  const afterOrbitEsc = await browser.evaluate(() => ({
     state: window.__ONESHOT__.getState(),
     focused: document.activeElement === document.getElementById('terminal-input'),
   }));
-  assert.equal(afterOrbitChip.state.mode, 'TERMINAL', 'Help chip from ORBIT should return to TERMINAL');
-  assert.equal(afterOrbitChip.state.palette, 'midnight');
-  assert.equal(afterOrbitChip.state.helpOpen, false);
-  assert.equal(afterOrbitChip.focused, true);
+  assert.equal(afterOrbitEsc.state.mode, 'TERMINAL', 'Escape from ORBIT should return to TERMINAL');
+  assert.equal(afterOrbitEsc.focused, true);
 
-  // 4. [AUDIO] Procedural Web Audio toggle + safe interactions while enabled
+  // 4. 3D Retro Speaker click + `audio` command + safe interactions while enabled
   const audioInitial = await browser.evaluate(() => ({
     audioEnabled: window.__ONESHOT__.getState().audioEnabled,
-    pressed: document.querySelector('[data-action="audio"]')?.getAttribute('aria-pressed'),
+    ledState: window.__ONESHOT__.getState().speakerLedState,
+    pressed: document.getElementById('speaker-a11y-toggle')?.getAttribute('aria-pressed'),
   }));
   assert.equal(audioInitial.audioEnabled, false, 'Audio must start muted by default');
+  assert.equal(audioInitial.ledState, 'red');
   assert.equal(audioInitial.pressed, 'false');
 
-  await browser.clickSelector('[data-action="audio"]');
+  // Click 3D speaker on canvas (x=980, y=610 on 1280x720 desktop TERMINAL)
+  await browser.mouseMove(980, 610);
+  const speakerHoverCursor = await browser.evaluate(() => {
+    const canvas = document.querySelector('#app canvas');
+    return canvas ? getComputedStyle(canvas).cursor : '';
+  });
+  assert.equal(speakerHoverCursor, 'pointer', 'Hovering 3D speaker must show pointer cursor');
+
+  await browser.click(980, 610);
   await browser.pressKey('l');
   await browser.pressKey('s');
   await browser.pressKey('Enter');
-  await browser.clickSelector('[data-action="help"]');
-  await browser.clickSelector('#help-drawer [data-cmd="palette vaporwave"]');
   await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('palette vaporwave');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.75);
     window.__ONESHOT__.setDeterministic(false);
   });
 
   const audioActive = await browser.evaluate(() => ({
-    audioEnabled: window.__ONESHOT__.getState().audioEnabled,
-    pressed: document.querySelector('[data-action="audio"]')?.getAttribute('aria-pressed'),
+    state: window.__ONESHOT__.getState(),
+    pressed: document.getElementById('speaker-a11y-toggle')?.getAttribute('aria-pressed'),
   }));
-  assert.equal(audioActive.audioEnabled, true);
+  assert.equal(audioActive.state.audioEnabled, true);
+  assert.equal(audioActive.state.speakerLedState, 'green');
   assert.equal(audioActive.pressed, 'true');
 
-  await browser.clickSelector('[data-action="audio"]');
+  // Toggle audio off via `audio off` terminal command
+  const audioOffOut = await browser.evaluate(() => window.__ONESHOT__.runCommand('audio off'));
+  assert.ok(audioOffOut.includes('[AUDIO] Muted'));
   const audioMuted = await browser.evaluate(() => ({
-    audioEnabled: window.__ONESHOT__.getState().audioEnabled,
-    pressed: document.querySelector('[data-action="audio"]')?.getAttribute('aria-pressed'),
+    state: window.__ONESHOT__.getState(),
+    pressed: document.getElementById('speaker-a11y-toggle')?.getAttribute('aria-pressed'),
   }));
-  assert.equal(audioMuted.audioEnabled, false);
+  assert.equal(audioMuted.state.audioEnabled, false);
+  assert.equal(audioMuted.state.speakerLedState, 'red');
   assert.equal(audioMuted.pressed, 'false');
 
-  // 5. Responsive Mobile (390x844) layout, touch focus, help drawer, and CV_VIEW
+  // 5. Responsive Mobile (390x844) layout, touch focus, and CV_VIEW
   await browser.setViewport(390, 844, 2, true);
   await browser.evaluate(() => {
     window.__ONESHOT__.setDeterministic(true);
@@ -273,38 +251,25 @@ try {
     window.__ONESHOT__.setDeterministic(false);
   });
 
-  const mobileTerm = await browser.evaluate(() => {
-    const hud = document.getElementById('hud-bar')?.getBoundingClientRect();
-    return {
-      metrics: window.__ONESHOT__.getMetrics(),
-      overflowX: document.documentElement.scrollWidth > window.innerWidth,
-      hud: hud ? { top: hud.top, left: hud.left, right: hud.right } : null,
-    };
-  });
+  const mobileTerm = await browser.evaluate(() => ({
+    metrics: window.__ONESHOT__.getMetrics(),
+    overflowX: document.documentElement.scrollWidth > window.innerWidth,
+    hasHudBar: document.getElementById('hud-bar') !== null,
+  }));
   assert.equal(mobileTerm.overflowX, false, 'Mobile terminal must have zero horizontal overflow');
+  assert.equal(mobileTerm.hasHudBar, false, 'Mobile must have zero top HUD bar');
   assert.ok(mobileTerm.metrics.cameraPosition[2] > 2.2, 'Mobile camera must adapt for portrait width');
-  assert.ok(mobileTerm.hud && mobileTerm.hud.left >= 0 && mobileTerm.hud.right <= 390, 'Mobile HUD must fit in 390px');
 
   // Tap CRT canvas -> focuses hidden #terminal-input
-  await browser.click(195, 422);
+  await browser.click(175, 360);
   const mobileFocused = await browser.evaluate(
     () => document.activeElement === document.getElementById('terminal-input')
   );
   assert.equal(mobileFocused, true, 'Tapping CRT on mobile should focus #terminal-input');
 
-  // Open HELP drawer on mobile and verify bounds + tap `cat cv.html`
-  await browser.clickSelector('[data-action="help"]');
-  const mobileDrawer = await browser.evaluate(() => {
-    const r = document.getElementById('help-drawer')?.getBoundingClientRect();
-    return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
-  });
-  assert.ok(
-    mobileDrawer && mobileDrawer.left >= 0 && mobileDrawer.right <= 390 && mobileDrawer.bottom <= 844,
-    `Mobile #help-drawer must fit cleanly within 390x844 (got ${JSON.stringify(mobileDrawer)})`
-  );
-
-  await browser.clickSelector('#help-drawer [data-cmd="cat cv.html"]');
+  // Open CV on mobile via terminal command and verify bounds
   await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('cat cv.html');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.95);
     window.__ONESHOT__.setDeterministic(false);

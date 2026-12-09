@@ -219,8 +219,8 @@ try {
   });
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'TERMINAL');
 
-  // 5. [LOOK AROUND] -> OrbitControls drag -> raycast click on CRT return
-  await browser.clickSelector('[data-action="orbit"]');
+  // 5. `look` -> OrbitControls drag -> raycast click on CRT return
+  await browser.evaluate(() => window.__ONESHOT__.runCommand('look'));
   await browser.evaluate(() => {
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.9);
@@ -247,10 +247,9 @@ try {
   });
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'TERMINAL');
 
-  // 6. [HELP] drawer, palette, crt, [AUDIO] toggle, reboot
-  await browser.clickSelector('[data-action="help"]');
-  await browser.clickSelector('#help-drawer [data-cmd="palette midnight"]');
+  // 6. palette, crt, 3D speaker audio toggle, reboot
   await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('palette midnight');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.75);
     window.__ONESHOT__.setDeterministic(false);
@@ -280,9 +279,9 @@ try {
   await browser.evaluate(() => window.__ONESHOT__.runCommand('crt mid'));
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getMetrics().renderWidth)), 480);
 
-  await browser.clickSelector('[data-action="audio"]');
+  await browser.click(980, 610);
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().audioEnabled)), true);
-  await browser.clickSelector('[data-action="audio"]');
+  await browser.click(980, 610);
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().audioEnabled)), false);
 
   await browser.evaluate(() => {
@@ -296,24 +295,24 @@ try {
   });
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'TERMINAL');
 
-  // 7. Accessibility: ARIA attributes, keyboard focus rings, and prefers-reduced-motion: reduce
+  // 7. Accessibility: clean viewport without HUD bar, #speaker-a11y-toggle ARIA, Tab focus, and prefers-reduced-motion: reduce
   const a11yInfo = await browser.evaluate(() => {
-    const orbitBtn = document.querySelector('[data-action="orbit"]');
-    const helpBtn = document.querySelector('[data-action="help"]');
-    const audioBtn = document.querySelector('[data-action="audio"]');
+    const speakerBtn = document.getElementById('speaker-a11y-toggle');
     return {
-      orbitAriaLabel: orbitBtn?.getAttribute('aria-label'),
-      helpAriaControls: helpBtn?.getAttribute('aria-controls'),
-      helpAriaExpanded: helpBtn?.getAttribute('aria-expanded'),
-      audioAriaLabel: audioBtn?.getAttribute('aria-label'),
+      hasHudBar: document.getElementById('hud-bar') !== null,
+      hasHelpDrawer: document.getElementById('help-drawer') !== null,
+      speakerAriaLabel: speakerBtn?.getAttribute('aria-label'),
+      speakerAriaPressed: speakerBtn?.getAttribute('aria-pressed'),
+      speakerAction: speakerBtn?.getAttribute('data-action'),
     };
   });
-  assert.ok(a11yInfo.orbitAriaLabel && a11yInfo.orbitAriaLabel.length > 0);
-  assert.equal(a11yInfo.helpAriaControls, 'help-drawer');
-  assert.equal(a11yInfo.helpAriaExpanded, 'false');
-  assert.ok(a11yInfo.audioAriaLabel && a11yInfo.audioAriaLabel.length > 0);
+  assert.equal(a11yInfo.hasHudBar, false);
+  assert.equal(a11yInfo.hasHelpDrawer, false);
+  assert.equal(a11yInfo.speakerAction, 'speaker-toggle');
+  assert.equal(a11yInfo.speakerAriaPressed, 'false');
+  assert.ok(a11yInfo.speakerAriaLabel && a11yInfo.speakerAriaLabel.length > 0);
 
-  // Verify keyboard Tab focus lands on HUD pill with visible :focus-visible outline
+  // Verify keyboard Tab focus reaches #speaker-a11y-toggle cleanly in ORBIT mode
   await browser.evaluate(() => {
     window.__ONESHOT__.setView('orbit');
     if (document.activeElement instanceof HTMLElement) {
@@ -338,17 +337,14 @@ try {
   const focusRing = await browser.evaluate(() => {
     const active = document.activeElement;
     if (!active) return null;
-    const cs = getComputedStyle(active);
     return {
       tag: active.tagName,
+      id: active.id,
       action: active.getAttribute('data-action'),
-      outlineStyle: cs.outlineStyle,
-      outlineWidth: cs.outlineWidth,
     };
   });
   assert.ok(focusRing && focusRing.tag === 'BUTTON', `Expected button focus on Tab, got ${JSON.stringify(focusRing)}`);
-  assert.notEqual(focusRing.outlineStyle, 'none', 'Focused HUD pill must display visible :focus-visible outline');
-  assert.equal(focusRing.outlineWidth, '2px', 'Focused HUD pill must display 2px :focus-visible outline');
+  assert.equal(focusRing.action, 'speaker-toggle', 'Tab in ORBIT should reach #speaker-a11y-toggle');
   await browser.evaluate(() => window.__ONESHOT__.setView('terminal'));
 
   // Emulate prefers-reduced-motion: reduce and verify instant camera transition & static ambient
@@ -373,16 +369,13 @@ try {
   // 8. Mobile 390x844 layout + CV interaction
   await browser.setViewport(390, 844, 2, true);
   await browser.evaluate(() => window.__ONESHOT__.reset());
-  const mobileTerm = await browser.evaluate(() => {
-    const hud = document.getElementById('hud-bar')?.getBoundingClientRect();
-    return {
-      overflowX: document.documentElement.scrollWidth > window.innerWidth,
-      hudRight: hud ? hud.right : 0,
-      camZ: window.__ONESHOT__.getMetrics().cameraPosition[2],
-    };
-  });
+  const mobileTerm = await browser.evaluate(() => ({
+    overflowX: document.documentElement.scrollWidth > window.innerWidth,
+    hasHudBar: document.getElementById('hud-bar') !== null,
+    camZ: window.__ONESHOT__.getMetrics().cameraPosition[2],
+  }));
   assert.equal(mobileTerm.overflowX, false);
-  assert.ok(mobileTerm.hudRight <= 390);
+  assert.equal(mobileTerm.hasHudBar, false);
   assert.ok(mobileTerm.camZ > 2.2);
 
   await browser.evaluate(() => {

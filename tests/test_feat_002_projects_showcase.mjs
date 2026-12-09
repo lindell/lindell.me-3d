@@ -162,26 +162,22 @@ try {
     window.__ONESHOT__.reset();
   });
 
-  // 1. Guardrails: getViews(), HelpDrawer 12 chips + 4th chip = 'projects', setView('projects_view')
+  // 1. Guardrails: getViews(), clean HUD removal, `help` includes `projects` & `audio`
   const guardrails = await browser.evaluate(() => {
     const b = window.__ONESHOT__;
-    const chips = [...document.querySelectorAll('#help-drawer .help-chip')].map((el) => ({
-      cmd: el.getAttribute('data-cmd'),
-      label: el.querySelector('.help-chip-cmd')?.textContent?.trim(),
-      hint: el.querySelector('.help-chip-hint')?.textContent?.trim(),
-    }));
+    const helpOut = b.runCommand('help');
     return {
       views: b.getViews(),
-      chips,
+      helpOut,
+      hasHudBar: document.getElementById('hud-bar') !== null,
+      hasHelpDrawer: document.getElementById('help-drawer') !== null,
     };
   });
   assert.deepEqual(guardrails.views, ['intro_start', 'terminal', 'cv_view', 'orbit']);
-  assert.equal(guardrails.chips.length, 12);
-  assert.deepEqual(guardrails.chips[3], {
-    cmd: 'projects',
-    label: 'projects',
-    hint: 'float projects',
-  });
+  assert.equal(guardrails.hasHudBar, false);
+  assert.equal(guardrails.hasHelpDrawer, false);
+  assert.ok(guardrails.helpOut.includes('projects'));
+  assert.ok(guardrails.helpOut.includes('audio'));
 
   // 2. Terminal Trigger Matrix
   const triggerCommands = [
@@ -303,8 +299,11 @@ try {
   assert.equal(desktopBounds.state.projectsVisible, true);
   assert.equal(desktopBounds.desktopPointerEvents, 'auto');
   assert.equal(desktopBounds.mobileHidden, true);
-  assert.ok(desktopBounds.metrics.cameraPosition[0] > 1.3, 'Camera should pan 90 deg right (+X)');
-  assert.ok(desktopBounds.metrics.cameraTarget[0] > 1.5, 'Camera target should aim right (+X)');
+  const panDx = desktopBounds.metrics.cameraTarget[0] - desktopBounds.metrics.cameraPosition[0];
+  const panDz = desktopBounds.metrics.cameraTarget[2] - desktopBounds.metrics.cameraPosition[2];
+  const panYawDeg = (Math.atan2(panDx, -panDz) * 180) / Math.PI;
+  assert.ok(panYawDeg > 50, `Camera should genuinely rotate right (>50 deg yaw), got ${panYawDeg.toFixed(1)} deg`);
+  assert.ok(desktopBounds.metrics.cameraTarget[0] > 2.0, 'Camera target should aim far right (+X)');
 
   for (const item of desktopBounds.items) {
     assert.equal(item.count, 1, `Expected unique element for ${item.sel}`);
@@ -682,20 +681,18 @@ try {
   });
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'TERMINAL');
 
-  // 6d. [HELP] chip `projects` opens PROJECTS_VIEW from TERMINAL, ORBIT, and CV_VIEW
-  await browser.evaluate(() => window.__ONESHOT__.setDeterministic(false));
-  await browser.clickSelector('[data-action="help"]');
-  await browser.clickSelector('#help-drawer [data-cmd="projects"]');
+  // 6d. `projects` command opens PROJECTS_VIEW from TERMINAL, ORBIT, and CV_VIEW
   await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('projects');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.9);
     window.__ONESHOT__.setDeterministic(false);
   });
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'PROJECTS_VIEW');
 
-  // [LOOK AROUND] exits PROJECTS_VIEW cleanly into ORBIT
-  await browser.clickSelector('[data-action="orbit"]');
+  // `look` exits PROJECTS_VIEW cleanly into ORBIT
   await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('look');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.9);
     window.__ONESHOT__.setDeterministic(false);
@@ -704,21 +701,19 @@ try {
   assert.equal(orbitFromProjects.mode, 'ORBIT');
   assert.equal(orbitFromProjects.projectsVisible, false);
 
-  // [HELP] chip `projects` from ORBIT
-  await browser.clickSelector('[data-action="help"]');
-  await browser.clickSelector('#help-drawer [data-cmd="projects"]');
+  // `projects` command from ORBIT
   await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('projects');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.9);
     window.__ONESHOT__.setDeterministic(false);
   });
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'PROJECTS_VIEW');
 
-  // [HELP] chip `projects` from CV_VIEW
-  await browser.evaluate(() => window.__ONESHOT__.setView('cv_view'));
-  await browser.clickSelector('[data-action="help"]');
-  await browser.clickSelector('#help-drawer [data-cmd="projects"]');
+  // `projects` command from CV_VIEW
   await browser.evaluate(() => {
+    window.__ONESHOT__.setView('cv_view');
+    window.__ONESHOT__.runCommand('projects');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.9);
   });
@@ -923,8 +918,84 @@ try {
   });
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'TERMINAL');
 
-  // 8. GPU Memory Leak Check across repeated PROJECTS_VIEW open/close/reset cycles
+  // 7b. Subtle vertical bob & mouse-movement parallax on PROJECTS_VIEW and CV_VIEW
   await browser.setViewport(1280, 720, 1, false);
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.reset();
+    window.__ONESHOT__.setView('projects_view');
+  });
+
+  // Measure vertical bob amplitude over a full 3.0s harmonic cycle (should stay subtle <= 6px peak-to-peak)
+  const bobRange = await browser.evaluate(() => {
+    const card = document.querySelector('[data-project-card="jsbarcode"]');
+    const ys = [];
+    for (let i = 0; i <= 12; i++) {
+      if (i > 0) window.__ONESHOT__.step(0.25);
+      ys.push(card.getBoundingClientRect().top);
+    }
+    return { min: Math.min(...ys), max: Math.max(...ys), span: Math.max(...ys) - Math.min(...ys) };
+  });
+  assert.ok(
+    bobRange.span > 0.5 && bobRange.span <= 6.5,
+    `Project card vertical bob should be subtle (>0.5px and <=6.5px), got ${JSON.stringify(bobRange)}`
+  );
+
+  // Mouse-movement parallax shift in PROJECTS_VIEW
+  await browser.mouseMove(120, 100);
+  await browser.evaluate(() => {
+    for (let i = 0; i < 6; i++) window.__ONESHOT__.step(0.1);
+  });
+  const projLeftTop = await browser.evaluate(() => {
+    const r = document.querySelector('[data-project-card="jsbarcode"]').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+
+  await browser.mouseMove(1160, 620);
+  await browser.evaluate(() => {
+    for (let i = 0; i < 6; i++) window.__ONESHOT__.step(0.1);
+  });
+  const projRightBottom = await browser.evaluate(() => {
+    const r = document.querySelector('[data-project-card="jsbarcode"]').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  const projDeltaX = Math.abs(projRightBottom.x - projLeftTop.x);
+  const projDeltaY = Math.abs(projRightBottom.y - projLeftTop.y);
+  assert.ok(
+    projDeltaX > 4 && projDeltaX < 45 && projDeltaY > 2 && projDeltaY < 40,
+    `PROJECTS_VIEW should shift subtly with mouse movement (dx=${projDeltaX.toFixed(2)}, dy=${projDeltaY.toFixed(2)})`
+  );
+
+  // Mouse-movement parallax shift in CV_VIEW
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.setView('cv_view');
+  });
+  await browser.mouseMove(120, 100);
+  await browser.evaluate(() => {
+    for (let i = 0; i < 6; i++) window.__ONESHOT__.step(0.1);
+  });
+  const cvLeftTop = await browser.evaluate(() => {
+    const r = document.getElementById('cv-floating-frame').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+
+  await browser.mouseMove(1160, 620);
+  await browser.evaluate(() => {
+    for (let i = 0; i < 6; i++) window.__ONESHOT__.step(0.1);
+  });
+  const cvRightBottom = await browser.evaluate(() => {
+    const r = document.getElementById('cv-floating-frame').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  const cvDeltaX = Math.abs(cvRightBottom.x - cvLeftTop.x);
+  const cvDeltaY = Math.abs(cvRightBottom.y - cvLeftTop.y);
+  assert.ok(
+    cvDeltaX > 4 && cvDeltaX < 45 && cvDeltaY > 2 && cvDeltaY < 45,
+    `CV_VIEW should shift subtly with mouse movement (dx=${cvDeltaX.toFixed(2)}, dy=${cvDeltaY.toFixed(2)})`
+  );
+
+  // 8. GPU Memory Leak Check across repeated PROJECTS_VIEW open/close/reset cycles
   const leakCheck = await browser.evaluate(() => {
     const b = window.__ONESHOT__;
     b.setDeterministic(true);

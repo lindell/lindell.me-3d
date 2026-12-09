@@ -42,7 +42,8 @@ try {
       state: b?.getState?.(),
       metrics: b?.getMetrics?.(),
       overlayPointerEvents: getComputedStyle(document.getElementById('ui-overlay')).pointerEvents,
-      hudPointerEvents: getComputedStyle(document.getElementById('hud-bar')).pointerEvents,
+      hasHudBar: document.getElementById('hud-bar') !== null,
+      hasHelpDrawer: document.getElementById('help-drawer') !== null,
       loadingHidden: document.getElementById('loading-overlay')?.classList.contains('is-hidden'),
     };
   });
@@ -73,8 +74,17 @@ try {
     initial.metrics.loadedAssets.includes('floating_monolith'),
     'floating_monolith should be loaded'
   );
+  assert.ok(
+    initial.metrics.loadedAssets.includes('retro_speaker'),
+    'retro_speaker should be loaded'
+  );
   assert.equal(initial.overlayPointerEvents, 'none', '#ui-overlay must use pointer-events: none');
-  assert.equal(initial.hudPointerEvents, 'auto', '#hud-bar must use pointer-events: auto');
+  assert.equal(initial.hasHudBar, false, '#hud-bar must be removed');
+  assert.equal(initial.hasHelpDrawer, false, '#help-drawer must be removed');
+  assert.equal(initial.state.helpOpen, false, 'helpOpen must remain false');
+  assert.equal(initial.state.audioEnabled, false, 'audioEnabled must start false');
+  assert.equal(initial.state.speakerLedState, 'red', 'speakerLedState must start red');
+  assert.ok(Math.abs(initial.state.speakerDialAngleDeg - 145) < 1, 'speakerDialAngleDeg must start at 145');
 
   // Verify preset views via bridge
   for (const [viewName, expectedMode] of [
@@ -91,24 +101,31 @@ try {
     assert.equal(res.state.mode, expectedMode, `mode after setView('${viewName}')`);
   }
 
-  // Verify real DOM pointer clicks on HUD pills
-  await browser.clickSelector('[data-action="orbit"]');
-  const afterOrbitClick = await browser.evaluate(() => ({
-    mode: window.__ONESHOT__.getState().mode,
-    label: document.querySelector('[data-action="orbit"]')?.textContent?.trim(),
-  }));
-  assert.equal(afterOrbitClick.mode, 'ORBIT', 'Clicking LOOK AROUND pill should enter ORBIT');
-  assert.equal(afterOrbitClick.label, 'TERMINAL', 'Pill label should flip to TERMINAL in ORBIT');
+  // Verify terminal look command enters ORBIT and Escape returns to TERMINAL
+  await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('look');
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.step(0.9);
+    window.__ONESHOT__.setDeterministic(false);
+  });
+  const afterLook = await browser.evaluate(() => window.__ONESHOT__.getState().mode);
+  assert.equal(afterLook, 'ORBIT', 'Running look should enter ORBIT');
 
-  await browser.clickSelector('[data-action="orbit"]');
-  const afterReturnClick = await browser.evaluate(() => window.__ONESHOT__.getState().mode);
-  assert.equal(afterReturnClick, 'TERMINAL', 'Clicking TERMINAL pill should return to TERMINAL');
+  await browser.pressKey('Escape');
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.step(0.8);
+    window.__ONESHOT__.setDeterministic(false);
+  });
+  const afterReturnEsc = await browser.evaluate(() => window.__ONESHOT__.getState().mode);
+  assert.equal(afterReturnEsc, 'TERMINAL', 'Pressing Escape in ORBIT should return to TERMINAL');
 
-  await browser.clickSelector('[data-action="help"]');
-  await browser.clickSelector('[data-action="audio"]');
-  const afterPills = await browser.evaluate(() => window.__ONESHOT__.getState());
-  assert.equal(afterPills.helpOpen, true, 'HELP pill click should toggle helpOpen');
-  assert.equal(afterPills.audioEnabled, true, 'AUDIO pill click should toggle audioEnabled');
+  // Verify #speaker-a11y-toggle toggles audio and updates speaker state
+  await browser.evaluate(() => document.getElementById('speaker-a11y-toggle')?.click());
+  const afterSpeakerToggle = await browser.evaluate(() => window.__ONESHOT__.getState());
+  assert.equal(afterSpeakerToggle.helpOpen, false, 'helpOpen must stay false');
+  assert.equal(afterSpeakerToggle.audioEnabled, true, 'Speaker toggle should enable audioEnabled');
+  assert.equal(afterSpeakerToggle.speakerLedState, 'green', 'Speaker LED should switch to green');
 
   // Verify deterministic stepping & zero GPU memory leaks across reset()
   const leakCheck = await browser.evaluate(() => {

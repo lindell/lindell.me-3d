@@ -1,0 +1,21 @@
+=== TypeScript Check ===
+src/ui/HudOverlay.ts(32,50): error TS2367: This comparison appears to be unintentional because the types '"TERMINAL"' and '"SECRETS_TRAP"' have no overlap.
+=== Vite Production Build ===
+
+> lindell-me-3d@1.0.0 build
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 34 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   1.57 kB │ gzip:   0.73 kB
+dist/assets/index-C9ox9qEu.css   11.63 kB │ gzip:   2.87 kB
+dist/assets/index-Bz26rl8p.js   780.29 kB │ gzip: 201.73 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 772ms

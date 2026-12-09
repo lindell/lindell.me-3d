@@ -1,0 +1,35 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/003_speaker_dial/reviews/steps/step_01/iter_1",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/003_speaker_dial/reviews/steps/step_01/iter_1/speaker_dial_toggle.mp4",
+      "label": "speaker_dial_toggle",
+      "encoded": true,
+      "source_frames": 42,
+      "loop_count": 1,
+      "encoded_frames": 42,
+      "source_fps": 30.0,
+      "playback_speed": 0.311,
+      "realtime_duration_sec": 1.4,
+      "duration_sec": 4.5,
+      "size_bytes": 55924,
+      "sha256": "39a9ea8ffe05bce3fae6f995ac813abcb03ae752e607d99fc74b0004c963d100",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 0.000125,
+      "max_frame_diff": 0.000547,
+      "min_frame_diff": 4e-06,
+      "static_frame_pairs": 24,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": null,
+      "loop_seam_ratio": null,
+      "warnings": [],
+      "description": "OFF hold (+145 deg, red LED) -> click ON (0.32s detent overshoot + 0.16s recoil + red-to-green LED flash & settle at -45 deg) -> ON hold -> click OFF (detent overshoot return & green-to-red settle)",
+      "loop": false
+    }
+  ],
+  "warnings": []
+}

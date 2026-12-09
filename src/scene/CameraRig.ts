@@ -20,8 +20,8 @@ export interface CameraPreset {
 }
 
 export const PROJECTS_VIEW_PRESET: CameraPreset = {
-  pos: [1.37, 1.07, 0.42],
-  target: [1.51, 1.11, -2.06],
+  pos: [0.35, 1.08, 1.12],
+  target: [2.59, 1.11, 0.07],
   fov: 36,
 };
 
@@ -49,11 +49,20 @@ export const CAMERA_PRESETS: Record<CameraPresetName, CameraPreset> = {
   },
 };
 
-const MOBILE_TERMINAL_PRESET: CameraPreset = {
-  pos: [0.0, 1.15, 2.58],
-  target: [0.0, 0.72, 0.0],
+export const MOBILE_TERMINAL_PRESET: CameraPreset = {
+  pos: [0.06, 1.12, 3.16],
+  target: [0.06, 0.72, 0.0],
   fov: 46,
 };
+
+const TILT_DAMP_SPEED = 5.5;
+const TERMINAL_TILT_YAW_DEG = 3.2;
+const TERMINAL_TILT_PITCH_DEG = 2.0;
+const MOBILE_TILT_YAW_DEG = 2.2;
+const MOBILE_TILT_PITCH_DEG = 1.6;
+const OVERLAY_TILT_YAW_DEG = 1.4;
+const OVERLAY_TILT_PITCH_DEG = 1.0;
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
 type EasingKind = 'quartOut' | 'cubicInOut';
 
@@ -91,14 +100,31 @@ function easeCubicInOut(t: number): number {
 export class CameraRig {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly orbitControls: OrbitControls;
+  private readonly basePosition = new THREE.Vector3(0.0, 0.91, 1.52);
+  private readonly baseTarget = new THREE.Vector3(0.0, 0.822, 0.0);
   private readonly cameraTarget = new THREE.Vector3(0.0, 0.822, 0.0);
+  private readonly tmpOffset = new THREE.Vector3();
+  private readonly tmpForward = new THREE.Vector3();
+  private readonly tmpRight = new THREE.Vector3();
+  private readonly tmpQuatYaw = new THREE.Quaternion();
+  private readonly tmpQuatPitch = new THREE.Quaternion();
   private readonly onModeChanged?: (mode: SceneMode) => void;
 
   private mode: SceneMode = 'LOADING';
   private activeView: CameraPresetName = 'terminal';
   private customCameraActive = false;
   private transition: ActiveTransition | null = null;
+  private targetTiltX = 0;
+  private targetTiltY = 0;
+  private tiltX = 0;
+  private tiltY = 0;
   private disposed = false;
+
+  private readonly onPointerMoveBound: (e: PointerEvent) => void;
+  private readonly onPointerEndBound: (e: PointerEvent) => void;
+  private readonly onTouchMoveBound: (e: TouchEvent) => void;
+  private readonly onTouchEndBound: (e: TouchEvent) => void;
+  private readonly onPointerLeaveBound: () => void;
 
   constructor(opts: CameraRigOptions) {
     this.camera = opts.camera;
@@ -113,6 +139,114 @@ export class CameraRig {
     this.orbitControls.maxPolarAngle = THREE.MathUtils.degToRad(89);
     this.orbitControls.enablePan = false;
     this.orbitControls.enabled = false;
+
+    this.onPointerMoveBound = (e: PointerEvent) => {
+      if (this.disposed) return;
+      this.setTiltTargetFromClient(e.clientX, e.clientY);
+    };
+
+    this.onPointerEndBound = (e: PointerEvent) => {
+      if (this.disposed) return;
+      if (e.pointerType === 'touch') {
+        this.targetTiltX = 0;
+        this.targetTiltY = 0;
+      }
+    };
+
+    this.onTouchMoveBound = (e: TouchEvent) => {
+      if (this.disposed || e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      this.setTiltTargetFromClient(touch.clientX, touch.clientY);
+    };
+
+    this.onTouchEndBound = (e: TouchEvent) => {
+      if (this.disposed || e.touches.length > 0) return;
+      this.targetTiltX = 0;
+      this.targetTiltY = 0;
+    };
+
+    this.onPointerLeaveBound = () => {
+      this.targetTiltX = 0;
+      this.targetTiltY = 0;
+    };
+
+    window.addEventListener('pointermove', this.onPointerMoveBound, { passive: true });
+    window.addEventListener('pointerup', this.onPointerEndBound, { passive: true });
+    window.addEventListener('pointercancel', this.onPointerEndBound, { passive: true });
+    window.addEventListener('touchmove', this.onTouchMoveBound, { passive: true });
+    window.addEventListener('touchend', this.onTouchEndBound, { passive: true });
+    window.addEventListener('touchcancel', this.onTouchEndBound, { passive: true });
+    document.addEventListener('mouseleave', this.onPointerLeaveBound);
+    window.addEventListener('blur', this.onPointerLeaveBound);
+  }
+
+  private setTiltTargetFromClient(clientX: number, clientY: number): void {
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    this.targetTiltX = THREE.MathUtils.clamp((clientX / vw) * 2 - 1, -1, 1);
+    this.targetTiltY = THREE.MathUtils.clamp((clientY / vh) * 2 - 1, -1, 1);
+  }
+
+  private getTiltAnglesDegForMode(mode: SceneMode): { yawDeg: number; pitchDeg: number } {
+    if (mode === 'TERMINAL') {
+      if (this.camera.aspect < 0.85) {
+        return { yawDeg: MOBILE_TILT_YAW_DEG, pitchDeg: MOBILE_TILT_PITCH_DEG };
+      }
+      return { yawDeg: TERMINAL_TILT_YAW_DEG, pitchDeg: TERMINAL_TILT_PITCH_DEG };
+    }
+    if (mode === 'CV_VIEW' || mode === 'PROJECTS_VIEW') {
+      return { yawDeg: OVERLAY_TILT_YAW_DEG, pitchDeg: OVERLAY_TILT_PITCH_DEG };
+    }
+    return { yawDeg: 0, pitchDeg: 0 };
+  }
+
+  private applyTiltedPose(activeMode: SceneMode = this.mode): void {
+    const { yawDeg, pitchDeg } = this.getTiltAnglesDegForMode(activeMode);
+    const hasTilt =
+      !prefersReducedMotion() &&
+      (yawDeg !== 0 || pitchDeg !== 0) &&
+      (Math.abs(this.tiltX) > 1e-4 || Math.abs(this.tiltY) > 1e-4);
+
+    this.cameraTarget.copy(this.baseTarget);
+
+    if (!hasTilt) {
+      this.camera.position.copy(this.basePosition);
+      this.camera.lookAt(this.cameraTarget);
+      return;
+    }
+
+    this.tmpOffset.copy(this.basePosition).sub(this.baseTarget);
+    this.tmpForward.copy(this.baseTarget).sub(this.basePosition).normalize();
+    this.tmpRight.crossVectors(this.tmpForward, WORLD_UP);
+    if (this.tmpRight.lengthSq() < 1e-6) {
+      this.tmpRight.set(1, 0, 0);
+    } else {
+      this.tmpRight.normalize();
+    }
+
+    const yawRad = THREE.MathUtils.degToRad(this.tiltX * yawDeg);
+    const pitchRad = THREE.MathUtils.degToRad(this.tiltY * pitchDeg);
+
+    this.tmpQuatYaw.setFromAxisAngle(WORLD_UP, yawRad);
+    this.tmpQuatPitch.setFromAxisAngle(this.tmpRight, pitchRad);
+    this.tmpOffset.applyQuaternion(this.tmpQuatPitch).applyQuaternion(this.tmpQuatYaw);
+
+    this.camera.position.copy(this.baseTarget).add(this.tmpOffset);
+    this.camera.lookAt(this.cameraTarget);
+  }
+
+  public resetPointerTilt(): void {
+    this.targetTiltX = 0;
+    this.targetTiltY = 0;
+    this.tiltX = 0;
+    this.tiltY = 0;
+    if (
+      !this.customCameraActive &&
+      !this.transition &&
+      (this.mode === 'TERMINAL' || this.mode === 'CV_VIEW' || this.mode === 'PROJECTS_VIEW')
+    ) {
+      this.applyTiltedPose();
+    }
   }
 
   public getMode(): SceneMode {
@@ -151,11 +285,17 @@ export class CameraRig {
     this.transition = null;
     this.customCameraActive = false;
     this.activeView = viewName;
+    this.targetTiltX = 0;
+    this.targetTiltY = 0;
+    this.tiltX = 0;
+    this.tiltY = 0;
 
     const preset = this.getPresetForViewport(viewName);
     this.camera.fov = preset.fov;
-    this.camera.position.set(preset.pos[0], preset.pos[1], preset.pos[2]);
-    this.cameraTarget.set(preset.target[0], preset.target[1], preset.target[2]);
+    this.basePosition.set(preset.pos[0], preset.pos[1], preset.pos[2]);
+    this.baseTarget.set(preset.target[0], preset.target[1], preset.target[2]);
+    this.camera.position.copy(this.basePosition);
+    this.cameraTarget.copy(this.baseTarget);
     this.camera.lookAt(this.cameraTarget);
     this.camera.updateProjectionMatrix();
 
@@ -163,6 +303,8 @@ export class CameraRig {
       this.orbitControls.target.copy(this.cameraTarget);
       this.orbitControls.enabled = true;
       this.orbitControls.update();
+      this.basePosition.copy(this.camera.position);
+      this.baseTarget.copy(this.orbitControls.target);
       this.cameraTarget.copy(this.orbitControls.target);
       this.setMode('ORBIT');
     } else {
@@ -186,8 +328,12 @@ export class CameraRig {
     this.transition = null;
     this.customCameraActive = true;
     this.orbitControls.enabled = false;
-    this.camera.position.set(pos[0], pos[1], pos[2]);
-    this.cameraTarget.set(target[0], target[1], target[2]);
+    this.tiltX = 0;
+    this.tiltY = 0;
+    this.basePosition.set(pos[0], pos[1], pos[2]);
+    this.baseTarget.set(target[0], target[1], target[2]);
+    this.camera.position.copy(this.basePosition);
+    this.cameraTarget.copy(this.baseTarget);
     this.camera.lookAt(this.cameraTarget);
     this.camera.updateMatrixWorld();
   }
@@ -249,6 +395,8 @@ export class CameraRig {
       elapsed: 0,
       easing: 'cubicInOut',
     };
+    this.tiltX = 0;
+    this.tiltY = 0;
     this.setMode(targetMode);
   }
 
@@ -290,21 +438,24 @@ export class CameraRig {
     }
     const preset = this.getPresetForViewport(this.activeView);
     this.camera.fov = preset.fov;
-    this.camera.position.set(preset.pos[0], preset.pos[1], preset.pos[2]);
-    this.cameraTarget.set(preset.target[0], preset.target[1], preset.target[2]);
-    this.camera.lookAt(this.cameraTarget);
+    this.basePosition.set(preset.pos[0], preset.pos[1], preset.pos[2]);
+    this.baseTarget.set(preset.target[0], preset.target[1], preset.target[2]);
+    this.applyTiltedPose();
     this.camera.updateProjectionMatrix();
   }
 
   /**
-   * Advances active camera transitions and OrbitControls damping by `dtSeconds`.
+   * Advances active camera transitions, subtle pointer/touch camera tilt,
+   * and OrbitControls damping by `dtSeconds`.
    */
   public update(dtSeconds: number): void {
     if (this.disposed || this.mode === 'SECRETS_TRAP') return;
 
+    const dt = Math.max(0, dtSeconds);
+
     if (this.transition) {
       const tr = this.transition;
-      tr.elapsed += Math.max(0, dtSeconds);
+      tr.elapsed += dt;
       const rawT = Math.min(1, tr.elapsed / tr.duration);
       const eased = tr.easing === 'quartOut' ? easeQuartOut(rawT) : easeCubicInOut(rawT);
 
@@ -312,8 +463,10 @@ export class CameraRig {
       const toPos = new THREE.Vector3(dest.pos[0], dest.pos[1], dest.pos[2]);
       const toTarget = new THREE.Vector3(dest.target[0], dest.target[1], dest.target[2]);
 
-      this.camera.position.lerpVectors(tr.fromPos, toPos, eased);
-      this.cameraTarget.lerpVectors(tr.fromTarget, toTarget, eased);
+      this.basePosition.lerpVectors(tr.fromPos, toPos, eased);
+      this.baseTarget.lerpVectors(tr.fromTarget, toTarget, eased);
+      this.camera.position.copy(this.basePosition);
+      this.cameraTarget.copy(this.baseTarget);
       this.camera.fov = THREE.MathUtils.lerp(tr.fromFov, dest.fov, eased);
       this.camera.lookAt(this.cameraTarget);
       this.camera.updateProjectionMatrix();
@@ -321,6 +474,8 @@ export class CameraRig {
       if (rawT >= 1) {
         this.transition = null;
         this.activeView = tr.toView;
+        this.basePosition.copy(toPos);
+        this.baseTarget.copy(toTarget);
         this.camera.position.copy(toPos);
         this.cameraTarget.copy(toTarget);
         this.camera.fov = dest.fov;
@@ -328,9 +483,13 @@ export class CameraRig {
         this.camera.updateProjectionMatrix();
 
         if (tr.toMode === 'ORBIT') {
+          this.tiltX = 0;
+          this.tiltY = 0;
           this.orbitControls.target.copy(this.cameraTarget);
           this.orbitControls.enabled = true;
           this.orbitControls.update();
+          this.basePosition.copy(this.camera.position);
+          this.baseTarget.copy(this.orbitControls.target);
           this.cameraTarget.copy(this.orbitControls.target);
         }
         this.setMode(tr.toMode);
@@ -339,8 +498,30 @@ export class CameraRig {
     }
 
     if (this.mode === 'ORBIT' && this.orbitControls.enabled && !this.customCameraActive) {
+      this.tiltX = 0;
+      this.tiltY = 0;
       this.orbitControls.update();
+      this.basePosition.copy(this.camera.position);
+      this.baseTarget.copy(this.orbitControls.target);
       this.cameraTarget.copy(this.orbitControls.target);
+      return;
+    }
+
+    if (
+      !this.customCameraActive &&
+      (this.mode === 'TERMINAL' || this.mode === 'CV_VIEW' || this.mode === 'PROJECTS_VIEW')
+    ) {
+      if (prefersReducedMotion()) {
+        this.tiltX = 0;
+        this.tiltY = 0;
+      } else if (dt > 0) {
+        const alpha = 1 - Math.exp(-dt * TILT_DAMP_SPEED);
+        this.tiltX += (this.targetTiltX - this.tiltX) * alpha;
+        this.tiltY += (this.targetTiltY - this.tiltY) * alpha;
+        if (Math.abs(this.tiltX) < 1e-4 && this.targetTiltX === 0) this.tiltX = 0;
+        if (Math.abs(this.tiltY) < 1e-4 && this.targetTiltY === 0) this.tiltY = 0;
+      }
+      this.applyTiltedPose();
     }
   }
 
@@ -348,6 +529,14 @@ export class CameraRig {
     if (this.disposed) return;
     this.disposed = true;
     this.transition = null;
+    window.removeEventListener('pointermove', this.onPointerMoveBound);
+    window.removeEventListener('pointerup', this.onPointerEndBound);
+    window.removeEventListener('pointercancel', this.onPointerEndBound);
+    window.removeEventListener('touchmove', this.onTouchMoveBound);
+    window.removeEventListener('touchend', this.onTouchEndBound);
+    window.removeEventListener('touchcancel', this.onTouchEndBound);
+    document.removeEventListener('mouseleave', this.onPointerLeaveBound);
+    window.removeEventListener('blur', this.onPointerLeaveBound);
     this.orbitControls.dispose();
   }
 }

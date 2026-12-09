@@ -34,6 +34,7 @@ import { isPaletteName, PaletteController } from './Palettes';
 import { prefersReducedMotion } from './motionPreference';
 import { VaporwaveAudio } from '../audio/VaporwaveAudio';
 import { SecretsTrapController, SecretsTrapPhase } from './SecretsTrapController';
+import { SpeakerDialController, SpeakerLedState } from './SpeakerDialController';
 
 export {
   CAMERA_PRESETS,
@@ -50,6 +51,9 @@ export interface SceneStateSnapshot {
   cwd: string;
   audioEnabled: boolean;
   helpOpen: boolean;
+  speakerDialAngleDeg: number;
+  speakerLedState: SpeakerLedState;
+  speakerDialTransitioning: boolean;
   cvVisible: boolean;
   projectsVisible: boolean;
   barcodeClockText: string;
@@ -120,7 +124,9 @@ export class VaporwaveScene {
   private readonly loadedAssetNames: string[] = [];
   private readonly crtHitTargets: THREE.Object3D[] = [];
   private readonly keyboardHitTargets: THREE.Object3D[] = [];
+  private readonly speakerHitTargets: THREE.Object3D[] = [];
   private screenHitTarget: THREE.Mesh | null = null;
+  private speakerDial: SpeakerDialController | null = null;
 
   private screenMaterial: THREE.MeshBasicMaterial | null = null;
   private powerLedMaterial: THREE.MeshStandardMaterial | null = null;
@@ -141,7 +147,6 @@ export class VaporwaveScene {
   private disposed = false;
 
   private audioEnabled = false;
-  private helpOpen = false;
   private palette = 'vaporwave';
   private lastCommand = 'ls';
   private stateChangeListener: (() => void) | null = null;
@@ -222,6 +227,7 @@ export class VaporwaveScene {
       getHitTargets: () => this.crtHitTargets,
       getScreenTarget: () => this.screenHitTarget,
       getKeyboardHitTargets: () => this.keyboardHitTargets,
+      getSpeakerHitTargets: () => this.speakerHitTargets,
       isOrbitMode: () => this.cameraRig.getMode() === 'ORBIT' && !this.cameraRig.isTransitioning(),
       isTerminalMode: () =>
         this.cameraRig.getMode() === 'TERMINAL' && !this.cameraRig.isTransitioning() && !this.disposed,
@@ -239,6 +245,11 @@ export class VaporwaveScene {
       onScreenHoverLeave: () => this.handleScreenHoverLeave(),
       onScreenClick: (u, v, isTouch) => this.handleScreenClick(u, v, isTouch),
       onKeyboardClick: (isTouch) => this.handleKeyboardClick(isTouch),
+      onSpeakerHoverChange: (hovered) => {
+        this.speakerDial?.setHovered(hovered);
+        this.render();
+      },
+      onSpeakerClick: (isTouch) => this.handleSpeakerClick(isTouch),
       onBackgroundClick: (isTouch) => this.handleBackgroundClick(isTouch),
     });
 
@@ -324,7 +335,6 @@ export class VaporwaveScene {
         this.triggerKeyFeedback(isSubmit);
       },
       onEmptyTab: (reverse: boolean) => {
-        if (this.helpOpen) return false;
         return this.emptyTabHandler?.(reverse) ?? false;
       },
     });
@@ -338,22 +348,17 @@ export class VaporwaveScene {
         this.abortSecretsTrap();
         return;
       }
-      if (this.helpOpen) {
+      if (
+        document.activeElement instanceof HTMLElement &&
+        (document.activeElement.classList.contains('terminal-a11y-item') ||
+          document.activeElement.id === 'speaker-a11y-toggle')
+      ) {
         e.preventDefault();
-        this.setHelpOpen(false);
+        document.activeElement.blur();
+        this.setFocusedTerminalItem(null);
         if (mode === 'TERMINAL') {
           this.inputController.focus();
         }
-        this.stateChangeListener?.();
-        return;
-      }
-      if (
-        document.activeElement instanceof HTMLElement &&
-        document.activeElement.classList.contains('terminal-a11y-item')
-      ) {
-        e.preventDefault();
-        this.setFocusedTerminalItem(null);
-        this.inputController.focus();
         return;
       }
       if (mode === 'CV_VIEW') {
@@ -551,6 +556,7 @@ export class VaporwaveScene {
       { id: 'vaporwave_palm', url: `${base}assets/models/vaporwave_palm.glb` },
       { id: 'floating_monolith', url: `${base}assets/models/floating_monolith.glb` },
       { id: 'secrets_guardian', url: `${base}assets/models/secrets_guardian.glb` },
+      { id: 'retro_speaker', url: `${base}assets/models/retro_speaker.glb` },
     ];
 
     let completed = 0;
@@ -559,7 +565,7 @@ export class VaporwaveScene {
       onProgress?.(completed / specs.length);
     };
 
-    const [workstationGltf, palmGltf, monolithGltf, secretsGltf] = await Promise.all(
+    const [workstationGltf, palmGltf, monolithGltf, secretsGltf, speakerGltf] = await Promise.all(
       specs.map(async (spec) => {
         const gltf = await loader.loadAsync(spec.url);
         this.loadedAssetNames.push(spec.id);
@@ -635,8 +641,20 @@ export class VaporwaveScene {
     this.scene.add(workstation);
     this.loadedModels.push(workstation);
 
+    // 1b. Retro Desktop Speaker on right side of lavender pedestal
+    const speakerRoot = speakerGltf.scene;
+    speakerRoot.name = 'RetroSpeaker';
+    speakerRoot.position.set(0.545, 0.420, 0.035);
+    speakerRoot.rotation.y = -0.14;
+    this.speakerDial = new SpeakerDialController(speakerRoot);
+    this.speakerHitTargets.push(...this.speakerDial.getHitTargets());
+    screenOccluders.push(...this.speakerDial.getOccluderMeshes());
+    this.scene.add(speakerRoot);
+    this.loadedModels.push(speakerRoot);
+
     if (screenMesh) {
       workstation.updateMatrixWorld(true);
+      speakerRoot.updateMatrixWorld(true);
       this.pixelPass.setScreenOverlay({
         screenMesh,
         occluderMeshes: screenOccluders,
@@ -781,6 +799,16 @@ export class VaporwaveScene {
     }
   }
 
+  private handleSpeakerClick(isTouch: boolean): void {
+    if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') {
+      return;
+    }
+    this.toggleAudio();
+    if (this.cameraRig.getMode() === 'TERMINAL' && !isTouch) {
+      this.inputController.focus();
+    }
+  }
+
   private formatPathForCommand(absPath: string): string {
     const cwd = this.virtualFs.getCwd();
     const home = this.virtualFs.getHome();
@@ -879,7 +907,6 @@ export class VaporwaveScene {
   }
 
   public openCvView(): void {
-    this.helpOpen = false;
     if (this.floatingProjectsView.isVisible()) {
       this.floatingProjectsView.setVisible(false, false);
     }
@@ -901,7 +928,6 @@ export class VaporwaveScene {
 
   public openProjectsView(projectId?: ProjectCardId): void {
     if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') return;
-    this.helpOpen = false;
     if (this.floatingCvView.isVisible()) {
       this.floatingCvView.setVisible(false, false);
     }
@@ -978,7 +1004,6 @@ export class VaporwaveScene {
     if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === 'BUTTON') {
       document.activeElement.blur();
     }
-    this.helpOpen = false;
     this.floatingCvView.setVisible(false, true);
     this.floatingProjectsView.setVisible(false, true);
     this.raycastController.resetCursor();
@@ -1043,6 +1068,14 @@ export class VaporwaveScene {
       this.enterOrbitMode();
     } else if (event.type === 'mode_change' && event.mode === 'TERMINAL') {
       this.returnToTerminal();
+    } else if (event.type === 'audio') {
+      if (event.action === 'on') {
+        this.setAudioEnabled(true);
+      } else if (event.action === 'off') {
+        this.setAudioEnabled(false);
+      } else {
+        this.toggleAudio();
+      }
     } else if (event.type === 'palette' && event.palette && isPaletteName(event.palette)) {
       this.palette = event.palette;
       this.paletteController.setPalette(event.palette, false);
@@ -1090,6 +1123,7 @@ export class VaporwaveScene {
         history: this.inputController.getHistory(),
         palette: this.palette,
         crtPreset: this.pixelPass.getPreset(),
+        audioEnabled: this.audioEnabled,
         columns: TERMINAL_COLS,
         emitEvent: (ev) => this.handleShellEvent(ev),
       });
@@ -1111,39 +1145,6 @@ export class VaporwaveScene {
     this.terminalRenderer.renderIfDirty();
     this.render();
     return resultPlainText;
-  }
-
-  public executeHelpChipCommand(cmd: string): string {
-    this.helpOpen = false;
-    const mode = this.cameraRig.getMode();
-    const trimmed = cmd.trim();
-    const opensOverlayOrReboot =
-      trimmed === 'cat cv.html' ||
-      trimmed === 'open cv.html' ||
-      trimmed === 'cv' ||
-      trimmed === 'projects' ||
-      trimmed === 'cat projects' ||
-      trimmed === 'cat projects/' ||
-      trimmed === 'open projects' ||
-      trimmed === 'open projects/' ||
-      trimmed.startsWith('cat projects/') ||
-      trimmed.startsWith('open projects/') ||
-      trimmed === 'reboot';
-
-    if (
-      (mode === 'ORBIT' || mode === 'CV_VIEW' || mode === 'PROJECTS_VIEW') &&
-      !opensOverlayOrReboot
-    ) {
-      this.returnToTerminal();
-    }
-
-    this.triggerKeyFeedback(true);
-    const out = this.runCommand(cmd);
-    if (this.cameraRig.getMode() === 'TERMINAL') {
-      this.inputController.focus();
-    }
-    this.stateChangeListener?.();
-    return out;
   }
 
   public runCommand(cmd: string): string {
@@ -1175,6 +1176,7 @@ export class VaporwaveScene {
 
     this.skySun.update(reduced ? 0 : elapsed);
     this.terminalRenderer.update(elapsed);
+    this.speakerDial?.update(dt, reduced ? 0 : elapsed);
 
     // Sync all idle oscillators to exact integer harmonics of a 3.0s loop (2*PI / 3.0)
     const loopOmega = (2 * Math.PI) / 3.0;
@@ -1249,6 +1251,8 @@ export class VaporwaveScene {
     this.deterministic = enabled;
     this.floatingProjectsView.setDeterministic(enabled);
     if (enabled) {
+      this.cameraRig.resetPointerTilt();
+      this.floatingCvView.resetPointerOffset();
       this.updateAmbient(this.elapsedSeconds);
       this.render();
     }
@@ -1308,17 +1312,29 @@ export class VaporwaveScene {
     this.render();
   }
 
-  public setAudioEnabled(enabled: boolean): void {
-    this.audioEnabled = this.audio.setEnabled(enabled);
+  public toggleAudio(): boolean {
+    return this.setAudioEnabled(!this.audioEnabled);
   }
 
-  public setHelpOpen(open: boolean): void {
-    this.helpOpen = open;
+  public setAudioEnabled(enabled: boolean, silent = false): boolean {
+    if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') {
+      return this.audioEnabled;
+    }
+    if (enabled === this.audioEnabled && !silent) {
+      return this.audioEnabled;
+    }
+    this.audioEnabled = this.audio.setEnabled(enabled, silent);
+    this.speakerDial?.setAudioOn(this.audioEnabled, silent);
+    this.stateChangeListener?.();
+    this.render();
+    return this.audioEnabled;
   }
 
   public reset(): void {
     this.secretsTrap.reset(this.pixelPass);
     this.audio.stopOminousSequence();
+    this.audioEnabled = this.audio.setEnabled(false, true);
+    this.speakerDial?.reset();
     this.elapsedSeconds = 0;
     this.lastAmbientElapsed = 0;
     this.keyboardDipOffset = 0;
@@ -1341,7 +1357,6 @@ export class VaporwaveScene {
     this.floatingProjectsView.resetClock();
     this.raycastController.resetCursor();
     this.cameraRig.snapToView('terminal');
-    this.helpOpen = false;
     this.updateAmbient(0);
     this.render();
     this.inputController.focus();
@@ -1355,7 +1370,10 @@ export class VaporwaveScene {
       crtPreset: this.pixelPass.getPreset(),
       cwd: this.virtualFs.getCwd(),
       audioEnabled: this.audioEnabled,
-      helpOpen: this.helpOpen,
+      helpOpen: false,
+      speakerDialAngleDeg: Number((this.speakerDial?.getAngleDeg() ?? 145).toFixed(2)),
+      speakerLedState: this.speakerDial?.getLedState() ?? 'red',
+      speakerDialTransitioning: this.speakerDial?.isTransitioning() ?? false,
       cvVisible: this.floatingCvView.isVisible(),
       projectsVisible: this.floatingProjectsView.isVisible(),
       barcodeClockText: this.floatingProjectsView.getBarcodeClockText(),
@@ -1397,6 +1415,7 @@ export class VaporwaveScene {
         'camera_rig_swoop',
         'cv_levitation',
         'projects_levitation',
+        'speaker_dial_turn',
       ],
     };
   }
@@ -1436,6 +1455,9 @@ export class VaporwaveScene {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLostBound);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestoredBound);
 
+    this.speakerDial?.dispose();
+    this.speakerDial = null;
+
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
     for (const model of this.loadedModels) {
@@ -1463,6 +1485,7 @@ export class VaporwaveScene {
     this.loadedModels.length = 0;
     this.crtHitTargets.length = 0;
     this.keyboardHitTargets.length = 0;
+    this.speakerHitTargets.length = 0;
     this.screenHitTarget = null;
 
     this.raycastController.dispose();

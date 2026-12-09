@@ -5,6 +5,7 @@ export type AudioCueId =
   | 'cmd_error'
   | 'cam_whoosh'
   | 'ui_tick'
+  | 'dial_click'
   | 'ominous_drone'
   | 'ominous_blink_tick'
   | 'ominous_jaw_swell'
@@ -47,8 +48,8 @@ interface ActiveTrapGraph {
 
 /**
  * 100% procedural Web Audio API soundscape for lindell.me.
- * Starts muted by default; lazily unlocks AudioContext on `[AUDIO]` user gesture
- * and synthesizes the ambient vaporwave pad + 5 retro-computer micro-SFX cues.
+ * Starts muted by default; lazily unlocks AudioContext on speaker dial / audio toggle
+ * and synthesizes the ambient vaporwave pad + retro-computer micro-SFX cues.
  */
 export class VaporwaveAudio {
   private ctx: AudioContext | null = null;
@@ -61,26 +62,39 @@ export class VaporwaveAudio {
   private enabled = false;
   private disposed = false;
   private lastUiTickMs = 0;
+  private muteSuspendTimerId: number | null = null;
 
   public isEnabled(): boolean {
     return this.enabled;
   }
 
-  public setEnabled(next: boolean): boolean {
+  public setEnabled(next: boolean, silent = false): boolean {
     if (this.disposed) return false;
-    if (next === this.enabled) return this.enabled;
+    if (next === this.enabled) {
+      if (!next && silent) {
+        this.clearMuteSuspendTimer();
+      }
+      return this.enabled;
+    }
 
     this.enabled = next;
     if (next) {
-      this.unlockAndStart();
+      this.unlockAndStart(silent);
     } else {
-      this.muteAndSuspend();
+      this.muteAndSuspend(silent);
     }
     return this.enabled;
   }
 
   public toggle(): boolean {
     return this.setEnabled(!this.enabled);
+  }
+
+  private clearMuteSuspendTimer(): void {
+    if (this.muteSuspendTimerId !== null) {
+      window.clearTimeout(this.muteSuspendTimerId);
+      this.muteSuspendTimerId = null;
+    }
   }
 
   private ensureContext(): AudioContext | null {
@@ -145,7 +159,8 @@ export class VaporwaveAudio {
     return buffer;
   }
 
-  private unlockAndStart(): void {
+  private unlockAndStart(silent = false): void {
+    this.clearMuteSuspendTimer();
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
 
@@ -156,23 +171,45 @@ export class VaporwaveAudio {
       this.masterGain.gain.cancelScheduledValues(ctx.currentTime);
       this.masterGain.gain.setTargetAtTime(1.0, ctx.currentTime, 0.02);
       this.startAmbientPad();
-      this.playUiTick(true);
+      if (!silent) {
+        this.playDialClick(true);
+      }
     } catch {
       // Ignore audio backend errors in restricted environments
     }
   }
 
-  private muteAndSuspend(): void {
+  private muteAndSuspend(silent = false): void {
+    this.clearMuteSuspendTimer();
     this.stopOminousSequence();
     this.stopAmbientPad();
     if (!this.ctx || !this.masterGain) return;
     try {
-      const now = this.ctx.currentTime;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(0.0, now, 0.015);
-      if (this.ctx.state === 'running') {
-        void this.ctx.suspend().catch(() => {});
+
+      if (silent) {
+        this.masterGain.gain.setValueAtTime(0.0, now);
+        if (ctx.state === 'running') {
+          void ctx.suspend().catch(() => {});
+        }
+        return;
       }
+
+      // Keep masterGain open long enough for the 32ms OFF detent click to sound crisply,
+      // then fade and suspend after the tracked 65ms grace window.
+      this.masterGain.gain.setValueAtTime(1.0, now);
+      this.masterGain.gain.setTargetAtTime(0.0, now + 0.036, 0.008);
+      this.playDialClick(false);
+
+      this.muteSuspendTimerId = window.setTimeout(() => {
+        this.muteSuspendTimerId = null;
+        if (this.disposed || this.enabled || !this.ctx) return;
+        if (this.ctx.state === 'running' && !this.trapGraph) {
+          void this.ctx.suspend().catch(() => {});
+        }
+      }, 65);
     } catch {
       // Ignore suspend errors
     }
@@ -483,6 +520,59 @@ export class VaporwaveAudio {
     }
   }
 
+  /**
+   * Tactile mechanical rotary switch detent snap (`32ms`, peak `-11 dBFS`):
+   * crisp 2.8kHz bandpass-filtered noise click (`12ms`) + woody/plastic detent body thump.
+   */
+  public playDialClick(turningOn: boolean): void {
+    if (this.disposed) return;
+    if (turningOn && !this.enabled) return;
+    const ctx = this.ctx;
+    if (!ctx || !this.masterGain || !this.whiteNoiseBuffer) return;
+
+    try {
+      const now = ctx.currentTime;
+      const peak = dbToGain(-11);
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.whiteNoiseBuffer;
+
+      const bandpass = ctx.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.setValueAtTime(2800, now);
+      bandpass.Q.setValueAtTime(3.2, now);
+
+      const noiseEnv = ctx.createGain();
+      noiseEnv.gain.setValueAtTime(0.0001, now);
+      noiseEnv.gain.linearRampToValueAtTime(peak * 0.85, now + 0.0015);
+      noiseEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.012);
+
+      const thump = ctx.createOscillator();
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(turningOn ? 420 : 260, now);
+      thump.frequency.exponentialRampToValueAtTime(turningOn ? 180 : 105, now + 0.028);
+
+      const thumpEnv = ctx.createGain();
+      thumpEnv.gain.setValueAtTime(0.0001, now);
+      thumpEnv.gain.linearRampToValueAtTime(peak * 0.65, now + 0.002);
+      thumpEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+
+      noise.connect(bandpass);
+      bandpass.connect(noiseEnv);
+      noiseEnv.connect(this.masterGain);
+
+      thump.connect(thumpEnv);
+      thumpEnv.connect(this.masterGain);
+
+      noise.start(now);
+      noise.stop(now + 0.016);
+      thump.start(now);
+      thump.stop(now + 0.034);
+    } catch {
+      // Ignore synthesis errors
+    }
+  }
+
   private registerTransientTrapNodes(
     graph: ActiveTrapGraph,
     sources: Array<OscillatorNode | AudioBufferSourceNode>,
@@ -605,6 +695,7 @@ export class VaporwaveAudio {
    */
   public startOminousSequence(): void {
     if (this.disposed) return;
+    this.clearMuteSuspendTimer();
     this.teardownTrapGraph();
 
     const ctx = this.ensureContext();
@@ -884,6 +975,7 @@ export class VaporwaveAudio {
    * if `[AUDIO]` is enabled or cleanly suspending `AudioContext` if muted.
    */
   public stopOminousSequence(): void {
+    this.clearMuteSuspendTimer();
     const hadTrap = this.teardownTrapGraph();
     if (!hadTrap || !this.ctx || this.disposed) return;
 
@@ -906,6 +998,7 @@ export class VaporwaveAudio {
     if (this.disposed) return;
     this.disposed = true;
     this.enabled = false;
+    this.clearMuteSuspendTimer();
     this.teardownTrapGraph();
     this.stopAmbientPad();
 

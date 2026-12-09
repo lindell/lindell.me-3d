@@ -187,15 +187,15 @@ try {
   });
   assert.equal((await browser.evaluate(() => window.__ONESHOT__.getState().mode)), 'TERMINAL');
 
-  // 6. CV_VIEW -> [LOOK AROUND] pill click cleanly dismisses CV and enters ORBIT
+  // 6. CV_VIEW -> `look` command cleanly dismisses CV and enters ORBIT
   await browser.evaluate(() => {
     window.__ONESHOT__.runCommand('cv');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.9);
     window.__ONESHOT__.setDeterministic(false);
   });
-  await browser.clickSelector('[data-action="orbit"]');
   await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('look');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.9);
     window.__ONESHOT__.setDeterministic(false);
@@ -203,11 +203,9 @@ try {
   const orbitFromCv = await browser.evaluate(() => ({
     state: window.__ONESHOT__.getState(),
     metrics: window.__ONESHOT__.getMetrics(),
-    pillText: document.querySelector('[data-action="orbit"]')?.textContent?.trim(),
   }));
   assert.equal(orbitFromCv.state.mode, 'ORBIT');
   assert.equal(orbitFromCv.state.cvVisible, false, 'Entering ORBIT from CV_VIEW must dismiss CV');
-  assert.equal(orbitFromCv.pillText, 'TERMINAL');
   assert.ok(orbitFromCv.metrics.cameraPosition[2] > 3.5);
 
   // 7. Real mouse drag orbits camera via OrbitControls
@@ -247,8 +245,8 @@ try {
   assert.equal(afterMonitorClick.inputFocused, true, 'Returning from ORBIT should re-focus terminal');
 
   // 9. Esc from ORBIT returns to TERMINAL
-  await browser.clickSelector('[data-action="orbit"]');
   await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('orbit');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.9);
     window.__ONESHOT__.setDeterministic(false);

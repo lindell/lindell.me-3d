@@ -25,6 +25,7 @@ export type ShellEvent =
   | { type: 'open_projects'; projectId?: ProjectCardId }
   | { type: 'open_url'; url: string; label?: string }
   | { type: 'mode_change'; mode: 'ORBIT' | 'TERMINAL' }
+  | { type: 'audio'; action: 'on' | 'off' | 'toggle' }
   | { type: 'palette'; palette?: string }
   | { type: 'crt'; preset?: string }
   | { type: 'reboot' }
@@ -36,6 +37,7 @@ export interface ShellExecutionContext {
   history: readonly string[];
   palette: string;
   crtPreset: string;
+  audioEnabled?: boolean;
   columns: number;
   emitEvent(event: ShellEvent): void;
 }
@@ -72,6 +74,8 @@ export const BUILTIN_COMMANDS: readonly string[] = [
   'neofetch',
   'look',
   'orbit',
+  'audio',
+  'music',
   'palette',
   'crt',
   'reboot',
@@ -231,6 +235,19 @@ const MAN_PAGES: Record<string, { summary: string; usage: string; details: strin
     usage: 'orbit',
     details: ['Enters ORBIT inspection camera.'],
   },
+  audio: {
+    summary: 'control retro speaker audio',
+    usage: 'audio [on|off|toggle]',
+    details: [
+      'Shows audio status or toggles speaker.',
+      'Alias: music (or click 3D speaker).',
+    ],
+  },
+  music: {
+    summary: 'alias for audio',
+    usage: 'music [on|off|toggle]',
+    details: ['Controls retro speaker audio.'],
+  },
   palette: {
     summary: 'select vaporwave color palette',
     usage: 'palette [vaporwave|midnight|sunset]',
@@ -335,6 +352,7 @@ const DIRECT_RUN_HELP_COMMANDS = new Set([
   'history',
   'clear',
   'look',
+  'audio',
   'palette',
   'crt',
   'reboot',
@@ -1123,7 +1141,8 @@ function runStage(
           makeHelpCommandLine('        ', ['grep', 'echo', 'mkdir', 'touch', 'rm']),
           makeHelpCommandLine('Info:   ', ['cv', 'projects', 'neofetch', 'whoami']),
           makeHelpCommandLine('        ', ['uname', 'open', 'man', 'history', 'clear']),
-          makeHelpCommandLine('World:  ', ['look', 'palette', 'crt', 'reboot']),
+          makeHelpCommandLine('World:  ', ['look', 'audio', 'palette', 'crt', 'reboot']),
+          line('Tip: click 3D speaker dial for audio', 'muted'),
           line('Keys: Tab Up/Down Ctrl+C/L Shift+PgUp', 'muted'),
         ],
         hadError: false,
@@ -1169,6 +1188,64 @@ function runStage(
         hadError: false,
         cleared: false,
       };
+
+    case 'audio':
+    case 'music': {
+      if (args.length === 0) {
+        const status = ctx.audioEnabled ? 'ON' : 'OFF';
+        return {
+          lines: [
+            [seg('Audio: ', 'prompt'), seg(status, 'text')],
+            [
+              seg('Usage: audio <', 'muted'),
+              seg('on', 'text', {
+                type: 'run_command',
+                command: 'audio on',
+                label: 'Run audio on',
+              }),
+              seg('|', 'muted'),
+              seg('off', 'text', {
+                type: 'run_command',
+                command: 'audio off',
+                label: 'Run audio off',
+              }),
+              seg('|', 'muted'),
+              seg('toggle', 'text', {
+                type: 'run_command',
+                command: 'audio toggle',
+                label: 'Run audio toggle',
+              }),
+              seg('>', 'muted'),
+            ],
+          ],
+          hadError: false,
+          cleared: false,
+        };
+      }
+      const action = args[0].toLowerCase();
+      if (action !== 'on' && action !== 'off' && action !== 'toggle') {
+        return {
+          lines: [
+            line(`audio: unknown option '${args[0]}'`, 'error'),
+            makeOptionListLine('Valid: ', 'audio', ['on', 'off', 'toggle']),
+          ],
+          hadError: true,
+          cleared: false,
+        };
+      }
+      ctx.emitEvent({ type: 'audio', action });
+      const msg =
+        action === 'on'
+          ? '[AUDIO] Enabled'
+          : action === 'off'
+            ? '[AUDIO] Muted'
+            : '[AUDIO] Toggled';
+      return {
+        lines: [line(msg, 'prompt')],
+        hadError: false,
+        cleared: false,
+      };
+    }
 
     case 'palette': {
       if (args.length === 0) {

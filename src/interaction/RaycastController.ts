@@ -4,15 +4,32 @@ export interface RaycastControllerOptions {
   canvasEl: HTMLCanvasElement;
   camera: THREE.Camera;
   getHitTargets: () => readonly THREE.Object3D[];
+  getScreenTarget: () => THREE.Object3D | null;
+  getKeyboardHitTargets: () => readonly THREE.Object3D[];
+  getSpeakerHitTargets: () => readonly THREE.Object3D[];
   isOrbitMode: () => boolean;
-  onMonitorClick: () => void;
+  isTerminalMode: () => boolean;
+  onMonitorClick: (isTouch: boolean) => void;
+  onOrbitKeyboardClick: (isTouch: boolean) => void;
+  onScreenHover: (u: number, v: number) => boolean;
+  onScreenHoverLeave: () => void;
+  onScreenClick: (u: number, v: number, isTouch: boolean) => void;
+  onKeyboardClick: (isTouch: boolean) => void;
+  onSpeakerHoverChange: (hovered: boolean) => void;
+  onSpeakerClick: (isTouch: boolean) => void;
+  onBackgroundClick: (isTouch: boolean) => void;
 }
 
 const CLICK_DRAG_THRESHOLD_PX = 6;
+const TOUCH_DRAG_THRESHOLD_PX = 12;
 
 /**
- * Handles CRT monitor hover cursor feedback (`pointer`) and raycast click-to-return
- * from `ORBIT` mode back to `TERMINAL` mode, ignoring OrbitControls drag gestures.
+ * Unified 3D raycast interaction controller:
+ * - Priority 1 (in `TERMINAL` and `ORBIT` modes): 3D `retro_speaker` hover/click/tap.
+ * - In `ORBIT` mode: CRT monitor & keyboard hover (`pointer` vs `grab`) and click-to-return.
+ * - In `TERMINAL` mode: CRT screen UV hover/click for clickable terminal items,
+ *   3D `MechanicalKeyboard` hover/click/tap (opening the onscreen keyboard on mobile),
+ *   and background click/tap handling.
  */
 export class RaycastController {
   private readonly opts: RaycastControllerOptions;
@@ -22,72 +39,225 @@ export class RaycastController {
   private downX = 0;
   private downY = 0;
   private pointerDownActive = false;
+  private pointerDownType = '';
+  private touchStartX = 0;
+  private touchStartY = 0;
+  private touchTracking = false;
+  private lastTouchTapAt = -Infinity;
+  private speakerHovered = false;
   private disposed = false;
 
   private readonly onPointerMoveBound: (e: PointerEvent) => void;
+  private readonly onPointerLeaveBound: () => void;
   private readonly onPointerDownBound: (e: PointerEvent) => void;
   private readonly onPointerUpBound: (e: PointerEvent) => void;
+  private readonly onTouchStartBound: (e: TouchEvent) => void;
+  private readonly onTouchEndBound: (e: TouchEvent) => void;
+  private readonly onClickBound: (e: MouseEvent) => void;
 
   constructor(opts: RaycastControllerOptions) {
     this.opts = opts;
 
     this.onPointerMoveBound = (e: PointerEvent) => {
-      if (this.disposed || !this.opts.isOrbitMode()) {
-        if (this.opts.canvasEl.style.cursor !== '') {
-          this.opts.canvasEl.style.cursor = '';
+      if (this.disposed) return;
+
+      if (this.opts.isOrbitMode()) {
+        this.opts.onScreenHoverLeave();
+        if (this.raycastObjects(e.clientX, e.clientY, this.opts.getSpeakerHitTargets())) {
+          this.setSpeakerHovered(true);
+          this.opts.canvasEl.style.cursor = 'pointer';
+          return;
         }
+        this.setSpeakerHovered(false);
+        const hit =
+          this.raycastObjects(e.clientX, e.clientY, this.opts.getHitTargets()) !== null ||
+          this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets()) !== null;
+        this.opts.canvasEl.style.cursor = hit ? 'pointer' : 'grab';
         return;
       }
-      const hit = this.raycastMonitor(e.clientX, e.clientY);
-      this.opts.canvasEl.style.cursor = hit ? 'pointer' : 'grab';
+
+      if (this.opts.isTerminalMode()) {
+        if (e.pointerType === 'touch') return;
+        if (this.raycastObjects(e.clientX, e.clientY, this.opts.getSpeakerHitTargets())) {
+          this.opts.onScreenHoverLeave();
+          this.setSpeakerHovered(true);
+          this.opts.canvasEl.style.cursor = 'pointer';
+          return;
+        }
+        this.setSpeakerHovered(false);
+        const screenHit = this.raycastScreen(e.clientX, e.clientY);
+        if (screenHit && screenHit.uv) {
+          const hoveredItem = this.opts.onScreenHover(screenHit.uv.x, screenHit.uv.y);
+          this.opts.canvasEl.style.cursor = hoveredItem ? 'pointer' : '';
+          return;
+        }
+        this.opts.onScreenHoverLeave();
+        const kbHit = this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets());
+        this.opts.canvasEl.style.cursor = kbHit ? 'pointer' : '';
+        return;
+      }
+
+      this.setSpeakerHovered(false);
+      this.opts.onScreenHoverLeave();
+      if (this.opts.canvasEl.style.cursor !== '') {
+        this.opts.canvasEl.style.cursor = '';
+      }
+    };
+
+    this.onPointerLeaveBound = () => {
+      if (this.disposed) return;
+      this.setSpeakerHovered(false);
+      this.opts.onScreenHoverLeave();
+      this.resetCursor();
     };
 
     this.onPointerDownBound = (e: PointerEvent) => {
-      if (this.disposed || !this.opts.isOrbitMode()) {
-        this.pointerDownActive = false;
-        return;
-      }
-      if (e.button !== 0) return;
+      if (this.disposed) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       this.pointerDownActive = true;
+      this.pointerDownType = e.pointerType;
       this.downX = e.clientX;
       this.downY = e.clientY;
     };
 
     this.onPointerUpBound = (e: PointerEvent) => {
       if (this.disposed || !this.pointerDownActive) return;
-      this.pointerDownActive = false;
-      if (!this.opts.isOrbitMode()) return;
-
+      const pointerType = this.pointerDownType || e.pointerType;
+      const isTouch = pointerType === 'touch';
+      const maxDist = isTouch ? TOUCH_DRAG_THRESHOLD_PX : CLICK_DRAG_THRESHOLD_PX;
       const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
-      if (dist > CLICK_DRAG_THRESHOLD_PX) return;
 
-      if (this.raycastMonitor(e.clientX, e.clientY)) {
-        this.opts.canvasEl.style.cursor = '';
-        this.opts.onMonitorClick();
+      if (!this.opts.isOrbitMode()) {
+        // Terminal clicks are handled synchronously inside the trusted `click` event
+        // (ensuring iOS Safari & Android Chrome open the onscreen keyboard reliably).
+        if (dist > maxDist) {
+          this.pointerDownActive = false;
+        }
+        return;
+      }
+
+      this.pointerDownActive = false;
+      if (dist > maxDist) return;
+
+      if (this.raycastObjects(e.clientX, e.clientY, this.opts.getSpeakerHitTargets())) {
+        this.opts.onSpeakerClick(isTouch);
+        return;
+      }
+
+      if (this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets())) {
+        this.resetCursor();
+        this.opts.onOrbitKeyboardClick(isTouch);
+        return;
+      }
+
+      if (this.raycastObjects(e.clientX, e.clientY, this.opts.getHitTargets())) {
+        this.resetCursor();
+        this.opts.onMonitorClick(isTouch);
       }
     };
 
+    this.onTouchStartBound = (e: TouchEvent) => {
+      if (this.disposed || e.touches.length !== 1) {
+        this.touchTracking = false;
+        return;
+      }
+      this.touchTracking = true;
+      this.touchStartX = e.touches[0].clientX;
+      this.touchStartY = e.touches[0].clientY;
+    };
+
+    this.onTouchEndBound = (e: TouchEvent) => {
+      if (this.disposed || !this.touchTracking) {
+        this.touchTracking = false;
+        return;
+      }
+      this.touchTracking = false;
+      const touch = e.changedTouches[0];
+      if (!touch) return;
+      const dist = Math.hypot(touch.clientX - this.touchStartX, touch.clientY - this.touchStartY);
+      if (dist <= TOUCH_DRAG_THRESHOLD_PX) {
+        this.lastTouchTapAt = performance.now();
+      }
+    };
+
+    this.onClickBound = (e: MouseEvent) => {
+      if (this.disposed || !this.opts.isTerminalMode()) return;
+
+      const isTouch =
+        this.pointerDownType === 'touch' || performance.now() - this.lastTouchTapAt < 500;
+      const maxDist = isTouch ? TOUCH_DRAG_THRESHOLD_PX : CLICK_DRAG_THRESHOLD_PX;
+
+      if (this.pointerDownActive) {
+        const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
+        this.pointerDownActive = false;
+        if (dist > maxDist) return;
+      }
+
+      if (this.raycastObjects(e.clientX, e.clientY, this.opts.getSpeakerHitTargets())) {
+        this.opts.onSpeakerClick(isTouch);
+        return;
+      }
+
+      const screenHit = this.raycastScreen(e.clientX, e.clientY);
+      if (screenHit && screenHit.uv) {
+        this.opts.onScreenClick(screenHit.uv.x, screenHit.uv.y, isTouch);
+        return;
+      }
+
+      const kbHit = this.raycastObjects(e.clientX, e.clientY, this.opts.getKeyboardHitTargets());
+      if (kbHit) {
+        this.opts.onKeyboardClick(isTouch);
+        return;
+      }
+
+      this.opts.onBackgroundClick(isTouch);
+    };
+
     this.opts.canvasEl.addEventListener('pointermove', this.onPointerMoveBound);
+    this.opts.canvasEl.addEventListener('pointerleave', this.onPointerLeaveBound);
     this.opts.canvasEl.addEventListener('pointerdown', this.onPointerDownBound);
     this.opts.canvasEl.addEventListener('pointerup', this.onPointerUpBound);
+    this.opts.canvasEl.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
+    this.opts.canvasEl.addEventListener('touchend', this.onTouchEndBound, { passive: true });
+    this.opts.canvasEl.addEventListener('click', this.onClickBound);
   }
 
-  private raycastMonitor(clientX: number, clientY: number): boolean {
-    const targets = this.opts.getHitTargets();
-    if (targets.length === 0) return false;
+  private setSpeakerHovered(next: boolean): void {
+    if (next === this.speakerHovered) return;
+    this.speakerHovered = next;
+    this.opts.onSpeakerHoverChange(next);
+  }
 
+  private setRayFromClient(clientX: number, clientY: number): boolean {
     const rect = this.opts.canvasEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return false;
-
     this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-
     this.raycaster.setFromCamera(this.pointerNdc, this.opts.camera);
+    return true;
+  }
+
+  private raycastObjects(
+    clientX: number,
+    clientY: number,
+    targets: readonly THREE.Object3D[]
+  ): THREE.Intersection | null {
+    if (targets.length === 0) return null;
+    if (!this.setRayFromClient(clientX, clientY)) return null;
     const hits = this.raycaster.intersectObjects(targets as THREE.Object3D[], false);
-    return hits.length > 0;
+    return hits.length > 0 ? hits[0] : null;
+  }
+
+  private raycastScreen(clientX: number, clientY: number): THREE.Intersection | null {
+    const screenTarget = this.opts.getScreenTarget();
+    if (!screenTarget) return null;
+    if (!this.setRayFromClient(clientX, clientY)) return null;
+    const hits = this.raycaster.intersectObject(screenTarget, false);
+    return hits.length > 0 ? hits[0] : null;
   }
 
   public resetCursor(): void {
+    this.setSpeakerHovered(false);
     this.opts.canvasEl.style.cursor = '';
   }
 
@@ -96,7 +266,11 @@ export class RaycastController {
     this.disposed = true;
     this.resetCursor();
     this.opts.canvasEl.removeEventListener('pointermove', this.onPointerMoveBound);
+    this.opts.canvasEl.removeEventListener('pointerleave', this.onPointerLeaveBound);
     this.opts.canvasEl.removeEventListener('pointerdown', this.onPointerDownBound);
     this.opts.canvasEl.removeEventListener('pointerup', this.onPointerUpBound);
+    this.opts.canvasEl.removeEventListener('touchstart', this.onTouchStartBound);
+    this.opts.canvasEl.removeEventListener('touchend', this.onTouchEndBound);
+    this.opts.canvasEl.removeEventListener('click', this.onClickBound);
   }
 }

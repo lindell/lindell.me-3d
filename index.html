@@ -9,31 +9,14 @@
     <div id="app" aria-label="3D Vaporwave Workstation"></div>
 
     <div id="ui-overlay">
-      <nav id="hud-bar" aria-label="Viewport controls">
-        <button
-          type="button"
-          class="hud-pill"
-          data-action="orbit"
-          aria-pressed="false"
-          aria-label="Look around 3D scene"
-        >LOOK AROUND</button>
-        <button
-          type="button"
-          class="hud-pill"
-          data-action="help"
-          aria-pressed="false"
-          aria-expanded="false"
-          aria-controls="help-drawer"
-          aria-label="Toggle quick commands"
-        >HELP</button>
-        <button
-          type="button"
-          class="hud-pill"
-          data-action="audio"
-          aria-pressed="false"
-          aria-label="Toggle audio"
-        >AUDIO</button>
-      </nav>
+      <button
+        id="speaker-a11y-toggle"
+        type="button"
+        class="sr-only"
+        data-action="speaker-toggle"
+        aria-pressed="false"
+        aria-label="Enable speaker audio"
+      >Enable speaker audio</button>
       <div id="secrets-warning-layer" aria-live="assertive" aria-hidden="true">
         <canvas id="secrets-warning-canvas" width="302" height="20"></canvas>
         <span class="sr-only"></span>

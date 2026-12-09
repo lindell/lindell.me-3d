@@ -1,5 +1,5 @@
 import { VaporwaveScene } from '../scene/VaporwaveScene';
-import { HelpDrawer } from './HelpDrawer';
+import { TerminalA11yLinks } from './TerminalA11yLinks';
 
 export interface HudOverlayController {
   syncFromScene(): void;
@@ -7,106 +7,76 @@ export interface HudOverlayController {
 }
 
 /**
- * Binds the top-right pixel-pill HUD (`LOOK AROUND`, `HELP`, `AUDIO`) and the
- * `[HELP]` quick-command drawer with pointer-events hygiene (`#ui-overlay` has
- * pointer-events: none; interactive controls have pointer-events: auto).
+ * Coordinates DOM accessibility overlays (`#terminal-a11y-links` and `#speaker-a11y-toggle`),
+ * palette dataset syncing, and `body.is-secrets-trap` pointer-events gating with
+ * `#ui-overlay` (`pointer-events: none` so canvas interactions pass straight through).
  */
 export function createHudOverlay(scene: VaporwaveScene): HudOverlayController {
   const uiOverlay = document.getElementById('ui-overlay');
-  const orbitBtn = document.querySelector<HTMLButtonElement>('[data-action="orbit"]');
-  const helpBtn = document.querySelector<HTMLButtonElement>('[data-action="help"]');
-  const audioBtn = document.querySelector<HTMLButtonElement>('[data-action="audio"]');
+  const speakerA11yBtn = document.getElementById('speaker-a11y-toggle') as HTMLButtonElement | null;
 
-  const helpDrawer = uiOverlay
-    ? new HelpDrawer({
+  const terminalA11yLinks = uiOverlay
+    ? new TerminalA11yLinks({
         container: uiOverlay,
-        onSelectCommand: (cmd) => {
-          scene.playUiTick();
-          scene.executeHelpChipCommand(cmd);
+        onFocusItem: (itemId) => {
+          scene.setFocusedTerminalItem(itemId);
         },
-        onChipHover: () => {
-          scene.playUiTick();
+        onActivateItem: (itemId) => {
+          scene.activateTerminalItem(itemId, false);
         },
       })
     : null;
+
+  const syncTerminalLinks = (): void => {
+    const state = scene.getState();
+    const enabled = state.mode === 'TERMINAL';
+    terminalA11yLinks?.sync(scene.getVisibleTerminalItems(), enabled);
+  };
+
+  scene.setOnVisibleTerminalItemsChange(syncTerminalLinks);
+  scene.setEmptyTabHandler((reverse) => terminalA11yLinks?.focusEdge(reverse) ?? false);
 
   const syncFromScene = (): void => {
     const state = scene.getState();
     document.documentElement.dataset.palette = state.palette;
     const isTrap = state.mode === 'SECRETS_TRAP';
     document.body.classList.toggle('is-secrets-trap', isTrap);
-    const isOrbit = state.mode === 'ORBIT';
-    if (orbitBtn) {
-      orbitBtn.textContent = isOrbit ? 'TERMINAL' : 'LOOK AROUND';
-      orbitBtn.setAttribute('aria-pressed', String(isOrbit));
-      orbitBtn.setAttribute('aria-label', isOrbit ? 'Return to terminal view' : 'Look around 3D scene');
+
+    if (speakerA11yBtn) {
+      const label = state.audioEnabled ? 'Mute speaker audio' : 'Enable speaker audio';
+      speakerA11yBtn.disabled = isTrap;
+      speakerA11yBtn.setAttribute('aria-pressed', String(state.audioEnabled));
+      speakerA11yBtn.setAttribute('aria-label', label);
+      speakerA11yBtn.textContent = label;
     }
-    if (helpBtn) {
-      helpBtn.setAttribute('aria-pressed', String(state.helpOpen));
-      helpBtn.setAttribute('aria-expanded', String(state.helpOpen));
-    }
-    if (audioBtn) {
-      audioBtn.setAttribute('aria-pressed', String(state.audioEnabled));
-      audioBtn.setAttribute('aria-label', state.audioEnabled ? 'Mute audio' : 'Enable audio');
-    }
-    helpDrawer?.setOpen(state.helpOpen && !isTrap);
+
+    terminalA11yLinks?.sync(
+      scene.getVisibleTerminalItems(),
+      state.mode === 'TERMINAL'
+    );
   };
 
-  const onOrbitClick = (): void => {
+  const onSpeakerA11yClick = (): void => {
     if (scene.getState().mode === 'SECRETS_TRAP') return;
-    scene.playUiTick();
-    scene.toggleOrbitMode();
-    orbitBtn?.blur();
+    scene.toggleAudio();
     syncFromScene();
-  };
-
-  const onHelpClick = (): void => {
-    if (scene.getState().mode === 'SECRETS_TRAP') return;
-    scene.playUiTick();
-    const next = !scene.getState().helpOpen;
-    scene.setHelpOpen(next);
-    syncFromScene();
-    if (!next && scene.getState().mode === 'TERMINAL') {
-      helpBtn?.blur();
+    speakerA11yBtn?.blur();
+    if (scene.getState().mode === 'TERMINAL') {
       scene.focusTerminal();
     }
   };
 
-  const onAudioClick = (): void => {
-    if (scene.getState().mode === 'SECRETS_TRAP') return;
-    const next = !scene.getState().audioEnabled;
-    scene.setAudioEnabled(next);
-    syncFromScene();
-    if (scene.getState().mode === 'TERMINAL' && !scene.getState().helpOpen) {
-      audioBtn?.blur();
-      scene.focusTerminal();
-    }
-  };
-
-  const onPillHover = (): void => {
-    scene.playUiTick();
-  };
-
-  orbitBtn?.addEventListener('click', onOrbitClick);
-  helpBtn?.addEventListener('click', onHelpClick);
-  audioBtn?.addEventListener('click', onAudioClick);
-
-  orbitBtn?.addEventListener('pointerenter', onPillHover);
-  helpBtn?.addEventListener('pointerenter', onPillHover);
-  audioBtn?.addEventListener('pointerenter', onPillHover);
+  speakerA11yBtn?.addEventListener('click', onSpeakerA11yClick);
 
   syncFromScene();
 
   return {
     syncFromScene,
     dispose() {
-      orbitBtn?.removeEventListener('click', onOrbitClick);
-      helpBtn?.removeEventListener('click', onHelpClick);
-      audioBtn?.removeEventListener('click', onAudioClick);
-      orbitBtn?.removeEventListener('pointerenter', onPillHover);
-      helpBtn?.removeEventListener('pointerenter', onPillHover);
-      audioBtn?.removeEventListener('pointerenter', onPillHover);
-      helpDrawer?.dispose();
+      speakerA11yBtn?.removeEventListener('click', onSpeakerA11yClick);
+      scene.setOnVisibleTerminalItemsChange(null);
+      scene.setEmptyTabHandler(null);
+      terminalA11yLinks?.dispose();
     },
   };
 }

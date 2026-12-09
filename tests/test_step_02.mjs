@@ -37,9 +37,9 @@ try {
   assert.equal(desktopMetrics.renderWidth, 480, 'Desktop low-res renderWidth should be 480');
   assert.equal(desktopMetrics.renderHeight, 270, 'Desktop low-res renderHeight should be 270');
 
-  // Verify real HUD pill clicks toggle orbit and return cleanly
-  await browser.clickSelector('[data-action="orbit"]');
+  // Verify terminal look command enters ORBIT and Escape returns cleanly
   await browser.evaluate(() => {
+    window.__ONESHOT__.runCommand('look');
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.9);
     window.__ONESHOT__.setDeterministic(false);
@@ -51,7 +51,7 @@ try {
   assert.equal(orbitState.state.mode, 'ORBIT');
   assert.ok(orbitState.metrics.cameraPosition[2] > 3.5, 'Orbit camera should pull back along +Z');
 
-  await browser.clickSelector('[data-action="orbit"]');
+  await browser.pressKey('Escape');
   await browser.evaluate(() => {
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.8);

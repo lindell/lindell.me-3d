@@ -37,14 +37,12 @@ try {
     });
   });
 
-  // 1. Guardrails + /tmp/secrets.txt discovery (hidden from #help-drawer)
+  // 1. Guardrails + /tmp/secrets.txt discovery (clean sky, no #hud-bar/#help-drawer, hidden from `help`)
   const guardrails = await browser.evaluate(() => {
     const b = window.__ONESHOT__;
     const views = b.getViews();
     const state = b.getState();
-    const helpChipCmds = [...document.querySelectorAll('#help-drawer .help-chip')].map(
-      (el) => el.getAttribute('data-cmd') || ''
-    );
+    const helpOut = b.runCommand('help');
     const lsTmp = b.runCommand('ls /tmp');
     b.runCommand('cd /tmp');
     const lsCwd = b.runCommand('ls');
@@ -52,8 +50,9 @@ try {
     return {
       views,
       audioEnabled: state.audioEnabled,
-      helpChips: helpChipCmds.length,
-      helpChipCmds,
+      hasHudBar: document.getElementById('hud-bar') !== null,
+      hasHelpDrawer: document.getElementById('help-drawer') !== null,
+      helpOut,
       lsTmp,
       lsCwd,
       loadedAssets: b.getMetrics().loadedAssets,
@@ -61,11 +60,12 @@ try {
   });
   assert.deepEqual(guardrails.views, ['intro_start', 'terminal', 'cv_view', 'orbit']);
   assert.equal(guardrails.audioEnabled, false);
-  assert.equal(guardrails.helpChips, 12);
+  assert.equal(guardrails.hasHudBar, false, '#hud-bar must be removed');
+  assert.equal(guardrails.hasHelpDrawer, false, '#help-drawer must be removed');
   assert.equal(
-    guardrails.helpChipCmds.some((c) => c.includes('secrets')),
+    guardrails.helpOut.includes('secrets'),
     false,
-    'secrets.txt must NOT appear in #help-drawer'
+    'secrets.txt must NOT appear in help output'
   );
   assert.ok(guardrails.lsTmp.includes('secrets.txt'), `Expected secrets.txt in ls /tmp, got: ${guardrails.lsTmp}`);
   assert.ok(guardrails.lsCwd.includes('secrets.txt'), `Expected secrets.txt in cd /tmp && ls, got: ${guardrails.lsCwd}`);
@@ -201,24 +201,28 @@ try {
 
   const afterTrigger = await browser.evaluate(() => {
     window.__ONESHOT__.setDeterministic(true);
+    const speakerBtn = document.getElementById('speaker-a11y-toggle');
     return {
       state: window.__ONESHOT__.getState(),
       events: window.__testEvents,
       hasBodyClass: document.body.classList.contains('is-secrets-trap'),
-      hudPointerEvents: getComputedStyle(document.getElementById('hud-bar')).pointerEvents,
+      speakerBtnDisabled: speakerBtn?.disabled ?? false,
+      speakerBtnPointerEvents: speakerBtn ? getComputedStyle(speakerBtn).pointerEvents : '',
       termText: window.__ONESHOT__.getTerminalText(),
     };
   });
   assert.equal(afterTrigger.state.mode, 'SECRETS_TRAP');
   assert.equal(afterTrigger.state.secretsTrapPhase, 'DARKENING');
   assert.equal(afterTrigger.hasBodyClass, true);
-  assert.equal(afterTrigger.hudPointerEvents, 'none');
+  assert.equal(afterTrigger.speakerBtnDisabled, true);
+  assert.equal(afterTrigger.speakerBtnPointerEvents, 'none');
   assert.ok(afterTrigger.events.some((e) => e.type === 'secrets_trap'));
   assert.ok(afterTrigger.termText.includes('[ACCESSING /tmp/secrets.txt...]'));
 
-  // Typing during SECRETS_TRAP must be locked & re-triggering while active must be a no-op
+  // Typing & 3D speaker clicks during SECRETS_TRAP must be locked & re-triggering while active must be a no-op
   await browser.pressKey('l', { holdMs: 10 });
   await browser.pressKey('s', { holdMs: 10 });
+  await browser.click(980, 610);
   const retriggerCheck = await browser.evaluate(() => {
     window.__testEvents = [];
     window.__ONESHOT__.step(0.5);
@@ -234,6 +238,7 @@ try {
   });
   assert.equal(retriggerCheck.termText, afterTrigger.termText, 'Typing & commands must be locked during SECRETS_TRAP');
   assert.equal(retriggerCheck.stateAfter.mode, 'SECRETS_TRAP');
+  assert.equal(retriggerCheck.stateAfter.audioEnabled, false, 'Speaker click during SECRETS_TRAP must be ignored');
   assert.equal(retriggerCheck.stateAfter.secretsTrapTime, retriggerCheck.beforeTime);
   assert.equal(retriggerCheck.eventsAfter.length, 0, 'Re-triggering while in SECRETS_TRAP must be a safe no-op');
 
@@ -358,30 +363,29 @@ try {
   const postReboot = await browser.evaluate(() => ({
     state: window.__ONESHOT__.getState(),
     hasBodyClass: document.body.classList.contains('is-secrets-trap'),
-    hudOpacity: Number(getComputedStyle(document.getElementById('hud-bar')).opacity),
-    hudPointerEvents: getComputedStyle(document.getElementById('hud-bar')).pointerEvents,
+    speakerBtnDisabled: document.getElementById('speaker-a11y-toggle')?.disabled ?? false,
     termText: window.__ONESHOT__.getTerminalText(),
     focused: document.activeElement === document.getElementById('terminal-input'),
   }));
   assert.equal(postReboot.state.mode, 'TERMINAL');
   assert.equal(postReboot.state.audioEnabled, false);
   assert.equal(postReboot.hasBodyClass, false);
-  assert.equal(postReboot.hudPointerEvents, 'auto');
-  assert.equal(postReboot.hudOpacity, 1);
+  assert.equal(postReboot.speakerBtnDisabled, false);
   assert.ok(postReboot.termText.includes('CONNECTION RESET BY GUARDIAN'));
   assert.equal(postReboot.focused, true);
 
-  // 4b. Verify [AUDIO] enabled state is preserved across full trap + cue sequence + auto-reboot
+  // 4b. Verify speaker audio enabled state is preserved across full trap + cue sequence + auto-reboot
   await browser.evaluate(() => {
     window.__ONESHOT__.setDeterministic(false);
     window.__ONESHOT__.reset();
   });
-  await browser.clickSelector('[data-action="audio"]');
+  await browser.click(980, 610);
   const audioBeforeTrap = await browser.evaluate(() => ({
-    audioEnabled: window.__ONESHOT__.getState().audioEnabled,
-    pressed: document.querySelector('[data-action="audio"]')?.getAttribute('aria-pressed'),
+    state: window.__ONESHOT__.getState(),
+    pressed: document.getElementById('speaker-a11y-toggle')?.getAttribute('aria-pressed'),
   }));
-  assert.equal(audioBeforeTrap.audioEnabled, true);
+  assert.equal(audioBeforeTrap.state.audioEnabled, true);
+  assert.equal(audioBeforeTrap.state.speakerLedState, 'green');
   assert.equal(audioBeforeTrap.pressed, 'true');
 
   await browser.evaluate(() => {
@@ -395,16 +399,18 @@ try {
   });
   const audioAfterTrap = await browser.evaluate(() => ({
     state: window.__ONESHOT__.getState(),
-    pressed: document.querySelector('[data-action="audio"]')?.getAttribute('aria-pressed'),
+    pressed: document.getElementById('speaker-a11y-toggle')?.getAttribute('aria-pressed'),
   }));
   assert.equal(audioAfterTrap.state.mode, 'TERMINAL');
   assert.equal(audioAfterTrap.state.secretsTrapPhase, 'IDLE');
   assert.equal(audioAfterTrap.state.audioEnabled, true, 'audioEnabled: true must remain true after auto-reboot');
+  assert.equal(audioAfterTrap.state.speakerLedState, 'green');
+  assert.ok(Math.abs(audioAfterTrap.state.speakerDialAngleDeg - -45) < 0.5);
   assert.equal(audioAfterTrap.pressed, 'true');
 
-  // Toggle audio back off via HUD pill for remaining checks
+  // Toggle audio back off via 3D speaker click for remaining checks
   await browser.evaluate(() => window.__ONESHOT__.setDeterministic(false));
-  await browser.clickSelector('[data-action="audio"]');
+  await browser.click(980, 610);
 
   // 5. Triggering from CV_VIEW & ORBIT dismisses overlays/controls; Escape aborts cleanly across sub-phases
   await browser.evaluate(() => {
@@ -424,13 +430,12 @@ try {
   assert.equal(fromCv.after.cvVisible, false, 'CV overlay must immediately hide when trap starts');
   assert.equal(fromCv.after.secretsTrapPhase, 'DARKENING');
 
-  // Trigger from ORBIT with help drawer open
+  // Trigger from ORBIT
   await browser.evaluate(() => {
     window.__ONESHOT__.reset();
     window.__ONESHOT__.setView('orbit');
     window.__ONESHOT__.setDeterministic(false);
   });
-  await browser.clickSelector('[data-action="help"]');
   const fromOrbit = await browser.evaluate(() => {
     const before = window.__ONESHOT__.getState();
     window.__ONESHOT__.setDeterministic(true);
@@ -439,7 +444,7 @@ try {
     return { before, after };
   });
   assert.equal(fromOrbit.before.mode, 'ORBIT');
-  assert.equal(fromOrbit.before.helpOpen, true);
+  assert.equal(fromOrbit.before.helpOpen, false);
   assert.equal(fromOrbit.after.mode, 'SECRETS_TRAP');
   assert.equal(fromOrbit.after.helpOpen, false);
   assert.equal(fromOrbit.after.secretsTrapPhase, 'DARKENING');

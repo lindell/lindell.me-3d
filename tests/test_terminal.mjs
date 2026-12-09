@@ -297,15 +297,15 @@ try {
   const afterCtrlL = await browser.evaluate(() => window.__ONESHOT__.getTerminalText());
   assert.equal(afterCtrlL.includes('JsBarcode'), false, 'Ctrl+L should clear scrollback screen');
 
-  // Real "look" command transitions to ORBIT mode & updates HUD pill
+  // Real "look" command transitions to ORBIT mode (without old HUD bar)
   await typeText(browser, 'look');
   await browser.pressKey('Enter');
   const afterLook = await browser.evaluate(() => ({
     mode: window.__ONESHOT__.getState().mode,
-    pillLabel: document.querySelector('[data-action="orbit"]')?.textContent?.trim(),
+    hasHudBar: document.getElementById('hud-bar') !== null,
   }));
   assert.equal(afterLook.mode, 'ORBIT');
-  assert.equal(afterLook.pillLabel, 'TERMINAL');
+  assert.equal(afterLook.hasHudBar, false);
 
   // 4. Verify reset() restores clean initial FS, cwd, boot output, and zero GPU leaks
   const leak = await browser.evaluate(() => {
