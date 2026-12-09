@@ -1,0 +1,16 @@
+# Feature Progress: `003_speaker_dial`
+
+- **Status:** In Progress (Phase 1 Planned)
+- **Baseline Health:** Build PASS, Smoke Suite `10/10` PASS, Baseline Captures saved in `.oneshot/features/003_speaker_dial/baseline/`
+
+## Assets
+| Asset ID | Mode | Type | Status | W1 / W2 / Total Iters |
+| :--- | :--- | :--- | :--- | :--- |
+| `retro_speaker` | `create` | `blender_3d` (Hero) | `pending` | `0 / 0 / 0` |
+
+## Implementation Steps
+| Step | Title | Gate / Mode | Status | W1 / W2 / Total Iters |
+| :--- | :--- | :--- | :--- | :--- |
+| `step_01` | Remove Top HUD Bar, Integrate 3D Retro Speaker, Dial Animation, Audio & Authorized Test Updates | Standard | `pending` | `0 / 0 / 0` |
+| `step_02` | Pure Visual Fidelity Gate: 3D Speaker Proportions, Grounding, LED/Dial Look-Dev & Motion Polish | `VISUAL_FIDELITY_GATE` (Brutal) | `pending` | `0 / 0 / 0` |
+| `step_03` | Feature E2E Test Suite, Edge-Case Hardening & Final Showcase Capture Update | Final Step (W2 Brutal) | `pending` | `0 / 0 / 0` |

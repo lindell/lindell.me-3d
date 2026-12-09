@@ -1,0 +1,105 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/003_speaker_dial/baseline",
+  "viewport": "1280x720",
+  "title": "Johan Lindell — lindell.me",
+  "has_oneshot_bridge": true,
+  "metrics": {
+    "fps": 29,
+    "drawCalls": 47,
+    "triangles": 52186,
+    "geometries": 25,
+    "textures": 5,
+    "programs": 9,
+    "renderWidth": 324,
+    "renderHeight": 701,
+    "cameraPosition": [
+      0,
+      0.95,
+      2.2159
+    ],
+    "cameraTarget": [
+      0,
+      0.75,
+      0
+    ],
+    "loadedAssets": [
+      "retro_workstation",
+      "vaporwave_palm",
+      "floating_monolith",
+      "secrets_guardian"
+    ],
+    "activeAnimations": [
+      "power_led_pulse",
+      "palm_sway",
+      "monolith_hover",
+      "cursor_blink",
+      "camera_rig_swoop",
+      "cv_levitation",
+      "projects_levitation"
+    ]
+  },
+  "state": {
+    "mode": "TERMINAL",
+    "palette": "vaporwave",
+    "crtPreset": "mid",
+    "cwd": "/home/johan",
+    "audioEnabled": false,
+    "helpOpen": false,
+    "cvVisible": false,
+    "projectsVisible": false,
+    "barcodeClockText": "20:41:27",
+    "lastCommand": "ls",
+    "secretsTrapPhase": "IDLE",
+    "secretsTrapTime": 0
+  },
+  "views": [
+    {
+      "name": "view_main.png",
+      "viewport": "1280x720",
+      "mean": 131.39,
+      "variance": 3932.16,
+      "is_blank": false
+    },
+    {
+      "name": "view_intro_start.png",
+      "preset": "intro_start",
+      "mean": 136.25,
+      "variance": 3914.96,
+      "is_blank": false
+    },
+    {
+      "name": "view_terminal.png",
+      "preset": "terminal",
+      "mean": 123.15,
+      "variance": 3903.94,
+      "is_blank": false
+    },
+    {
+      "name": "view_cv_view.png",
+      "preset": "cv_view",
+      "mean": 153.21,
+      "variance": 5656.54,
+      "is_blank": false
+    },
+    {
+      "name": "view_orbit.png",
+      "preset": "orbit",
+      "mean": 130.99,
+      "variance": 4204.15,
+      "is_blank": false
+    },
+    {
+      "name": "view_mobile.png",
+      "viewport": "390x844@2x",
+      "mean": 116.85,
+      "variance": 3738.53,
+      "is_blank": false
+    }
+  ],
+  "video_clips": [],
+  "console_error_count": 0,
+  "console_warning_count": 0,
+  "page_error_count": 0,
+  "network_failure_count": 0,
+  "console_warnings": []
+}
