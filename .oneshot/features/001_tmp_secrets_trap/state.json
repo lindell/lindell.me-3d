@@ -1,0 +1,63 @@
+{
+  "feature_id": "001_tmp_secrets_trap",
+  "status": "planned",
+  "requires_visual_fidelity_gate": true,
+  "baseline_dir": ".oneshot/features/001_tmp_secrets_trap/baseline",
+  "assets": [
+    {
+      "id": "secrets_guardian",
+      "mode": "create",
+      "type": "blender_3d",
+      "is_hero": true,
+      "wave2_mandatory": true,
+      "max_w1": 6,
+      "max_w2": 6,
+      "spec_path": ".oneshot/features/001_tmp_secrets_trap/specs/assets/secrets_guardian.md",
+      "export_path": "public/assets/models/secrets_guardian.glb",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    }
+  ],
+  "steps": [
+    {
+      "id": "step_01",
+      "title": "Terminal trigger, dark-void render pipeline, SecretsTrapController, and warning overlay",
+      "visual_fidelity_gate": false,
+      "major_visual_step": false,
+      "final_step": false,
+      "max_w1": 4,
+      "max_w2": 3,
+      "spec_path": ".oneshot/features/001_tmp_secrets_trap/specs/steps/step_01.md",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    },
+    {
+      "id": "step_02",
+      "title": "Pure Visual Fidelity Gate: dark guardian void composition, pixelation, eyes, and swallow climax",
+      "visual_fidelity_gate": true,
+      "major_visual_step": true,
+      "final_step": false,
+      "max_w1": 6,
+      "max_w2": 6,
+      "spec_path": ".oneshot/features/001_tmp_secrets_trap/specs/steps/step_02.md",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    },
+    {
+      "id": "step_03",
+      "title": "Procedural ominous audio score, edge-case hardening, and final E2E polish",
+      "visual_fidelity_gate": false,
+      "major_visual_step": false,
+      "final_step": true,
+      "max_w1": 4,
+      "max_w2": 3,
+      "spec_path": ".oneshot/features/001_tmp_secrets_trap/specs/steps/step_03.md",
+      "status": "pending",
+      "w1_iters": 0,
+      "w2_iters": 0
+    }
+  ]
+}

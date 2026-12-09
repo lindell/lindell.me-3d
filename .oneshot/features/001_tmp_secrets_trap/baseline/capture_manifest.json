@@ -1,0 +1,99 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/001_tmp_secrets_trap/baseline",
+  "viewport": "1280x720",
+  "title": "Johan Lindell — lindell.me",
+  "has_oneshot_bridge": true,
+  "metrics": {
+    "fps": 34,
+    "drawCalls": 47,
+    "triangles": 52186,
+    "geometries": 25,
+    "textures": 5,
+    "programs": 9,
+    "renderWidth": 324,
+    "renderHeight": 701,
+    "cameraPosition": [
+      0,
+      1.15,
+      2.58
+    ],
+    "cameraTarget": [
+      0,
+      0.72,
+      0
+    ],
+    "loadedAssets": [
+      "retro_workstation",
+      "vaporwave_palm",
+      "floating_monolith"
+    ],
+    "activeAnimations": [
+      "power_led_pulse",
+      "palm_sway",
+      "monolith_hover",
+      "cursor_blink",
+      "camera_rig_swoop",
+      "cv_levitation"
+    ]
+  },
+  "state": {
+    "mode": "TERMINAL",
+    "palette": "vaporwave",
+    "crtPreset": "mid",
+    "cwd": "/home/johan",
+    "audioEnabled": false,
+    "helpOpen": false,
+    "cvVisible": false,
+    "lastCommand": "ls"
+  },
+  "views": [
+    {
+      "name": "view_main.png",
+      "viewport": "1280x720",
+      "mean": 131.67,
+      "variance": 3924.49,
+      "is_blank": false
+    },
+    {
+      "name": "view_intro_start.png",
+      "preset": "intro_start",
+      "mean": 136.25,
+      "variance": 3914.87,
+      "is_blank": false
+    },
+    {
+      "name": "view_terminal.png",
+      "preset": "terminal",
+      "mean": 123.91,
+      "variance": 3803.81,
+      "is_blank": false
+    },
+    {
+      "name": "view_cv_view.png",
+      "preset": "cv_view",
+      "mean": 153.32,
+      "variance": 5645.52,
+      "is_blank": false
+    },
+    {
+      "name": "view_orbit.png",
+      "preset": "orbit",
+      "mean": 131.08,
+      "variance": 4193.89,
+      "is_blank": false
+    },
+    {
+      "name": "view_mobile.png",
+      "viewport": "390x844@2x",
+      "mean": 127.08,
+      "variance": 3477.03,
+      "is_blank": false
+    }
+  ],
+  "video_clips": [],
+  "console_error_count": 0,
+  "console_warning_count": 0,
+  "page_error_count": 0,
+  "network_failure_count": 0,
+  "console_warnings": []
+}
