@@ -35,6 +35,9 @@ interface ManagedFloatingObject {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DESKTOP_CSS3D_SCALE = 0.00192;
 const DETERMINISTIC_BASE_SECONDS = 16 * 3600 + 29 * 60 + 12; // 16:29:12
+const OPEN_REVEAL_DELAY_SECONDS = 0.28;
+const OPEN_REVEAL_SPEED = 2.4;
+const CLOSE_REVEAL_SPEED = 4.5;
 
 const PROJECT_URLS = {
   jsbarcode: 'https://github.com/lindell/JsBarcode',
@@ -47,52 +50,52 @@ const PROJECT_URLS = {
 const FLOATING_ITEM_SPECS: readonly FloatingItemSpec[] = [
   {
     id: 'project-card-jsbarcode',
-    widthPx: 388,
-    heightPx: 218,
-    offset: [-0.395, 0.232, 0.02],
+    widthPx: 396,
+    heightPx: 214,
+    offset: [-0.402, 0.196, 0.02],
     tiltDeg: [2.6, -0.5, -0.45],
     bobPhase: 0.0,
-    bobAmp: 0.02,
+    bobAmp: 0.014,
     isCard: true,
   },
   {
     id: 'project-card-multi-gitter',
-    widthPx: 388,
-    heightPx: 218,
-    offset: [0.395, 0.222, -0.01],
+    widthPx: 396,
+    heightPx: 214,
+    offset: [0.402, 0.196, -0.01],
     tiltDeg: [-2.3, -0.5, 0.4],
     bobPhase: 1.35,
-    bobAmp: 0.02,
+    bobAmp: 0.014,
     isCard: true,
   },
   {
     id: 'project-card-sr-restored',
-    widthPx: 388,
-    heightPx: 186,
-    offset: [-0.395, -0.215, 0.0],
-    tiltDeg: [2.0, 0.5, 0.35],
+    widthPx: 396,
+    heightPx: 184,
+    offset: [-0.402, -0.242, 0.0],
+    tiltDeg: [2.1, 0.55, 0.4],
     bobPhase: 2.7,
-    bobAmp: 0.018,
+    bobAmp: 0.012,
     isCard: true,
   },
   {
     id: 'project-card-home-assistant',
-    widthPx: 388,
-    heightPx: 186,
-    offset: [0.395, -0.215, 0.015],
-    tiltDeg: [-2.1, 0.5, -0.35],
+    widthPx: 396,
+    heightPx: 184,
+    offset: [0.402, -0.242, 0.015],
+    tiltDeg: [-2.1, 0.55, -0.4],
     bobPhase: 4.05,
-    bobAmp: 0.018,
+    bobAmp: 0.012,
     isCard: true,
   },
   {
     id: 'projects-close-pill',
     widthPx: 132,
-    heightPx: 34,
-    offset: [0.0, -0.465, 0.03],
+    heightPx: 32,
+    offset: [0.0, -0.506, 0.03],
     tiltDeg: [0.0, 0.0, 0.0],
     bobPhase: 0.65,
-    bobAmp: 0.01,
+    bobAmp: 0.008,
     isCard: false,
   },
 ];
@@ -150,6 +153,7 @@ export class FloatingProjectsView {
   private layoutMode: 'desktop' | 'mobile' = 'desktop';
   private visible = false;
   private revealProgress = 0;
+  private openDelaySeconds = 0;
   private elapsedSeconds = 0;
   private deterministic = false;
   private deterministicElapsed = 0;
@@ -617,6 +621,9 @@ export class FloatingProjectsView {
       if (!wasVisible && this.deterministic) {
         this.deterministicElapsed = 0;
       }
+      if (!wasVisible && !immediate && !prefersReducedMotion() && this.revealProgress < 0.01) {
+        this.openDelaySeconds = OPEN_REVEAL_DELAY_SECONDS;
+      }
       this.syncBarcodeClock(true);
       if (focusProjectId) {
         this.applyFocusedProject(focusProjectId);
@@ -627,10 +634,12 @@ export class FloatingProjectsView {
         this.mobileLayerEl.scrollTop = 0;
       }
     } else {
+      this.openDelaySeconds = 0;
       this.clearFocusedProject();
     }
 
     if (immediate || prefersReducedMotion()) {
+      this.openDelaySeconds = 0;
       this.revealProgress = nextVisible ? 1 : 0;
     }
 
@@ -745,15 +754,21 @@ export class FloatingProjectsView {
 
     const target = this.visible ? 1 : 0;
     if (prefersReducedMotion()) {
+      this.openDelaySeconds = 0;
       this.revealProgress = target;
-    } else {
-      const speed = this.visible ? 3.2 : 4.5;
-      if (dtSeconds > 0) {
-        if (this.revealProgress < target) {
-          this.revealProgress = Math.min(1, this.revealProgress + dtSeconds * speed);
-        } else if (this.revealProgress > target) {
-          this.revealProgress = Math.max(0, this.revealProgress - dtSeconds * speed);
+    } else if (dtSeconds > 0) {
+      if (this.visible) {
+        let rampDt = dtSeconds;
+        if (this.openDelaySeconds > 0) {
+          const consumed = Math.min(this.openDelaySeconds, rampDt);
+          this.openDelaySeconds -= consumed;
+          rampDt -= consumed;
         }
+        if (rampDt > 0 && this.revealProgress < 1) {
+          this.revealProgress = Math.min(1, this.revealProgress + rampDt * OPEN_REVEAL_SPEED);
+        }
+      } else if (this.revealProgress > 0) {
+        this.revealProgress = Math.max(0, this.revealProgress - dtSeconds * CLOSE_REVEAL_SPEED);
       }
     }
 

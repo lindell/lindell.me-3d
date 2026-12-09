@@ -13,5 +13,5 @@
 | Step | Title | Fidelity Gate | Status | Wave 1 | Wave 2 | Global Iters |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: |
 | `step_01` | Core Projects Showcase, Code128B Clock, FloatingProjectsView, CameraRig & Shell Triggers | No | **PASSED** (`10/10` tests) | 2 | 1 | 2 |
-| `step_02` | Pure Visual Fidelity Gate: Constellation Composition, Glows, Barcode & Motion Polish | **Yes** | In Progress | - | - | - |
-| `step_03` | Edge-Case Hardening, Accessibility Polish & Full E2E Regression Matrix | Final | Pending | - | - | - |
+| `step_02` | Pure Visual Fidelity Gate: Constellation Composition, Glows, Barcode & Motion Polish | **Yes** | **PASSED** (`5/5 MATCH`, `10/10` tests) | 2 | 1 | 2 |
+| `step_03` | Edge-Case Hardening, Accessibility Polish & Full E2E Regression Matrix | Final | In Progress | - | - | - |

@@ -489,29 +489,41 @@ body.is-secrets-trap #help-drawer {
   }
 
   #projects-mobile-layer .project-card {
-    padding: 13px 15px 12px;
+    padding: 15px 16px 14px;
   }
 
   #projects-mobile-layer .project-card-title {
-    font-size: 16px;
+    font-size: 17px;
   }
 
   #projects-mobile-layer .project-card-desc {
-    font-size: 11.5px;
-    line-height: 1.4;
+    font-size: 12px;
+    line-height: 1.42;
   }
 
   #projects-mobile-layer .barcode-clock-box {
-    padding: 8px 18px 6px;
+    padding: 11px 20px 9px;
   }
 
   #projects-mobile-layer .barcode-clock-svg {
-    height: 42px;
+    width: 90%;
+    height: 46px;
+  }
+
+  #projects-mobile-layer .barcode-clock-time {
+    font-size: 14.5px;
   }
 
   #projects-mobile-layer .barcode-clock-live-pill {
-    right: -8px;
-    bottom: -10px;
+    right: 6px;
+    bottom: -9px;
+    padding: 4px 9px;
+    font-size: 9px;
+  }
+
+  #projects-mobile-layer .project-inline-link {
+    padding: 6px 12px;
+    font-size: 11px;
   }
 }
 
@@ -637,17 +649,17 @@ body.is-secrets-trap #help-drawer {
 
 #projects-mobile-layer {
   position: fixed;
-  inset: 48px 0 0 0;
+  inset: 52px 0 0 0;
   z-index: 15;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 18px 22px 24px;
+  padding: 20px 20px 28px;
   pointer-events: none;
   background: transparent;
   scrollbar-width: none;
   -ms-overflow-style: none;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 18px, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0px, #000 18px, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 10px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 10px, #000 100%);
   transition: opacity 180ms ease;
 }
 
@@ -672,6 +684,7 @@ body.is-secrets-trap #help-drawer {
 }
 
 .projects-css3d-slot {
+  overflow: visible;
   transition: opacity 180ms ease;
 }
 
@@ -681,15 +694,15 @@ body.is-secrets-trap #help-drawer {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  padding: 17px 20px 15px;
+  padding: 16px 20px 15px;
   border-radius: 10px;
   border: 1.5px solid transparent;
   background:
     linear-gradient(rgba(13, 6, 24, 0.94), rgba(13, 6, 24, 0.94)) padding-box,
-    linear-gradient(135deg, #ff8ac0 0%, #c68aff 55%, #9a7dff 100%) border-box;
+    linear-gradient(140deg, #ff7eb6 0%, #c47aff 52%, #8b6ce0 100%) border-box;
   box-shadow:
-    0 0 18px rgba(255, 126, 182, 0.56),
-    0 0 36px rgba(139, 108, 224, 0.42);
+    0 0 15px rgba(255, 126, 182, 0.48),
+    0 0 30px rgba(139, 108, 224, 0.34);
   color: #f0e6ff;
   text-decoration: none;
   cursor: pointer;
@@ -701,13 +714,14 @@ body.is-secrets-trap #help-drawer {
 }
 
 .project-card--jsbarcode {
+  padding-bottom: 16px;
   border-color: #6cffcc;
   background:
     linear-gradient(rgba(13, 6, 24, 0.94), rgba(13, 6, 24, 0.94)) padding-box,
     linear-gradient(135deg, #6cffcc, #6cffcc) border-box;
   box-shadow:
-    0 0 18px rgba(108, 255, 204, 0.55),
-    0 0 36px rgba(108, 255, 204, 0.28);
+    0 0 16px rgba(108, 255, 204, 0.58),
+    0 0 32px rgba(108, 255, 204, 0.28);
 }
 
 .project-card:hover,
@@ -748,12 +762,12 @@ body.is-secrets-trap #help-drawer {
   font-weight: 700;
   line-height: 1.2;
   color: #f0e6ff;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
 .project-card-arrow {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 500;
   line-height: 1;
   color: #ff7eb6;
@@ -768,7 +782,7 @@ body.is-secrets-trap #help-drawer {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 9.5px;
   font-weight: 700;
@@ -818,18 +832,18 @@ body.is-secrets-trap #help-drawer {
   margin-top: auto;
   background: #f7f4ff;
   border-radius: 8px;
-  padding: 10px 22px 7px;
+  padding: 11px 22px 9px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .barcode-clock-svg {
   display: block;
-  width: 100%;
-  height: 46px;
+  width: 90%;
+  height: 50px;
 }
 
 .barcode-clock-meta {
@@ -842,7 +856,7 @@ body.is-secrets-trap #help-drawer {
 }
 
 .barcode-clock-time {
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: 0.08em;
@@ -851,22 +865,24 @@ body.is-secrets-trap #help-drawer {
 
 .barcode-clock-live-pill {
   position: absolute;
-  right: -10px;
-  bottom: -11px;
+  right: 6px;
+  bottom: -9px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
+  padding: 4px 9px;
   border-radius: 999px;
-  background: #0d0618;
-  border: 1px solid rgba(108, 255, 204, 0.55);
-  font-size: 8.5px;
+  background: #0c2226;
+  border: 1px solid rgba(108, 255, 204, 0.58);
+  font-size: 9px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: #6cffcc;
-  box-shadow: 0 2px 8px rgba(13, 6, 24, 0.65);
+  box-shadow:
+    0 2px 8px rgba(13, 6, 24, 0.7),
+    0 0 8px rgba(108, 255, 204, 0.22);
 }
 
 .barcode-clock-live-dot {
@@ -890,11 +906,11 @@ body.is-secrets-trap #help-drawer {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 11px;
+  padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(180, 155, 255, 0.45);
-  background: rgba(13, 6, 24, 0.86);
-  color: #d8ccf0;
+  border: 1px solid rgba(186, 162, 255, 0.56);
+  background: rgba(16, 8, 30, 0.9);
+  color: #dcd0f2;
   text-decoration: none;
   font-size: 11px;
   font-weight: 600;
@@ -929,25 +945,26 @@ body.is-secrets-trap #help-drawer {
   align-items: center;
   justify-content: center;
   border-radius: 999px;
+  border: 1px solid rgba(255, 126, 182, 0.72);
   background: rgba(13, 6, 24, 0.94);
-  border: 1px solid rgba(255, 126, 182, 0.65);
   box-shadow:
-    0 0 14px rgba(255, 126, 182, 0.36),
-    0 0 28px rgba(139, 108, 224, 0.24);
+    0 0 12px rgba(255, 126, 182, 0.42),
+    0 0 24px rgba(139, 108, 224, 0.28);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #f0e6ff;
   cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, background 140ms ease;
 }
 
 .projects-close-pill:hover,
 .projects-close-pill:focus-visible {
   border-color: #6cffcc;
+  background: rgba(13, 6, 24, 0.96);
   color: #6cffcc;
   box-shadow:
     0 0 16px rgba(108, 255, 204, 0.5),
@@ -970,8 +987,9 @@ body.is-secrets-trap #help-drawer {
 }
 
 #projects-mobile-layer .projects-close-pill {
-  width: 148px;
-  height: 36px;
-  margin-top: 2px;
+  width: 132px;
+  height: 34px;
+  font-size: 11px;
+  margin-top: 4px;
   flex-shrink: 0;
 }

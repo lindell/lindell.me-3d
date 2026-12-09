@@ -20,8 +20,8 @@ export interface CameraPreset {
 }
 
 export const PROJECTS_VIEW_PRESET: CameraPreset = {
-  pos: [1.45, 1.14, 0.4],
-  target: [1.65, 1.14, -2.06],
+  pos: [1.37, 1.07, 0.42],
+  target: [1.51, 1.11, -2.06],
   fov: 36,
 };
 
