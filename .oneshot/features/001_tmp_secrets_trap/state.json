@@ -1,6 +1,6 @@
 {
   "feature_id": "001_tmp_secrets_trap",
-  "status": "planned",
+  "status": "in_progress",
   "requires_visual_fidelity_gate": true,
   "baseline_dir": ".oneshot/features/001_tmp_secrets_trap/baseline",
   "assets": [
@@ -14,9 +14,10 @@
       "max_w2": 6,
       "spec_path": ".oneshot/features/001_tmp_secrets_trap/specs/assets/secrets_guardian.md",
       "export_path": "public/assets/models/secrets_guardian.glb",
-      "status": "pending",
-      "w1_iters": 0,
-      "w2_iters": 0
+      "status": "passed",
+      "w1_iters": 2,
+      "w2_iters": 2,
+      "global_iters": 3
     }
   ],
   "steps": [

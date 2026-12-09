@@ -1,7 +1,7 @@
 {
   "_sliced_from": "/home/lindell/DevZone/lindell_me_3d/.oneshot/asset_metadata.json",
-  "_included_count": 3,
-  "_master_count": 3,
+  "_included_count": 4,
+  "_master_count": 4,
   "assets": {
     "floating_monolith": {
       "export_path": "public/assets/models/floating_monolith.glb",
@@ -482,6 +482,210 @@
           0.57
         ]
       }
+    },
+    "secrets_guardian": {
+      "export_path": "public/assets/models/secrets_guardian.glb",
+      "glb_bytes": 73464,
+      "forward_axis_three": "+Z",
+      "bounds_yup": {
+        "min": [
+          -0.705,
+          -0.47,
+          -0.74
+        ],
+        "max": [
+          0.705,
+          0.525,
+          0.57
+        ],
+        "size": [
+          1.41,
+          0.995,
+          1.31
+        ]
+      },
+      "total_triangles": 816,
+      "named_nodes": [],
+      "materials": [
+        {
+          "name": "Mat_Guardian_Eye",
+          "baseColorFactor_linear": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#FFFFFF",
+          "roughnessFactor": 1.0,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "emissive_srgb_hex": "#FFFFFF",
+          "emissiveStrength": 1.6,
+          "baseColorTexture": "tex_guardian_eye",
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": "tex_guardian_eye"
+        },
+        {
+          "name": "Mat_Guardian_Shell",
+          "baseColorFactor_linear": [
+            0.00243,
+            0.00152,
+            0.00439,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#08050E",
+          "roughnessFactor": 0.96,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Guardian_Teeth",
+          "baseColorFactor_linear": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#FFFFFF",
+          "roughnessFactor": 0.85,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.42,
+            0.42,
+            0.42
+          ],
+          "emissive_srgb_hex": "#ADADAD",
+          "emissiveStrength": 1.0,
+          "baseColorTexture": "tex_guardian_tooth",
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": "tex_guardian_tooth"
+        },
+        {
+          "name": "Mat_Guardian_ThroatDark",
+          "baseColorFactor_linear": [
+            0.02416,
+            0.00121,
+            0.00439,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#2B040E",
+          "roughnessFactor": 0.92,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.00193,
+            0.0001,
+            0.00035
+          ],
+          "emissive_srgb_hex": "#060001",
+          "emissiveStrength": 1.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Guardian_ThroatOuter",
+          "baseColorFactor_linear": [
+            0.04667,
+            0.00182,
+            0.007,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#3D0614",
+          "roughnessFactor": 0.92,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.00653,
+            0.00025,
+            0.00098
+          ],
+          "emissive_srgb_hex": "#130103",
+          "emissiveStrength": 1.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Guardian_ThroatMid",
+          "baseColorFactor_linear": [
+            0.0137,
+            0.00091,
+            0.00304,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#1F030A",
+          "roughnessFactor": 0.92,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.00096,
+            6e-05,
+            0.00021
+          ],
+          "emissive_srgb_hex": "#030001",
+          "emissiveStrength": 1.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        },
+        {
+          "name": "Mat_Guardian_ThroatAbyss",
+          "baseColorFactor_linear": [
+            0.00152,
+            0.00061,
+            0.00304,
+            1.0
+          ],
+          "baseColor_srgb_hex": "#05020A",
+          "roughnessFactor": 0.96,
+          "metallicFactor": 0.0,
+          "doubleSided": false,
+          "alphaMode": "OPAQUE",
+          "emissiveFactor_linear": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissive_srgb_hex": null,
+          "emissiveStrength": 0.0,
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": null,
+          "normalTexture": null,
+          "emissiveTexture": null
+        }
+      ],
+      "animations": [],
+      "warnings": [],
+      "extra": {}
     },
     "vaporwave_palm": {
       "export_path": "public/assets/models/vaporwave_palm.glb",
