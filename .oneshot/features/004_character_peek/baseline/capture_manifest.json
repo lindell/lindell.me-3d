@@ -1,0 +1,134 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/004_character_peek/baseline",
+  "viewport": "1280x720",
+  "title": "Johan Lindell — lindell.me",
+  "has_oneshot_bridge": true,
+  "metrics": {
+    "fps": 32,
+    "drawCalls": 70,
+    "triangles": 56096,
+    "geometries": 34,
+    "textures": 6,
+    "programs": 9,
+    "renderWidth": 324,
+    "renderHeight": 701,
+    "cameraPosition": [
+      0,
+      1.2,
+      2.2159
+    ],
+    "cameraTarget": [
+      0,
+      0.94,
+      0
+    ],
+    "loadedAssets": [
+      "retro_workstation",
+      "floating_monolith",
+      "retro_speaker",
+      "vaporwave_palm"
+    ],
+    "activeAnimations": [
+      "power_led_pulse",
+      "palm_sway",
+      "monolith_hover",
+      "terrain_checker_wave",
+      "cursor_blink",
+      "camera_rig_swoop",
+      "cv_levitation",
+      "projects_levitation",
+      "speaker_dial_turn"
+    ]
+  },
+  "state": {
+    "mode": "TERMINAL",
+    "palette": "vaporwave",
+    "crtPreset": "mid",
+    "cwd": "/home/johan",
+    "audioEnabled": false,
+    "helpOpen": false,
+    "speakerDialAngleDeg": 145,
+    "speakerLedState": "red",
+    "speakerDialTransitioning": false,
+    "cvVisible": false,
+    "projectsVisible": false,
+    "barcodeClockText": "20:33:05",
+    "lastCommand": "ls",
+    "terminalScrollOffset": 0,
+    "orbitDragPeek": 0,
+    "mobileVirtualKeyboardActive": false,
+    "secretsTrapPhase": "IDLE",
+    "secretsTrapTime": 0,
+    "dev": {
+      "sun": {
+        "mode": "normal",
+        "size": 1,
+        "elevation": 3.2,
+        "eclipse": 0
+      },
+      "waves": {
+        "amplitude": 1,
+        "speed": 1,
+        "direction": "forward"
+      },
+      "sky": {
+        "mode": "palette",
+        "value": "palette",
+        "blend": 0
+      }
+    },
+    "cameraAvailable": false,
+    "camActive": false,
+    "camFilter": "vapor"
+  },
+  "views": [
+    {
+      "name": "view_main.png",
+      "viewport": "1280x720",
+      "mean": 131.19,
+      "variance": 3941.64,
+      "is_blank": false
+    },
+    {
+      "name": "view_intro_start.png",
+      "preset": "intro_start",
+      "mean": 136.26,
+      "variance": 3951.78,
+      "is_blank": false
+    },
+    {
+      "name": "view_terminal.png",
+      "preset": "terminal",
+      "mean": 123.03,
+      "variance": 3841.2,
+      "is_blank": false
+    },
+    {
+      "name": "view_cv_view.png",
+      "preset": "cv_view",
+      "mean": 152.5,
+      "variance": 5674.51,
+      "is_blank": false
+    },
+    {
+      "name": "view_orbit.png",
+      "preset": "orbit",
+      "mean": 129.37,
+      "variance": 4133.51,
+      "is_blank": false
+    },
+    {
+      "name": "view_mobile.png",
+      "viewport": "390x844@2x",
+      "mean": 122.49,
+      "variance": 4084.81,
+      "is_blank": false
+    }
+  ],
+  "video_clips": [],
+  "console_error_count": 0,
+  "console_warning_count": 0,
+  "page_error_count": 0,
+  "network_failure_count": 0,
+  "console_warnings": []
+}
