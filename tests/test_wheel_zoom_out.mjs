@@ -85,7 +85,7 @@ try {
   await browser.evaluate(() => {
     window.__ONESHOT__.reset();
     window.__ONESHOT__.runCommand('help');
-    window.__ONESHOT__.runCommand('neofetch');
+    window.__ONESHOT__.runCommand('tree');
   });
   await browser.wheel(640, 360, -240, { steps: 2 });
   const afterScrollUp = await browser.evaluate(() => window.__ONESHOT__.getState());
@@ -131,7 +131,7 @@ try {
   await browser.evaluate(() => {
     window.__ONESHOT__.reset();
     window.__ONESHOT__.runCommand('help');
-    window.__ONESHOT__.runCommand('neofetch');
+    window.__ONESHOT__.runCommand('tree');
   });
   await browser.wheel(640, 360, -240, { steps: 2 });
   const beforeOutsideWheel = await browser.evaluate(() => window.__ONESHOT__.getState());

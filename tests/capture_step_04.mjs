@@ -29,7 +29,7 @@ try {
   await browser.goto(server.baseUrl);
   await browser.waitForOneshotReady();
 
-  // Give the live https://lindell.me iframe a moment to finish initial paint
+  // Give the live https://cv.lindell.me iframe a moment to finish initial paint
   await browser.waitFrames(10);
 
   await browser.evaluate(() => {
@@ -73,7 +73,7 @@ try {
     fps: 20,
     stepDt: 0.05,
     loop: false,
-    description: '1.35s far-horizon quartic ease-out swoop-in to CRT terminal, brief rest, then 0.85s 90-deg left pan suspending live https://lindell.me CV',
+    description: '1.35s far-horizon quartic ease-out swoop-in to CRT terminal, brief rest, then 0.85s 90-deg left pan suspending live https://cv.lindell.me CV',
     onFrame: async (frameIdx) => {
       // Frames 0..27 = 0..1.35s swoop-in; frames 28..33 = 0.3s rest at terminal; frame 34 = trigger `cv`
       if (frameIdx === 34) {

@@ -37,12 +37,12 @@ try {
   // 1. Initial boot resting terminal frame (matched against concepts/hero_mockup.png)
   await browser.screenshot(path.join(outputDir, 'terminal_boot.png'));
 
-  // 2. Interactive neofetch view
+  // 2. Interactive help view
   await browser.evaluate(() => {
     window.__ONESHOT__.runCommand('clear');
-    window.__ONESHOT__.runCommand('neofetch');
+    window.__ONESHOT__.runCommand('help');
   });
-  await browser.screenshot(path.join(outputDir, 'terminal_neofetch.png'));
+  await browser.screenshot(path.join(outputDir, 'terminal_help.png'));
 
   // 3. Tree + piped grep + ls -la view
   await browser.evaluate(() => {
@@ -59,15 +59,15 @@ try {
   });
   await browser.screenshot(path.join(outputDir, 'terminal_about.png'));
 
-  // 5. Live typing + Tab autocomplete + neofetch + ls -la motion burst
+  // 5. Live typing + Tab autocomplete + whoami + ls -la motion burst
   await browser.evaluate(() => {
     window.__ONESHOT__.reset();
   });
   await browser.click(640, 360);
 
   const keySchedule = new Map([
-    [3, 'n'],
-    [5, 'e'],
+    [3, 'w'],
+    [5, 'h'],
     [7, 'o'],
     [9, 'Tab'],
     [12, 'Enter'],
@@ -87,7 +87,7 @@ try {
     fps: 12,
     stepDt: 0.04,
     loop: false,
-    description: 'Live typing, Tab autocomplete, neofetch & ls -la execution with keyboard micro-dip and PowerLED pulse',
+    description: 'Live typing, Tab autocomplete, whoami & ls -la execution with keyboard micro-dip and PowerLED pulse',
     onFrame: async (frameIdx) => {
       const k = keySchedule.get(frameIdx);
       if (k) {

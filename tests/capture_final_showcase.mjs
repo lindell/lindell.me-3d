@@ -67,7 +67,7 @@ try {
   await browser.goto(server.baseUrl);
   await browser.waitForOneshotReady();
 
-  // Allow the live https://lindell.me iframe to complete initial paint
+  // Allow the live https://cv.lindell.me iframe to complete initial paint
   await browser.waitFrames(15);
 
   await browser.evaluate(() => {
@@ -133,7 +133,7 @@ try {
     stepDt: 0.06,
     loop: false,
     description:
-      'Full signature journey: 1.35s far-horizon INTRO swoop-in -> TERMINAL typing -> 90-deg left pan to floating live https://lindell.me CV -> `look` ORBIT glide',
+      'Full signature journey: 1.35s far-horizon INTRO swoop-in -> TERMINAL typing -> 90-deg left pan to floating live https://cv.lindell.me CV -> `look` ORBIT glide',
     onFrame: async (frameIdx) => {
       // Frames 0..22 = 1.38s swoop-in; 23..25 = terminal rest; 26..28 = type `cv` + Enter;
       // 29..43 = 90-deg left pan + CV hold; 44..59 = `look` ORBIT glide

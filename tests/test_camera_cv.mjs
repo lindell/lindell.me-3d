@@ -131,7 +131,7 @@ try {
   assert.equal(cvOpened.state.cvVisible, true);
   assert.equal(cvOpened.layerPointerEvents, 'auto', 'CSS3D layer should accept pointer events in CV_VIEW');
   assert.equal(cvOpened.frameVisible, 'visible', '#cv-floating-frame should be visible');
-  assert.equal(cvOpened.iframeSrc, 'https://lindell.me', 'Iframe must load live https://lindell.me');
+  assert.equal(cvOpened.iframeSrc, 'https://cv.lindell.me', 'Iframe must load live https://cv.lindell.me');
   assert.equal(cvOpened.hasOpenBtn, true, 'OPEN FULL button must exist');
   assert.equal(cvOpened.hasCloseBtn, true, 'CLOSE · ESC button must exist');
   assert.ok(cvOpened.metrics.cameraTarget[0] < -2.0, 'Camera should pan 90-deg left toward -X');

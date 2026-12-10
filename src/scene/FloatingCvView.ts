@@ -3,7 +3,7 @@ import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRe
 import { CAMERA_PRESETS } from './CameraRig';
 import { prefersReducedMotion } from './motionPreference';
 
-export const LIVE_CV_URL = 'https://lindell.me';
+export const LIVE_CV_URL = 'https://cv.lindell.me';
 
 const POINTER_DAMP_SPEED = 6.5;
 const POINTER_SHIFT_X_M = 0.026;
@@ -19,7 +19,7 @@ export interface FloatingCvViewOptions {
 }
 
 /**
- * Renders the 90-degree left floating live `https://lindell.me` CV panel inside
+ * Renders the 90-degree left floating live `https://cv.lindell.me` CV panel inside
  * Three.js CSS3DRenderer, synchronized to the WebGL camera with gentle levitation bob,
  * subtle perspective tilt, crisp dark-violet top bar, and clean pointer-events hygiene.
  */
@@ -96,7 +96,7 @@ export class FloatingCvView {
 
     const title = document.createElement('span');
     title.className = 'cv-title';
-    title.textContent = 'lindell.me — CV';
+    title.textContent = 'cv.lindell.me — CV';
 
     const actions = document.createElement('div');
     actions.className = 'cv-actions';

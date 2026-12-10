@@ -1,6 +1,7 @@
 import { FileAction, HOME_DIR, ProjectCardId } from './PortfolioContent';
 import { ParsedStage, parseShellLine } from './ShellParser';
 import { FsNode, VirtualFs } from './VirtualFs';
+import { CAM_FILTER_MODES, CamFilterMode, isCamFilterMode } from './CameraFeedController';
 
 const PROJECTS_DIR = `${HOME_DIR}/projects`;
 
@@ -28,6 +29,8 @@ export type ShellEvent =
   | { type: 'audio'; action: 'on' | 'off' | 'toggle' }
   | { type: 'palette'; palette?: string }
   | { type: 'crt'; preset?: string }
+  | { type: 'dev_write'; device: string; value: string }
+  | { type: 'cam'; action: 'start' | 'stop'; filter?: CamFilterMode }
   | { type: 'reboot' }
   | { type: 'clear' }
   | { type: 'secrets_trap' };
@@ -38,8 +41,14 @@ export interface ShellExecutionContext {
   palette: string;
   crtPreset: string;
   audioEnabled?: boolean;
+  cameraAvailable?: boolean;
   columns: number;
   emitEvent(event: ShellEvent): void;
+  readDevice?: (absPath: string, raw: boolean) => StyledLine[] | null;
+  writeDevice?: (
+    absPath: string,
+    content: string
+  ) => { ok: boolean; lines: StyledLine[] } | null;
 }
 
 export interface ShellExecutionResult {
@@ -71,7 +80,6 @@ export const BUILTIN_COMMANDS: readonly string[] = [
   'history',
   'help',
   'man',
-  'neofetch',
   'look',
   'orbit',
   'audio',
@@ -220,11 +228,6 @@ const MAN_PAGES: Record<string, { summary: string; usage: string; details: strin
     usage: 'man <command>',
     details: ['Shows usage and options for cmd.'],
   },
-  neofetch: {
-    summary: 'display system & profile card',
-    usage: 'neofetch',
-    details: ['Shows RetroCRT-88 & bio summary.'],
-  },
   look: {
     summary: 'switch to 3D look-around orbit',
     usage: 'look',
@@ -257,6 +260,15 @@ const MAN_PAGES: Record<string, { summary: string; usage: string; details: strin
     summary: 'select CRT pixel resolution',
     usage: 'crt [low|mid|high]',
     details: ['Shows or sets pixelation preset.'],
+  },
+  cam: {
+    summary: 'live dithered CRT webcam mirror',
+    usage: 'cam [vapor|phosphor|amber|ascii|off]',
+    details: [
+      'Streams opt-in webcam onto the CRT.',
+      'Keys: F mode, S snap, Q/Esc exit.',
+      'Enabled only when a camera exists.',
+    ],
   },
   reboot: {
     summary: 'replay far-horizon intro swoop',
@@ -298,7 +310,7 @@ function fileOrDirAction(
 }
 
 const CLICKABLE_TEXT_PATTERN =
-  /(https?:\/\/[^\s'"<>]+|mailto:[^\s'"<>]+|'open [^']+')/g;
+  /(https?:\/\/[^\s'"<>]+|mailto:[^\s'"<>]+|'(?:open|cat|ls|echo) [^']+')/g;
 
 function linkifyTextLine(text: string, color: TerminalColorRole = 'text'): StyledLine {
   const segs: StyledLine = [];
@@ -340,13 +352,14 @@ function linkifyTextLine(text: string, color: TerminalColorRole = 'text'): Style
   return segs;
 }
 
+const CHAR_DEVICE_PATHS = new Set(['/dev/sun', '/dev/waves', '/dev/sky']);
+
 const DIRECT_RUN_HELP_COMMANDS = new Set([
   'ls',
   'pwd',
   'tree',
   'cv',
   'projects',
-  'neofetch',
   'whoami',
   'uname',
   'history',
@@ -521,8 +534,10 @@ function runLs(args: string[], ctx: ShellExecutionContext): StageRunOutput {
       const fileAbs = ctx.fs.resolvePath(target);
       const fileAction = fileOrDirAction(fileAbs, node.name, false);
       if (longFmt) {
-        const sizeStr = String(node.content.length).padStart(5);
-        out.push([seg(`-rw-r--r-- ${sizeStr} `, 'muted'), seg(node.name, 'text', fileAction)]);
+        const isCharDev = CHAR_DEVICE_PATHS.has(fileAbs);
+        const perm = isCharDev ? 'crw-rw-rw-' : '-rw-r--r--';
+        const sizeStr = (isCharDev ? '0' : String(node.content.length)).padStart(5);
+        out.push([seg(`${perm} ${sizeStr} `, 'muted'), seg(node.name, 'text', fileAction)]);
       } else {
         out.push([seg(node.name, 'text', fileAction)]);
       }
@@ -558,8 +573,9 @@ function runLs(args: string[], ctx: ShellExecutionContext): StageRunOutput {
 
     if (longFmt) {
       for (const item of items) {
-        const perm = item.isDir ? 'drwxr-xr-x' : '-rw-r--r--';
-        const sizeStr = (item.isDir ? '-' : String(item.size)).padStart(5);
+        const isCharDev = !item.isDir && CHAR_DEVICE_PATHS.has(item.absPath);
+        const perm = item.isDir ? 'drwxr-xr-x' : isCharDev ? 'crw-rw-rw-' : '-rw-r--r--';
+        const sizeStr = (item.isDir ? '-' : isCharDev ? '0' : String(item.size)).padStart(5);
         const displayName = item.isDir ? `${item.name}/` : item.name;
         out.push([
           seg(`${perm} ${sizeStr} `, 'muted'),
@@ -638,6 +654,13 @@ function runCat(
       continue;
     }
 
+    const fileAbs = ctx.fs.resolvePath(target);
+    const devLines = ctx.readDevice?.(fileAbs, isStreamedOut || rawMode) ?? null;
+    if (devLines !== null) {
+      out.push(...devLines);
+      continue;
+    }
+
     const file = res.value;
     if (!isStreamedOut && !rawMode && file.action) {
       out.push(...triggerFileAction(file.action, ctx));
@@ -681,6 +704,16 @@ function runOpen(args: string[], ctx: ShellExecutionContext): StageRunOutput {
       };
     }
     return runLs([target], ctx);
+  }
+
+  const fileAbs = ctx.fs.resolvePath(target);
+  const devLines = ctx.readDevice?.(fileAbs, false) ?? null;
+  if (devLines !== null) {
+    return {
+      lines: devLines,
+      hadError: false,
+      cleared: false,
+    };
   }
 
   const chosenAction = node.action ?? node.openAction;
@@ -965,28 +998,6 @@ function runRm(args: string[], ctx: ShellExecutionContext): StageRunOutput {
   return { lines: out, hadError, cleared: false };
 }
 
-function runNeofetch(ctx: ShellExecutionContext): StageRunOutput {
-  const artColor: TerminalColorRole = 'header';
-  const keyColor: TerminalColorRole = 'prompt';
-  const valColor: TerminalColorRole = 'text';
-
-  const rows: StyledLine[] = [
-    [seg('   .-""""-.    ', artColor), seg('johan@lindell.me', keyColor)],
-    [seg('  /  .--.  \\   ', artColor), seg('------------------', 'muted')],
-    [seg(' |  | () |  |  ', artColor), seg('OS: ', keyColor), seg('LindellOS 1.0', valColor)],
-    [seg(' |  |____|  |  ', artColor), seg('Host: ', keyColor), seg('RetroCRT-88', valColor)],
-    [seg('  \\________/   ', artColor), seg('Loc: ', keyColor), seg('Stockholm, SE', valColor)],
-    [seg('   _[____]_    ', artColor), seg('Role: ', keyColor), seg('SWE @ Google', valColor)],
-    [seg('  /________\\   ', artColor), seg('OSS: ', keyColor), seg('multi-gitter,', valColor)],
-    [seg('               ', artColor), seg('     JsBarcode,', valColor)],
-    [seg('               ', artColor), seg('     and much more', valColor)],
-    [seg('               ', artColor), seg('Theme: ', keyColor), seg(ctx.palette, valColor)],
-    [seg('               ', artColor), seg('CRT: ', keyColor), seg(ctx.crtPreset, valColor)],
-  ];
-
-  return { lines: rows, hadError: false, cleared: false };
-}
-
 function runStage(
   stage: ParsedStage,
   stdinText: string | null,
@@ -1140,8 +1151,32 @@ function runStage(
           line('LINDELL.ME OS // COMMANDS', 'header'),
           makeHelpCommandLine('Files:  ', ['ls', 'cd', 'pwd', 'cat', 'tree', 'find']),
           makeHelpCommandLine('        ', ['grep', 'echo', 'mkdir', 'touch', 'rm']),
-          makeHelpCommandLine('Info:   ', ['cv', 'projects', 'neofetch', 'whoami']),
-          makeHelpCommandLine('        ', ['uname', 'open', 'man', 'history', 'clear']),
+          makeHelpCommandLine('Info:   ', ['cv', 'projects', 'whoami', 'uname']),
+          makeHelpCommandLine('        ', ['open', 'man', 'history', 'clear']),
+          ctx.cameraAvailable
+            ? [
+                seg('Devs:   ', 'prompt'),
+                seg('ls /dev', 'text', {
+                  type: 'run_command',
+                  command: 'ls /dev',
+                  label: 'List /dev world devices',
+                }),
+                seg(' (sun/waves/sky)  ', 'muted'),
+                seg('cam', 'text', {
+                  type: 'run_command',
+                  command: 'cam',
+                  label: 'Run cam',
+                }),
+              ]
+            : [
+                seg('Devs:   ', 'prompt'),
+                seg('ls /dev', 'text', {
+                  type: 'run_command',
+                  command: 'ls /dev',
+                  label: 'List /dev world devices',
+                }),
+                seg(' (sun, waves, sky)', 'muted'),
+              ],
           makeHelpCommandLine('World:  ', ['look', 'audio', 'palette', 'crt', 'reboot']),
           line('Tip: click 3D speaker dial for audio', 'muted'),
           line('Keys: Tab Up/Down Ctrl+C/L Shift+PgUp', 'muted'),
@@ -1177,9 +1212,6 @@ function runStage(
         cleared: false,
       };
     }
-
-    case 'neofetch':
-      return runNeofetch(ctx);
 
     case 'look':
     case 'orbit':
@@ -1308,6 +1340,49 @@ function runStage(
       };
     }
 
+    case 'cam': {
+      const arg = args[0]?.toLowerCase();
+      if (arg === 'off' || arg === 'stop') {
+        ctx.emitEvent({ type: 'cam', action: 'stop' });
+        return {
+          lines: [line('[CAM] Feed stopped', 'prompt')],
+          hadError: false,
+          cleared: false,
+        };
+      }
+      if (!ctx.cameraAvailable) {
+        return {
+          lines: [line('cam: no camera detected', 'error')],
+          hadError: true,
+          cleared: false,
+        };
+      }
+      if (!arg) {
+        ctx.emitEvent({ type: 'cam', action: 'start' });
+        return {
+          lines: [line('[CAM] Requesting webcam access...', 'prompt')],
+          hadError: false,
+          cleared: false,
+        };
+      }
+      if (!isCamFilterMode(arg)) {
+        return {
+          lines: [
+            line(`cam: unknown mode '${args[0]}'`, 'error'),
+            makeOptionListLine('Valid: ', 'cam', CAM_FILTER_MODES),
+          ],
+          hadError: true,
+          cleared: false,
+        };
+      }
+      ctx.emitEvent({ type: 'cam', action: 'start', filter: arg });
+      return {
+        lines: [line(`[CAM] Starting (${arg})...`, 'prompt')],
+        hadError: false,
+        cleared: false,
+      };
+    }
+
     case 'reboot':
       ctx.emitEvent({ type: 'reboot' });
       return {
@@ -1368,6 +1443,24 @@ export function executeShellCommand(
   }
 
   if (parsed.redirect) {
+    const targetAbs = ctx.fs.resolvePath(parsed.redirect.target);
+    const devWrite = ctx.writeDevice?.(targetAbs, stdinText ?? '') ?? null;
+    if (devWrite !== null) {
+      if (devWrite.ok) {
+        ctx.emitEvent({
+          type: 'dev_write',
+          device: targetAbs,
+          value: (stdinText ?? '').trim(),
+        });
+      }
+      return {
+        lines: devWrite.lines,
+        plainText: linesToPlainText(devWrite.lines),
+        hadError: !devWrite.ok,
+        cleared: false,
+      };
+    }
+
     const writeRes = ctx.fs.writeFile(
       parsed.redirect.target,
       stdinText ?? '',

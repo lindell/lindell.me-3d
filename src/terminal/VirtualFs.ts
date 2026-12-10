@@ -376,6 +376,9 @@ export class VirtualFs {
     if (abs === '/' || trimmed === '/') {
       return { ok: false, error: `rm: refusing to remove '/'` };
     }
+    if (abs === '/dev' || abs === '/dev/sun' || abs === '/dev/waves' || abs === '/dev/sky') {
+      return { ok: false, error: `rm: cannot remove '${rawPath}': Device or resource busy` };
+    }
     if (trimmed === '.' || trimmed === '..' || trimmed.endsWith('/.') || trimmed.endsWith('/..')) {
       return { ok: false, error: `rm: refusing to remove '.' or '..'` };
     }

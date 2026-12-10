@@ -51,12 +51,13 @@ try {
   const defaultState = await browser.evaluate(() => ({
     state: window.__ONESHOT__.getState(),
     domPalette: document.documentElement.dataset.palette,
-    neo: window.__ONESHOT__.runCommand('neofetch'),
+    paletteOut: window.__ONESHOT__.runCommand('palette'),
+    crtOut: window.__ONESHOT__.runCommand('crt'),
   }));
   assert.equal(defaultState.state.palette, 'vaporwave');
   assert.equal(defaultState.domPalette, 'vaporwave');
-  assert.ok(defaultState.neo.includes('Theme: vaporwave'));
-  assert.ok(defaultState.neo.includes('CRT: mid'));
+  assert.ok(defaultState.paletteOut.includes('Active palette: vaporwave'));
+  assert.ok(defaultState.crtOut.includes('Active CRT preset: mid'));
   const skyVaporwave = await sampleSkyRgb();
   assert.ok(skyVaporwave && skyVaporwave[0] > 180, `Expected pink vaporwave sky, got ${JSON.stringify(skyVaporwave)}`);
 
@@ -71,12 +72,12 @@ try {
   const midnightCheck = await browser.evaluate(() => ({
     state: window.__ONESHOT__.getState(),
     domPalette: document.documentElement.dataset.palette,
-    neo: window.__ONESHOT__.runCommand('neofetch'),
+    paletteOut: window.__ONESHOT__.runCommand('palette'),
   }));
   const skyMidnightFull = await sampleSkyRgb();
   assert.equal(midnightCheck.state.palette, 'midnight');
   assert.equal(midnightCheck.domPalette, 'midnight');
-  assert.ok(midnightCheck.neo.includes('Theme: midnight'));
+  assert.ok(midnightCheck.paletteOut.includes('Active palette: midnight'));
   assert.ok(
     skyMidnightFull[0] < skyVaporwave[0] - 80,
     `Midnight zenith sky should darken substantially (vaporwave=${skyVaporwave}, midnight=${skyMidnightFull})`
@@ -93,12 +94,12 @@ try {
   const sunsetCheck = await browser.evaluate(() => ({
     state: window.__ONESHOT__.getState(),
     domPalette: document.documentElement.dataset.palette,
-    neo: window.__ONESHOT__.runCommand('neofetch'),
+    paletteOut: window.__ONESHOT__.runCommand('palette'),
   }));
   const skySunset = await sampleSkyRgb();
   assert.equal(sunsetCheck.state.palette, 'sunset');
   assert.equal(sunsetCheck.domPalette, 'sunset');
-  assert.ok(sunsetCheck.neo.includes('Theme: sunset'));
+  assert.ok(sunsetCheck.paletteOut.includes('Active palette: sunset'));
   assert.ok(
     skySunset[0] > 180 && skySunset[2] < 120,
     `Sunset zenith sky should shift warm coral-orange (got ${JSON.stringify(skySunset)})`
@@ -122,12 +123,12 @@ try {
     b.runCommand('crt low');
     const lowM = b.getMetrics();
     const lowS = b.getState();
-    const lowNeo = b.runCommand('neofetch');
+    const lowCrt = b.runCommand('crt');
 
     b.runCommand('crt high');
     const highM = b.getMetrics();
     const highS = b.getState();
-    const highNeo = b.runCommand('neofetch');
+    const highCrt = b.runCommand('crt');
 
     b.runCommand('crt mid');
     const midM = b.getMetrics();
@@ -139,18 +140,18 @@ try {
       b.runCommand('crt mid');
     }
     const afterLoopM = b.getMetrics();
-    return { lowM, lowS, lowNeo, highM, highS, highNeo, midM, midS, afterLoopM };
+    return { lowM, lowS, lowCrt, highM, highS, highCrt, midM, midS, afterLoopM };
   });
 
   assert.equal(crtRes.lowS.crtPreset, 'low');
   assert.equal(crtRes.lowM.renderWidth, 320);
   assert.equal(crtRes.lowM.renderHeight, 180);
-  assert.ok(crtRes.lowNeo.includes('CRT: low'));
+  assert.ok(crtRes.lowCrt.includes('Active CRT preset: low'));
 
   assert.equal(crtRes.highS.crtPreset, 'high');
   assert.equal(crtRes.highM.renderWidth, 640);
   assert.equal(crtRes.highM.renderHeight, 360);
-  assert.ok(crtRes.highNeo.includes('CRT: high'));
+  assert.ok(crtRes.highCrt.includes('Active CRT preset: high'));
 
   assert.equal(crtRes.midS.crtPreset, 'mid');
   assert.equal(crtRes.midM.renderWidth, 480);
@@ -288,7 +289,7 @@ try {
   assert.equal(mobileCv.state.mode, 'CV_VIEW');
   assert.equal(mobileCv.state.cvVisible, true);
   assert.equal(mobileCv.overflowX, false, 'Mobile CV_VIEW must have zero horizontal overflow');
-  assert.equal(mobileCv.iframeSrc, 'https://lindell.me');
+  assert.equal(mobileCv.iframeSrc, 'https://cv.lindell.me');
   assert.ok(
     mobileCv.frameRect &&
       mobileCv.frameRect.left >= 0 &&

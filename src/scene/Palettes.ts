@@ -331,6 +331,28 @@ export class PaletteController {
     return this.transitioning;
   }
 
+  public getCurrentSkyAndLighting(): {
+    skyZenith: THREE.Color;
+    skyMid: THREE.Color;
+    skyHorizon: THREE.Color;
+    fog: THREE.Color;
+    hemiSky: THREE.Color;
+    hemiIntensity: number;
+    keyIntensity: number;
+    rimIntensity: number;
+  } {
+    return {
+      skyZenith: this.currentState.skyZenith,
+      skyMid: this.currentState.skyMid,
+      skyHorizon: this.currentState.skyHorizon,
+      fog: this.currentState.fog,
+      hemiSky: this.currentState.hemiSky,
+      hemiIntensity: this.currentState.hemiIntensity,
+      keyIntensity: this.currentState.keyIntensity,
+      rimIntensity: this.currentState.rimIntensity,
+    };
+  }
+
   public setPalette(name: PaletteName, immediate = false): void {
     this.activeName = name;
     const nextTarget = resolvePalette(PALETTE_SPECS[name]);

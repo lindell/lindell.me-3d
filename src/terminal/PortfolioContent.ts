@@ -18,6 +18,7 @@ export interface SeedFileSpec {
 export const HOME_DIR = '/home/johan';
 
 export const PORTFOLIO_DIRS: readonly string[] = [
+  '/dev',
   '/home',
   HOME_DIR,
   `${HOME_DIR}/projects`,
@@ -52,7 +53,7 @@ export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
       'JOHAN LINDELL — CURRICULUM VITAE',
       'Role: Software Engineer @ Google',
       'Location: Stockholm, Sweden',
-      'Web: https://lindell.me',
+      'CV: https://cv.lindell.me',
       '',
       'EXPERIENCE',
       '* Google — Software Engineer',
@@ -166,6 +167,32 @@ export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
       label: 'Email',
     },
     content: '[InternetShortcut]\nURL=mailto:johan@lindell.me',
+  },
+  {
+    path: '/dev/README',
+    content: [
+      '/dev — LIVE 3D WORLD DEVICES',
+      'Read:  \'cat /dev/sun\'',
+      'Write: echo <val> > /dev/<name>',
+      '',
+      'Try clicking or typing:',
+      "  'echo eclipse > /dev/sun'",
+      "  'echo storm > /dev/waves'",
+      "  'echo #00ffaa > /dev/sky'",
+      "  'echo reset > /dev/sun'",
+    ].join('\n'),
+  },
+  {
+    path: '/dev/sun',
+    content: 'mode=normal\nsize=1.0\nelevation=3.2deg\neclipse=0',
+  },
+  {
+    path: '/dev/waves',
+    content: 'amplitude=1.0\nspeed=1.0\ndirection=forward',
+  },
+  {
+    path: '/dev/sky',
+    content: 'mode=palette\nvalue=vaporwave',
   },
   {
     path: '/tmp/secrets.txt',

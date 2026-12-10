@@ -82,11 +82,16 @@ export function getTerrainHeight(x: number, z: number): number {
  * Computes the vertical wave displacement (meters) at world coordinates (x, z) and time t.
  * Matches the GLSL `terrainWaveHeight` function so grounded props (e.g. palm tree) ride the waves cleanly.
  */
-export function getTerrainWaveHeight(x: number, z: number, elapsedSeconds: number): number {
+export function getTerrainWaveHeight(
+  x: number,
+  z: number,
+  elapsedSeconds: number,
+  waveAmp = 1.0
+): number {
   const r = Math.hypot(x, z);
   const nearMask = smoothstep(1.8, 6.5, r);
   const farBoost = 1.0 + 0.55 * smoothstep(10.0, 34.0, r);
-  const amp = nearMask * farBoost;
+  const amp = nearMask * farBoost * waveAmp;
 
   const w1 = Math.sin(x * 0.22 + z * 0.28 - elapsedSeconds * 0.72) * 0.26;
   const w2 = Math.sin(x * 0.14 - z * 0.21 + elapsedSeconds * 0.52) * 0.16;
@@ -166,7 +171,7 @@ export function createVaporwaveTerrain(): TerrainController {
         '#include <beginnormal_vertex>',
         /* glsl */ `
         #include <beginnormal_vertex>
-        if (uWaveAmp > 0.0001) {
+        if (abs(uWaveAmp) > 0.0001) {
           float invNy = 1.0 / max(objectNormal.y, 0.001);
           float baseSlopeX = -objectNormal.x * invNy;
           float baseSlopeZ = -objectNormal.z * invNy;

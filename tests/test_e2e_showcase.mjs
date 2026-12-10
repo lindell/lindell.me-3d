@@ -105,7 +105,7 @@ try {
   assert.ok(emptyPathChecks.openEmpty.includes('No such file or directory'));
   assert.ok(emptyPathChecks.lsAfter.includes('about.txt'));
 
-  // 3. Real typing of terminal commands (`ls -la`, `cat about.txt`, `cd projects`, `ls`, `grep`, pipes, redirects, mkdir/touch/rm, neofetch, man, Tab, Up)
+  // 3. Real typing of terminal commands (`ls -la`, `cat about.txt`, `cd projects`, `ls`, `grep`, pipes, redirects, mkdir/touch/rm, man, Tab, Up)
   await browser.evaluate(() => window.__ONESHOT__.reset());
   await browser.click(640, 360);
 
@@ -133,7 +133,7 @@ try {
   await browser.pressKey('Enter');
   await typeText(browser, 'man grep');
   await browser.pressKey('Enter');
-  await typeText(browser, 'neo');
+  await typeText(browser, 'who');
   await browser.pressKey('Tab');
   await browser.pressKey('Enter');
   await browser.pressKey('ArrowUp');
@@ -149,8 +149,8 @@ try {
   assert.ok(typedJourney.text.includes('Role: Software Engineer @ Google'));
   assert.ok(typedJourney.text.includes('\nvapor\n'));
   assert.ok(typedJourney.text.includes('GREP(1)'));
-  assert.ok(typedJourney.text.includes('RetroCRT-88'));
-  assert.equal(typedJourney.state.lastCommand, 'neofetch');
+  assert.ok(typedJourney.text.includes('\njohan'));
+  assert.equal(typedJourney.state.lastCommand, 'whoami');
   assert.equal(typedJourney.state.cwd, '/home/johan');
 
   // 4. Action-on-view `cat cv.html` -> 90-deg left pan -> live CV -> Esc / CLOSE · ESC / backdrop return
@@ -176,7 +176,7 @@ try {
   assert.equal(cvState.state.mode, 'CV_VIEW');
   assert.equal(cvState.state.cvVisible, true);
   assert.equal(cvState.frameVisible, 'visible');
-  assert.equal(cvState.iframeSrc, 'https://lindell.me');
+  assert.equal(cvState.iframeSrc, 'https://cv.lindell.me');
   assert.equal(cvState.ariaModal, 'true');
   assert.ok(cvState.metrics.cameraTarget[0] < -2.0);
 

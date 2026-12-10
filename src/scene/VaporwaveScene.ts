@@ -27,12 +27,14 @@ import {
   TerminalClickAction,
 } from '../terminal/ShellCommands';
 import {
+  screenUvToCanvasPoint,
   TERMINAL_CANVAS_H,
   TERMINAL_CANVAS_W,
   TERMINAL_COLS,
   TerminalRenderer,
   VisibleTerminalItem,
 } from '../terminal/TerminalRenderer';
+import { CameraFeedController, CamFilterMode } from '../terminal/CameraFeedController';
 import { InputController } from '../interaction/InputController';
 import { RaycastController } from '../interaction/RaycastController';
 import { TouchOrbitGesture } from '../interaction/TouchOrbitGesture';
@@ -41,6 +43,11 @@ import { prefersReducedMotion } from './motionPreference';
 import { VaporwaveAudio } from '../audio/VaporwaveAudio';
 import { SecretsTrapController, SecretsTrapPhase } from './SecretsTrapController';
 import { SpeakerDialController, SpeakerLedState } from './SpeakerDialController';
+import {
+  isWorldDevicePath,
+  WorldDevicesController,
+  WorldDevicesSnapshot,
+} from './WorldDevices';
 
 export {
   CAMERA_PRESETS,
@@ -69,6 +76,10 @@ export interface SceneStateSnapshot {
   mobileVirtualKeyboardActive: boolean;
   secretsTrapPhase: SecretsTrapPhase;
   secretsTrapTime: number;
+  dev: WorldDevicesSnapshot;
+  cameraAvailable: boolean;
+  camActive: boolean;
+  camFilter: CamFilterMode;
   [key: string]: unknown;
 }
 
@@ -122,8 +133,10 @@ export class VaporwaveScene {
   private readonly paletteController: PaletteController;
   private readonly audio: VaporwaveAudio;
   private readonly secretsTrap: SecretsTrapController;
+  private readonly worldDevices = new WorldDevicesController();
   private readonly virtualFs: VirtualFs;
   private readonly terminalRenderer: TerminalRenderer;
+  private readonly cameraFeed: CameraFeedController;
   private readonly inputController: InputController;
   private readonly envTarget: THREE.WebGLRenderTarget;
   private hemiLight!: THREE.HemisphereLight;
@@ -333,6 +346,9 @@ export class VaporwaveScene {
 
     this.virtualFs = new VirtualFs();
     this.terminalRenderer = new TerminalRenderer();
+    this.cameraFeed = new CameraFeedController(() => {
+      this.stateChangeListener?.();
+    });
     this.terminalRenderer.setOnVisibleItemsChange(() => {
       this.visibleItemsChangeListener?.();
     });
@@ -388,6 +404,9 @@ export class VaporwaveScene {
       onEmptyTab: (reverse: boolean) => {
         return this.emptyTabHandler?.(reverse) ?? false;
       },
+      isCameraAvailable: () => this.cameraFeed.isAvailable(),
+      isInteractiveOverlayActive: () => this.cameraFeed.isActive(),
+      onInteractiveKey: (e: KeyboardEvent) => this.handleCameraFeedKey(e),
       isTouchGestureClaimed: () => this.touchOrbitGesture.isClaimingTouch(),
       isPointerOverScreen: (clientX, clientY) =>
         this.raycastController.isPointOverScreen(clientX, clientY),
@@ -439,6 +458,9 @@ export class VaporwaveScene {
       } else if (mode === 'ORBIT') {
         e.preventDefault();
         this.returnToTerminal();
+      } else if (mode === 'TERMINAL' && this.cameraFeed.isActive()) {
+        e.preventDefault();
+        this.stopCameraFeed(true);
       }
     };
     this.handleContextLostBound = (e: Event) => {
@@ -734,23 +756,42 @@ export class VaporwaveScene {
       });
     }
 
-    // 2. Single Hero Palm on left rolling green-teal ridge
-    const palmMain = palmGltf.scene;
-    palmMain.name = 'VaporwavePalm_Main';
-    const palmMainX = -24.5;
-    const palmMainZ = -46.0;
-    palmMain.position.set(palmMainX, getTerrainHeight(palmMainX, palmMainZ), palmMainZ);
-    palmMain.scale.setScalar(0.6);
-    palmMain.rotation.y = 0.35;
-    palmMain.traverse((obj) => {
+    // 2. Hero Palm & perimeter palms across the rolling horizon hills
+    const palmPlacements: ReadonlyArray<{
+      name: string;
+      x: number;
+      z: number;
+      scale: number;
+      rotationY: number;
+    }> = [
+      { name: 'VaporwavePalm_Main', x: -24.5, z: -46.0, scale: 0.6, rotationY: 0.35 },
+      { name: 'VaporwavePalm_LeftCompanion', x: -19.5, z: -48.5, scale: 0.48, rotationY: 2.35 },
+      { name: 'VaporwavePalm_RightRidge', x: 28.0, z: -45.0, scale: 0.54, rotationY: -1.15 },
+      { name: 'VaporwavePalm_EastHill', x: 37.0, z: -42.0, scale: 0.62, rotationY: 1.55 },
+      { name: 'VaporwavePalm_FarEast', x: 47.0, z: 2.0, scale: 0.56, rotationY: -2.1 },
+      { name: 'VaporwavePalm_WestFlank', x: -44.0, z: -5.0, scale: 0.64, rotationY: 0.95 },
+      { name: 'VaporwavePalm_SouthWest', x: -31.0, z: 34.0, scale: 0.56, rotationY: -0.65 },
+      { name: 'VaporwavePalm_SouthEast', x: 26.0, z: 42.0, scale: 0.5, rotationY: 2.05 },
+    ];
+
+    palmGltf.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
       }
     });
-    this.scene.add(palmMain);
-    this.loadedModels.push(palmMain);
-    this.palmRoots.push(palmMain);
+
+    for (let i = 0; i < palmPlacements.length; i++) {
+      const spec = palmPlacements[i];
+      const palm = i === 0 ? palmGltf.scene : palmGltf.scene.clone(true);
+      palm.name = spec.name;
+      palm.position.set(spec.x, getTerrainHeight(spec.x, spec.z), spec.z);
+      palm.scale.setScalar(spec.scale);
+      palm.rotation.y = spec.rotationY;
+      this.scene.add(palm);
+      this.loadedModels.push(palm);
+      this.palmRoots.push(palm);
+    }
 
     // 3. Single Floating Octahedron Monolith
     const monolithMain = monolithGltf.scene;
@@ -904,6 +945,15 @@ export class VaporwaveScene {
   }
 
   private handleScreenHover(u: number, v: number): boolean {
+    if (this.cameraFeed.isActive()) {
+      const pt = screenUvToCanvasPoint(u, v);
+      const action = this.cameraFeed.hitTestCanvasPoint(pt.x, pt.y, 2);
+      if (this.cameraFeed.setHoveredAction(action)) {
+        this.terminalRenderer.update(this.elapsedSeconds);
+        this.render();
+      }
+      return action !== null;
+    }
     const hit = this.terminalRenderer.hitTestScreenUv(u, v, 0);
     const nextId = hit ? hit.id : null;
     if (this.terminalRenderer.setHoveredItemId(nextId)) {
@@ -914,6 +964,13 @@ export class VaporwaveScene {
   }
 
   private handleScreenHoverLeave(): void {
+    if (this.cameraFeed.isActive()) {
+      if (this.cameraFeed.setHoveredAction(null)) {
+        this.terminalRenderer.update(this.elapsedSeconds);
+        this.render();
+      }
+      return;
+    }
     if (this.terminalRenderer.setHoveredItemId(null)) {
       this.terminalRenderer.renderIfDirty();
       this.render();
@@ -921,6 +978,18 @@ export class VaporwaveScene {
   }
 
   private handleScreenClick(u: number, v: number, isTouch: boolean): void {
+    if (this.cameraFeed.isActive()) {
+      const pt = screenUvToCanvasPoint(u, v);
+      const action = this.cameraFeed.hitTestCanvasPoint(pt.x, pt.y, isTouch ? 6 : 3);
+      if (action === 'cycle_filter') {
+        this.cycleCameraFilter(1);
+      } else if (action === 'snapshot') {
+        this.takeCameraSnapshot();
+      } else if (action === 'exit') {
+        this.stopCameraFeed(true);
+      }
+      return;
+    }
     const hit = this.terminalRenderer.hitTestScreenUv(u, v, isTouch ? 3.5 : 1.0);
     if (hit) {
       this.executeTerminalAction(hit.action, isTouch);
@@ -1055,7 +1124,106 @@ export class VaporwaveScene {
     this.inputController.focus();
   }
 
+  private handleCameraFeedKey(e: KeyboardEvent): boolean {
+    if (!this.cameraFeed.isActive()) return false;
+    const lower = e.key.toLowerCase();
+    if (
+      e.key === 'Escape' ||
+      lower === 'q' ||
+      (e.ctrlKey && !e.metaKey && !e.altKey && lower === 'c')
+    ) {
+      e.preventDefault();
+      this.stopCameraFeed(true);
+      return true;
+    }
+    if (lower === 'f' || e.key === ' ' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      this.cycleCameraFilter(1);
+      return true;
+    }
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      this.cycleCameraFilter(-1);
+      return true;
+    }
+    if (lower === 's') {
+      e.preventDefault();
+      this.takeCameraSnapshot();
+      return true;
+    }
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      return true;
+    }
+    return false;
+  }
+
+  private cycleCameraFilter(step = 1): void {
+    if (!this.cameraFeed.isActive()) return;
+    const next = this.cameraFeed.cycleFilter(step);
+    this.triggerKeyFeedback(false);
+    this.terminalRenderer.update(this.elapsedSeconds);
+    this.terminalOutputListener?.(`Camera filter: ${next}`);
+    this.render();
+    this.stateChangeListener?.();
+  }
+
+  private takeCameraSnapshot(): void {
+    if (!this.cameraFeed.isActive()) return;
+    const ascii = this.cameraFeed.captureAsciiSnapshot();
+    this.virtualFs.writeFile('/home/johan/cam_snap.txt', ascii, false);
+    this.cameraFeed.triggerFlash();
+    this.cameraFeed.showToast('SAVED ~/cam_snap.txt');
+    this.triggerKeyFeedback(false);
+    this.audio.playCmdEnter();
+    this.terminalRenderer.update(this.elapsedSeconds);
+    this.terminalOutputListener?.('Saved webcam ASCII snapshot to ~/cam_snap.txt');
+    this.render();
+  }
+
+  private startCameraFeed(filter?: CamFilterMode): void {
+    void this.cameraFeed.start(filter).then((res) => {
+      if (this.disposed) return;
+      if (res.ok && this.cameraFeed.isActive()) {
+        this.terminalRenderer.setCustomFrameRenderer((ctx, w, h, t) => {
+          this.cameraFeed.renderToCrt(ctx, w, h, t);
+        });
+        this.audio.playCmdEnter();
+        this.terminalOutputListener?.(
+          'Live CRT camera active. Press F for filter, S for snapshot, Q or Escape to exit.'
+        );
+        this.render();
+        this.stateChangeListener?.();
+      } else if (!res.ok && res.error !== 'cancelled') {
+        this.terminalRenderer.appendLines([
+          [{ text: `cam: ${res.error ?? 'unavailable'}`, color: 'error' }],
+        ]);
+        this.terminalRenderer.renderIfDirty();
+        this.audio.playCmdError();
+        this.render();
+        this.stateChangeListener?.();
+      }
+    });
+  }
+
+  private stopCameraFeed(logExit = false): void {
+    const wasActive = this.cameraFeed.stop();
+    this.terminalRenderer.setCustomFrameRenderer(null);
+    if (wasActive && logExit) {
+      this.terminalRenderer.appendLines([[{ text: '[CAM] Feed closed.', color: 'prompt' }]]);
+      this.terminalRenderer.renderIfDirty();
+      this.audio.playCmdEnter();
+      this.terminalOutputListener?.('Camera feed closed.');
+      if (this.cameraRig.getMode() === 'TERMINAL') {
+        this.inputController.focus();
+      }
+    }
+    this.render();
+    this.stateChangeListener?.();
+  }
+
   public openCvView(): void {
+    this.stopCameraFeed(false);
     if (this.floatingProjectsView.isVisible()) {
       this.floatingProjectsView.setVisible(false, false);
     }
@@ -1077,6 +1245,7 @@ export class VaporwaveScene {
 
   public openProjectsView(projectId?: ProjectCardId): void {
     if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') return;
+    this.stopCameraFeed(false);
     if (this.floatingCvView.isVisible()) {
       this.floatingCvView.setVisible(false, false);
     }
@@ -1157,6 +1326,7 @@ export class VaporwaveScene {
   }
 
   public startRebootSwoop(): void {
+    this.stopCameraFeed(false);
     this.floatingCvView.setVisible(false, true);
     this.floatingProjectsView.setVisible(false, true);
     this.inputController.blur();
@@ -1169,6 +1339,7 @@ export class VaporwaveScene {
 
   public startSecretsTrap(): void {
     if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') return;
+    this.stopCameraFeed(false);
     if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === 'BUTTON') {
       document.activeElement.blur();
     }
@@ -1250,7 +1421,24 @@ export class VaporwaveScene {
       }
     } else if (event.type === 'palette' && event.palette && isPaletteName(event.palette)) {
       this.palette = event.palette;
+      this.worldDevices.clearSkyOverride();
       this.paletteController.setPalette(event.palette, false);
+    } else if (event.type === 'dev_write') {
+      this.worldDevices.update(
+        0,
+        this.skySun,
+        this.paletteController,
+        this.scene,
+        this.hemiLight,
+        this.keyLight,
+        this.rimLight
+      );
+    } else if (event.type === 'cam') {
+      if (event.action === 'start') {
+        this.startCameraFeed(event.filter);
+      } else {
+        this.stopCameraFeed(false);
+      }
     } else if (event.type === 'crt' && event.preset) {
       const width = Math.max(1, this.container.clientWidth || window.innerWidth);
       const height = Math.max(1, this.container.clientHeight || window.innerHeight);
@@ -1296,8 +1484,17 @@ export class VaporwaveScene {
         palette: this.palette,
         crtPreset: this.pixelPass.getPreset(),
         audioEnabled: this.audioEnabled,
+        cameraAvailable: this.cameraFeed.isAvailable(),
         columns: TERMINAL_COLS,
         emitEvent: (ev) => this.handleShellEvent(ev),
+        readDevice: (absPath, raw) =>
+          isWorldDevicePath(absPath)
+            ? this.worldDevices.readDevice(absPath, raw, this.palette)
+            : null,
+        writeDevice: (absPath, content) =>
+          isWorldDevicePath(absPath)
+            ? this.worldDevices.writeDevice(absPath, content)
+            : null,
       });
       resultPlainText = result.plainText;
       if (!result.cleared && result.lines.length > 0) {
@@ -1351,8 +1548,20 @@ export class VaporwaveScene {
         : this.keyboardRestY - this.keyboardDipOffset;
     }
 
+    this.worldDevices.update(
+      dt,
+      this.skySun,
+      this.paletteController,
+      this.scene,
+      this.hemiLight,
+      this.keyLight,
+      this.rimLight
+    );
+    const waveAmp = reduced ? 0 : this.worldDevices.getWaveAmplitude();
+    const wavePhase = reduced ? 0 : this.worldDevices.getWavePhase();
+
     this.skySun.update(reduced ? 0 : elapsed);
-    this.terrain.update(reduced ? 0 : elapsed, reduced ? 0 : 1);
+    this.terrain.update(wavePhase, waveAmp);
     this.terminalRenderer.update(elapsed);
     this.speakerDial?.update(dt, reduced ? 0 : elapsed);
 
@@ -1375,7 +1584,9 @@ export class VaporwaveScene {
       palm.rotation.z = reduced ? 0 : Math.sin(animTime * loopOmega + i * 0.9) * 0.055;
       palm.position.y =
         getTerrainHeight(palm.position.x, palm.position.z) +
-        (reduced ? 0 : getTerrainWaveHeight(palm.position.x, palm.position.z, animTime));
+        (reduced
+          ? 0
+          : getTerrainWaveHeight(palm.position.x, palm.position.z, wavePhase, waveAmp));
     }
     for (const entry of this.monolithEntries) {
       entry.root.position.y = reduced
@@ -1522,6 +1733,7 @@ export class VaporwaveScene {
   }
 
   public reset(): void {
+    this.stopCameraFeed(false);
     this.secretsTrap.reset(this.pixelPass);
     this.audio.stopOminousSequence();
     this.audioEnabled = this.audio.setEnabled(false, true);
@@ -1535,6 +1747,7 @@ export class VaporwaveScene {
     }
     this.applySpeakerPlacement();
     this.palette = 'vaporwave';
+    this.worldDevices.reset();
     this.paletteController.setPalette('vaporwave', true);
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
@@ -1577,6 +1790,10 @@ export class VaporwaveScene {
       mobileVirtualKeyboardActive: this.cameraRig.isMobileKeyboardActive(),
       secretsTrapPhase: this.secretsTrap.getPhase(),
       secretsTrapTime: Number(this.secretsTrap.getTime().toFixed(4)),
+      dev: this.worldDevices.getSnapshot(),
+      cameraAvailable: this.cameraFeed.isAvailable(),
+      camActive: this.cameraFeed.isActive(),
+      camFilter: this.cameraFeed.getFilter(),
     };
   }
 
@@ -1711,6 +1928,8 @@ export class VaporwaveScene {
       this.scene.remove(model);
     }
     this.loadedModels.length = 0;
+    this.palmRoots.length = 0;
+    this.monolithEntries.length = 0;
     this.crtHitTargets.length = 0;
     this.keyboardHitTargets.length = 0;
     this.speakerHitTargets.length = 0;
@@ -1723,6 +1942,7 @@ export class VaporwaveScene {
     this.cameraRig.dispose();
     this.secretsTrap.dispose();
     this.inputController.dispose();
+    this.cameraFeed.dispose();
     this.audio.dispose();
     this.skySun.dispose();
     this.terrain.dispose();

@@ -360,7 +360,7 @@ try {
     const b = window.__ONESHOT__;
     b.reset();
     b.runCommand('help');
-    b.runCommand('neofetch');
+    b.runCommand('tree');
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   });
 
@@ -370,7 +370,7 @@ try {
     focused: document.activeElement === document.getElementById('terminal-input'),
   }));
   assert.equal(beforeTouchScroll.scrollOffset, 0, 'Fresh output should start at bottom (scrollOffset 0)');
-  assert.equal(beforeTouchScroll.lastCommand, 'neofetch');
+  assert.equal(beforeTouchScroll.lastCommand, 'tree');
 
   // Drag finger DOWN across CRT screen -> natural scroll reveals older lines above (scrollOffset > 0)
   await dispatchTouchDrag(195, 250, 410, 10, 1);
@@ -387,7 +387,7 @@ try {
   );
   assert.equal(
     afterScrollUp.lastCommand,
-    'neofetch',
+    'tree',
     'Touch scrolling over CRT links must not accidentally trigger a command'
   );
   assert.equal(
@@ -445,7 +445,7 @@ try {
   );
   assert.equal(
     afterRoundTripDrag.lastCommand,
-    'neofetch',
+    'tree',
     'Round-trip touch scroll returning to start point must not click a terminal item'
   );
 

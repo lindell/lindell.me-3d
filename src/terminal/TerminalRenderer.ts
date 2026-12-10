@@ -171,6 +171,9 @@ export class TerminalRenderer {
   private lastElapsedSeconds = 0;
   private lastCursorOn = true;
   private dirty = true;
+  private customFrameRenderer:
+    | ((ctx: CanvasRenderingContext2D, w: number, h: number, elapsedSec: number) => void)
+    | null = null;
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -255,6 +258,7 @@ export class TerminalRenderer {
     this.hoveredItemId = null;
     this.focusedItemId = null;
     this.tabAnchorLineId = null;
+    this.customFrameRenderer = null;
     this.blinkStartSeconds = this.lastElapsedSeconds;
     this.lastCursorOn = true;
     this.dirty = true;
@@ -422,8 +426,36 @@ export class TerminalRenderer {
     }
   }
 
+  public setCustomFrameRenderer(
+    renderer:
+      | ((ctx: CanvasRenderingContext2D, w: number, h: number, elapsedSec: number) => void)
+      | null
+  ): void {
+    this.customFrameRenderer = renderer;
+    if (renderer) {
+      this.hoveredItemId = null;
+      this.focusedItemId = null;
+      if (this.visibleItems.length > 0) {
+        this.visibleItems = [];
+        this.visibleItemsSignature = '';
+        this.onVisibleItemsChange?.();
+      }
+    }
+    this.dirty = true;
+    this.renderIfDirty();
+  }
+
+  public hasCustomFrameRenderer(): boolean {
+    return this.customFrameRenderer !== null;
+  }
+
   public update(elapsedSeconds: number): void {
     this.lastElapsedSeconds = elapsedSeconds;
+    if (this.customFrameRenderer) {
+      this.dirty = true;
+      this.renderIfDirty();
+      return;
+    }
     const phase = Math.max(0, elapsedSeconds - this.blinkStartSeconds) % BLINK_PERIOD;
     const cursorOn = phase < BLINK_HALF_PERIOD;
     if (cursorOn !== this.lastCursorOn) {
@@ -509,6 +541,11 @@ export class TerminalRenderer {
 
   private draw(): void {
     const ctx = this.ctx;
+
+    if (this.customFrameRenderer) {
+      this.customFrameRenderer(ctx, TERMINAL_CANVAS_W, TERMINAL_CANVAS_H, this.lastElapsedSeconds);
+      return;
+    }
 
     ctx.fillStyle = BG_HEX;
     ctx.fillRect(0, 0, TERMINAL_CANVAS_W, TERMINAL_CANVAS_H);

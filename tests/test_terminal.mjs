@@ -124,7 +124,8 @@ try {
     b.setView('terminal');
     out.catAbout = b.runCommand('cat about.txt');
     out.manLs = b.runCommand('man ls');
-    out.neofetch = b.runCommand('neofetch');
+    out.neofetchRemoved = b.runCommand('neofetch');
+    out.manNeofetchRemoved = b.runCommand('man neofetch');
     out.syntaxErr = b.runCommand('echo "unterminated');
     out.pipeErr = b.runCommand('ls |');
 
@@ -196,9 +197,8 @@ try {
 
   assert.ok(fsChecks.out.catAbout.includes('Google') && fsChecks.out.catAbout.includes('Stockholm'));
   assert.ok(fsChecks.out.manLs.includes('Usage: ls'));
-  assert.ok(fsChecks.out.neofetch.includes('RetroCRT-88'));
-  assert.ok(fsChecks.out.neofetch.includes('/________\\'));
-  assert.ok(fsChecks.out.neofetch.includes('     JsBarcode'));
+  assert.ok(fsChecks.out.neofetchRemoved.includes('command not found'));
+  assert.ok(fsChecks.out.manNeofetchRemoved.includes('No manual entry for neofetch'));
   assert.ok(fsChecks.out.syntaxErr.includes('Syntax error'));
   assert.ok(fsChecks.out.pipeErr.includes('Syntax error'));
   assert.ok(fsChecks.out.rmRoot.includes('refusing to remove'), 'rm -rf / must be safely refused');
@@ -231,16 +231,16 @@ try {
   assert.equal(afterEdit.lastCommand, 'echo edited', 'ArrowLeft/Backspace/End editing should produce "echo edited"');
   assert.ok(afterEdit.text.includes('\nedited'), 'Terminal output should include "edited"');
 
-  // Real Tab autocomplete: "neo" + Tab -> "neofetch " + Enter
-  await typeText(browser, 'neo');
+  // Real Tab autocomplete: "who" + Tab -> "whoami " + Enter
+  await typeText(browser, 'who');
   await browser.pressKey('Tab');
   await browser.pressKey('Enter');
   const afterTabCmd = await browser.evaluate(() => ({
     lastCommand: window.__ONESHOT__.getState().lastCommand,
     text: window.__ONESHOT__.getTerminalText(),
   }));
-  assert.equal(afterTabCmd.lastCommand, 'neofetch');
-  assert.ok(afterTabCmd.text.includes('johan@lindell.me'));
+  assert.equal(afterTabCmd.lastCommand, 'whoami');
+  assert.ok(afterTabCmd.text.includes('\njohan'));
 
   // Real Tab path autocomplete: "cat --raw pro" + Tab + "jsb" + Tab + Enter
   await typeText(browser, 'cat --raw pro');
@@ -275,7 +275,7 @@ try {
   await browser.pressKey('ArrowUp');
   await browser.pressKey('Enter');
   const afterHistoryUp = await browser.evaluate(() => window.__ONESHOT__.getState().lastCommand);
-  assert.equal(afterHistoryUp, 'neofetch', 'Three ArrowUp presses should recall neofetch');
+  assert.equal(afterHistoryUp, 'whoami', 'Three ArrowUp presses should recall whoami');
 
   // Real Ctrl+C cancels current input without submitting
   await typeText(browser, 'rm -rf /tmp');
@@ -284,7 +284,7 @@ try {
     lastCommand: window.__ONESHOT__.getState().lastCommand,
     text: window.__ONESHOT__.getTerminalText(),
   }));
-  assert.equal(afterCtrlC.lastCommand, 'neofetch', 'Ctrl+C must not execute typed command');
+  assert.equal(afterCtrlC.lastCommand, 'whoami', 'Ctrl+C must not execute typed command');
   assert.ok(afterCtrlC.text.includes('rm -rf /tmp^C'), 'Ctrl+C should echo ^C');
 
   // Real wheel scrollback & Shift+PageUp/PageDown
@@ -316,7 +316,7 @@ try {
     for (let i = 0; i < 4; i++) {
       b.runCommand('mkdir temp_dir');
       b.runCommand('echo test > temp_dir/a.txt');
-      b.runCommand('neofetch');
+      b.runCommand('help');
       b.runCommand('tree');
       b.reset();
     }

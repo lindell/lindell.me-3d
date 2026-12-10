@@ -15,6 +15,9 @@ export interface InputControllerOptions {
   onPrintCandidates: (lines: StyledLine[]) => void;
   onKeystrokeFeedback: (isSubmit?: boolean) => void;
   onEmptyTab?: (reverse: boolean) => boolean;
+  isCameraAvailable?: () => boolean;
+  isInteractiveOverlayActive?: () => boolean;
+  onInteractiveKey?: (e: KeyboardEvent) => boolean;
   isTouchGestureClaimed?: () => boolean;
   isPointerOverScreen?: (clientX: number, clientY: number) => boolean;
   onWheelZoomOut?: () => void;
@@ -287,6 +290,9 @@ export class InputController {
     this.onWindowKeyDownBound = (e: KeyboardEvent) => {
       if (!this.opts.isTerminalActive()) return;
       if (e.target === this.inputEl) return;
+      if (this.opts.onInteractiveKey?.(e)) {
+        return;
+      }
 
       const active = document.activeElement;
       if (isInteractiveElement(active)) {
@@ -324,6 +330,9 @@ export class InputController {
 
     this.onInputKeyDownBound = (e: KeyboardEvent) => {
       if (!this.opts.isTerminalActive()) return;
+      if (this.opts.onInteractiveKey?.(e)) {
+        return;
+      }
       this.handledKeydownAction = null;
       if (e.key !== 'Unidentified' && e.key !== 'Process') {
         this.mobileSentinelActive = false;
@@ -355,7 +364,7 @@ export class InputController {
     };
 
     this.onInputEventBound = () => {
-      if (!this.opts.isTerminalActive()) {
+      if (!this.opts.isTerminalActive() || this.opts.isInteractiveOverlayActive?.()) {
         this.inputEl.value = '';
         return;
       }
@@ -826,7 +835,11 @@ export class InputController {
     const beforeCursor = this.buffer.slice(0, this.cursorPos);
     const afterCursor = this.buffer.slice(this.cursorPos);
 
-    const lastSep = Math.max(beforeCursor.lastIndexOf(' '), beforeCursor.lastIndexOf('|'));
+    const lastSep = Math.max(
+      beforeCursor.lastIndexOf(' '),
+      beforeCursor.lastIndexOf('|'),
+      beforeCursor.lastIndexOf('>')
+    );
     const tokenStart = lastSep + 1;
     const token = beforeCursor.slice(tokenStart);
     const beforeToken = beforeCursor.slice(0, tokenStart).trimEnd();
@@ -834,7 +847,10 @@ export class InputController {
       (beforeToken === '' || beforeToken.endsWith('|')) && !token.includes('/');
 
     if (isCommandPosition) {
-      const matches = BUILTIN_COMMANDS.filter((cmd) => cmd.startsWith(token)).sort();
+      const cmds = this.opts.isCameraAvailable?.()
+        ? [...BUILTIN_COMMANDS, 'cam']
+        : BUILTIN_COMMANDS;
+      const matches = cmds.filter((cmd) => cmd.startsWith(token)).sort();
       this.applyCompletions(token, tokenStart, afterCursor, matches, true);
       return;
     }
