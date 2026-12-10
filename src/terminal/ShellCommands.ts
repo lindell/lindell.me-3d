@@ -978,7 +978,8 @@ function runNeofetch(ctx: ShellExecutionContext): StageRunOutput {
     [seg('  \\________/   ', artColor), seg('Loc: ', keyColor), seg('Stockholm, SE', valColor)],
     [seg('   _[____]_    ', artColor), seg('Role: ', keyColor), seg('SWE @ Google', valColor)],
     [seg('  /________\\   ', artColor), seg('OSS: ', keyColor), seg('multi-gitter,', valColor)],
-    [seg('               ', artColor), seg('     JsBarcode', valColor)],
+    [seg('               ', artColor), seg('     JsBarcode,', valColor)],
+    [seg('               ', artColor), seg('     and much more', valColor)],
     [seg('               ', artColor), seg('Theme: ', keyColor), seg(ctx.palette, valColor)],
     [seg('               ', artColor), seg('CRT: ', keyColor), seg(ctx.crtPreset, valColor)],
   ];
