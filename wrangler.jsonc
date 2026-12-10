@@ -1,0 +1,13 @@
+{
+  "name": "lindell-me-3d",
+  "compatibility_date": "2026-12-10",
+  "assets": {
+    "directory": "./dist"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
+}
