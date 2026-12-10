@@ -14,5 +14,5 @@
 | Step ID | Title | Gate | Wave 1 | Wave 2 | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `step_01` | Shell Triggers, Lazy-Load Pipeline & Character Peek Controller | No | 2 | 1 | `passed` |
-| `step_02` | Pure Visual Fidelity Gate: Character Peek Composition, Look-Dev & Wave Motion Polish | Yes | 0 | 0 | `pending` |
+| `step_02` | Pure Visual Fidelity Gate: Character Peek Composition, Look-Dev & Wave Motion Polish | Yes | 3 | 2 | `passed` |
 | `step_03` | Comprehensive E2E Test Suite & Edge-Case Hardening | Final | 0 | 0 | `pending` |

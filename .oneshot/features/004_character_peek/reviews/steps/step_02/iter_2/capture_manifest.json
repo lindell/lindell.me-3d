@@ -1,0 +1,131 @@
+{
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "deviceScaleFactor": 1,
+    "mobile": false
+  },
+  "title": "Johan Lindell — lindell.me",
+  "hasBridge": true,
+  "ready": true,
+  "webglInfo": {
+    "hasCanvas": true,
+    "width": 1280,
+    "height": 720,
+    "renderer": null,
+    "contextLost": false,
+    "cssWidth": 1280,
+    "cssHeight": 720
+  },
+  "metrics": {
+    "fps": 56,
+    "drawCalls": 79,
+    "triangles": 57962,
+    "geometries": 58,
+    "textures": 7,
+    "programs": 12,
+    "renderWidth": 480,
+    "renderHeight": 270,
+    "cameraPosition": [
+      0,
+      0.91,
+      1.52
+    ],
+    "cameraTarget": [
+      0,
+      0.822,
+      0
+    ],
+    "loadedAssets": [
+      "retro_workstation",
+      "vaporwave_palm",
+      "floating_monolith",
+      "retro_speaker",
+      "johan_avatar"
+    ],
+    "activeAnimations": [
+      "power_led_pulse",
+      "palm_sway",
+      "monolith_hover",
+      "terrain_checker_wave",
+      "cursor_blink",
+      "camera_rig_swoop",
+      "cv_levitation",
+      "projects_levitation",
+      "speaker_dial_turn"
+    ]
+  },
+  "state": {
+    "mode": "TERMINAL",
+    "palette": "vaporwave",
+    "crtPreset": "mid",
+    "cwd": "/home/johan",
+    "audioEnabled": false,
+    "helpOpen": false,
+    "speakerDialAngleDeg": 145,
+    "speakerLedState": "red",
+    "speakerDialTransitioning": false,
+    "cvVisible": false,
+    "projectsVisible": false,
+    "barcodeClockText": "22:01:56",
+    "lastCommand": "cat about.txt",
+    "terminalScrollOffset": 0,
+    "orbitDragPeek": 0,
+    "mobileVirtualKeyboardActive": false,
+    "secretsTrapPhase": "IDLE",
+    "secretsTrapTime": 0,
+    "characterAvatarLoaded": true,
+    "characterPeekPhase": "IDLE",
+    "characterPeekVisible": false,
+    "characterPeekProgress": 0,
+    "characterPeekScreenBounds": null,
+    "dev": {
+      "sun": {
+        "mode": "normal",
+        "size": 1,
+        "elevation": 3.2,
+        "eclipse": 0
+      },
+      "waves": {
+        "amplitude": 1,
+        "speed": 1,
+        "direction": "forward"
+      },
+      "sky": {
+        "mode": "palette",
+        "value": "palette",
+        "blend": 0
+      }
+    },
+    "cameraAvailable": false,
+    "camActive": false,
+    "camFilter": "vapor"
+  },
+  "views": [
+    "intro_start",
+    "terminal",
+    "cv_view",
+    "orbit"
+  ],
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "consoleMessages": [],
+  "pageErrors": [],
+  "networkFailures": [],
+  "desktopWaveBounds": {
+    "minX": 96.8,
+    "maxX": 526.1,
+    "minY": 34.5,
+    "maxY": 716.4,
+    "width": 429.3,
+    "height": 681.9
+  },
+  "mobileWaveBounds": {
+    "minX": 13.9,
+    "maxX": 355.7,
+    "minY": 12.2,
+    "maxY": 636.2,
+    "width": 341.9,
+    "height": 623.9
+  }
+}

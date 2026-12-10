@@ -85,26 +85,26 @@
     },
     "johan_avatar": {
       "export_path": "public/assets/models/johan_avatar.glb",
-      "glb_bytes": 172564,
+      "glb_bytes": 176852,
       "forward_axis_three": "+Z",
       "bounds_yup": {
         "min": [
-          -0.25464,
+          -0.27226,
           0.0,
-          -0.14
+          -0.182
         ],
         "max": [
-          0.25464,
-          1.44598,
-          0.155
+          0.27226,
+          1.38707,
+          0.207
         ],
         "size": [
-          0.50927,
-          1.44598,
-          0.295
+          0.54452,
+          1.38707,
+          0.389
         ]
       },
-      "total_triangles": 2312,
+      "total_triangles": 2420,
       "named_nodes": [
         "LegsLower",
         "ArmLeftForearm",
@@ -308,7 +308,7 @@
             1.0
           ],
           "baseColor_srgb_hex": "#D49540",
-          "roughnessFactor": 0.24,
+          "roughnessFactor": 0.23,
           "metallicFactor": 0.0,
           "doubleSided": false,
           "alphaMode": "OPAQUE",
@@ -330,7 +330,7 @@
             1.0,
             0.93011,
             0.80695,
-            0.08
+            0.12
           ],
           "baseColor_srgb_hex": "#FFF7E8",
           "roughnessFactor": 0.12,
@@ -402,13 +402,13 @@
         {
           "name": "Mat_Avatar_Beard",
           "baseColorFactor_linear": [
-            0.36625,
-            0.10946,
-            0.02956,
+            0.57758,
+            0.1912,
+            0.05448,
             1.0
           ],
-          "baseColor_srgb_hex": "#A35D30",
-          "roughnessFactor": 0.76,
+          "baseColor_srgb_hex": "#C87942",
+          "roughnessFactor": 0.74,
           "metallicFactor": 0.0,
           "doubleSided": false,
           "alphaMode": "OPAQUE",
@@ -452,13 +452,13 @@
         {
           "name": "Mat_Avatar_Eye",
           "baseColorFactor_linear": [
-            0.01764,
-            0.04231,
-            0.08866,
+            0.0137,
+            0.07036,
+            0.19462,
             1.0
           ],
-          "baseColor_srgb_hex": "#243A54",
-          "roughnessFactor": 0.38,
+          "baseColor_srgb_hex": "#1F4B7A",
+          "roughnessFactor": 0.34,
           "metallicFactor": 0.0,
           "doubleSided": false,
           "alphaMode": "OPAQUE",

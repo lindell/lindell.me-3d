@@ -91,7 +91,7 @@ try {
 
   // 3. Tight closeup on Johan's face, translucent honey-amber glasses, Nordic sweater, and waving hand
   await browser.evaluate(() => {
-    window.__ONESHOT__.setCamera([-0.82, 1.12, 0.78], [-0.82, 1.03, -0.58]);
+    window.__ONESHOT__.setCamera([-0.82, 1.0, 0.66], [-0.82, 0.88, -0.76]);
   });
   await browser.waitFrames(2);
   await browser.screenshot(path.join(outputDir, 'feat_avatar_closeup.png'));

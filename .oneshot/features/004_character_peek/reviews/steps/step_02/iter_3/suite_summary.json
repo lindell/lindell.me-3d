@@ -1,0 +1,251 @@
+{
+  "log_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/004_character_peek/reviews/steps/step_02/iter_3",
+  "all_passed": true,
+  "passed_count": 16,
+  "failed_count": 0,
+  "flagged_logs": [],
+  "tests": [
+    {
+      "target": "MAIN",
+      "log_file": "smoke.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 8,
+      "tail_lines": [
+        "[smoke] Frame stats: mean=130.58 variance=3938.65 is_blank=false",
+        "[smoke] Lifecycle reset GPU check: geometries 34->34, textures 6->6",
+        "SMOKE_PASS: Three.js site booted cleanly with active WebGL2 rendering and zero errors."
+      ]
+    },
+    {
+      "target": "tests/test_accessibility.mjs",
+      "log_file": "test_accessibility.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_ACCESSIBILITY_OK"
+      ]
+    },
+    {
+      "target": "tests/test_boot.mjs",
+      "log_file": "test_boot.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_BOOT_OK {\"drawCalls\":79,\"triangles\":57962,\"geometries\":34,\"textures\":6}"
+      ]
+    },
+    {
+      "target": "tests/test_cam_command.mjs",
+      "log_file": "test_cam_command.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_CAM_COMMAND_OK"
+      ]
+    },
+    {
+      "target": "tests/test_camera_cv.mjs",
+      "log_file": "test_camera_cv.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_CAMERA_CV_OK"
+      ]
+    },
+    {
+      "target": "tests/test_clickable_terminal.mjs",
+      "log_file": "test_clickable_terminal.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_CLICKABLE_TERMINAL_OK {\"aboutPt\":{\"x\":516,\"y\":225},\"kbPoint\":{\"x\":140,\"y\":730},\"mobileAboutPt\":{\"x\":110,\"y\":380}}"
+      ]
+    },
+    {
+      "target": "tests/test_dev_world_devices.mjs",
+      "log_file": "test_dev_world_devices.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_DEV_WORLD_DEVICES_OK"
+      ]
+    },
+    {
+      "target": "tests/test_e2e_showcase.mjs",
+      "log_file": "test_e2e_showcase.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_E2E_SHOWCASE_OK"
+      ]
+    },
+    {
+      "target": "tests/test_feat_001_tmp_secrets_trap.mjs",
+      "log_file": "test_feat_001_tmp_secrets_trap.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_FEAT_001_TMP_SECRETS_TRAP_OK"
+      ]
+    },
+    {
+      "target": "tests/test_feat_002_projects_showcase.mjs",
+      "log_file": "test_feat_002_projects_showcase.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_FEAT_002_PROJECTS_SHOWCASE_OK"
+      ]
+    },
+    {
+      "target": "tests/test_feat_003_speaker_dial.mjs",
+      "log_file": "test_feat_003_speaker_dial.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_FEAT_003_SPEAKER_DIAL_OK {\"desktopSpeakerPt\":{\"x\":990,\"y\":536,\"rawX\":989.7131494307425,\"rawY\":535.9934482804986},\"orbitSpeakerPt\":{\"x\":733,\"y\":390,\"rawX\":732.9625484568691,\"rawY\":389.93924445984436},\"mobileSpeakerPt\":{\"x\":339,\"y\":720,\"rawX\":338.7053673811199,\"rawY\":719.7065339356834},\"mobileSpeakerBox\":{\"width\":69.8,\"height\":148.4},\"geometries\":34,\"textures\":6,\"programs\":9}"
+      ]
+    },
+    {
+      "target": "tests/test_interactions.mjs",
+      "log_file": "test_interactions.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_INTERACTIONS_OK"
+      ]
+    },
+    {
+      "target": "tests/test_mobile_orbit_gestures.mjs",
+      "log_file": "test_mobile_orbit_gestures.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_MOBILE_ORBIT_GESTURES_OK {\"restZ\":2.2159,\"midPeek\":{\"peek\":0.4579,\"deltaZ\":0.237},\"orbitZ\":5.1213}"
+      ]
+    },
+    {
+      "target": "tests/test_step_02.mjs",
+      "log_file": "test_step_02.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_STEP_02_OK"
+      ]
+    },
+    {
+      "target": "tests/test_terminal.mjs",
+      "log_file": "test_terminal.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_TERMINAL_OK"
+      ]
+    },
+    {
+      "target": "tests/test_wheel_zoom_out.mjs",
+      "log_file": "test_wheel_zoom_out.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_WHEEL_ZOOM_OUT_OK {\"terminalZ\":1.52,\"orbitDist1\":4.175,\"orbitDist2\":5.022}"
+      ]
+    }
+  ]
+}

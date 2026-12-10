@@ -1,0 +1,499 @@
+{
+  "file": "/home/lindell/DevZone/lindell_me_3d/public/assets/models/johan_avatar.glb",
+  "glb_bytes": 172340,
+  "gltf_version": 2,
+  "extensions_used": [
+    "KHR_materials_specular"
+  ],
+  "axis_convention": "glTF +Y up (Blender (x, y, z) -> Three.js (x, z, -y); Blender -Y -> Three.js +Z front)",
+  "nodes": [
+    "LegsLower",
+    "ArmLeftForearm",
+    "ArmLeftForearmPivot",
+    "ArmLeftUpper",
+    "ArmLeftPivot",
+    "ArmRightForearm",
+    "ArmRightForearmPivot",
+    "ArmRightUpper",
+    "ArmRightPivot",
+    "GlassesFrame",
+    "GlassesLenses",
+    "HeadMesh",
+    "HeadPivot",
+    "TorsoSweater",
+    "TorsoPivot",
+    "AvatarRoot"
+  ],
+  "camera_count": 0,
+  "light_count": 0,
+  "leaked_studio_nodes": [],
+  "mesh_triangle_counts": {
+    "LegsLower": 452,
+    "ArmLeftForearm": 196,
+    "ArmLeftUpper": 156,
+    "ArmRightForearm": 196,
+    "ArmRightUpper": 156,
+    "GlassesFrame": 252,
+    "GlassesLenses": 12,
+    "HeadMesh": 744,
+    "TorsoSweater": 164
+  },
+  "total_triangles": 2328,
+  "bounds_yup": {
+    "min": [
+      -0.25092,
+      0.0,
+      -0.158
+    ],
+    "max": [
+      0.25092,
+      1.4558,
+      0.174
+    ],
+    "size": [
+      0.50185,
+      1.4558,
+      0.332
+    ]
+  },
+  "mesh_quality": {
+    "audited_triangles": 2328,
+    "degenerate_triangles": 0,
+    "sliver_triangles": 0,
+    "non_manifold_edges": 0,
+    "smooth_shaded_triangles": 0,
+    "is_fully_flat_shaded": true
+  },
+  "materials": [
+    {
+      "name": "Mat_Avatar_Pants",
+      "baseColorFactor_linear": [
+        0.04519,
+        0.04667,
+        0.09531,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#3C3D57",
+      "roughnessFactor": 0.78,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_PantsCuff",
+      "baseColorFactor_linear": [
+        0.07619,
+        0.08022,
+        0.15593,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#4E506E",
+      "roughnessFactor": 0.78,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_Sneaker",
+      "baseColorFactor_linear": [
+        0.86316,
+        0.8388,
+        0.77582,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#EFECE4",
+      "roughnessFactor": 0.68,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_SneakerTrim",
+      "baseColorFactor_linear": [
+        0.62396,
+        0.57758,
+        0.50289,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#CFC8BC",
+      "roughnessFactor": 0.7,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_Sweater",
+      "baseColorFactor_linear": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#FFFFFF",
+      "roughnessFactor": 0.8,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": "tex_johan_sweater",
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_Skin",
+      "baseColorFactor_linear": [
+        0.88792,
+        0.47932,
+        0.32778,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#F2B89B",
+      "roughnessFactor": 0.72,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_SkinShaded",
+      "baseColorFactor_linear": [
+        0.72306,
+        0.35153,
+        0.22323,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#DDA082",
+      "roughnessFactor": 0.74,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_GlassesFrame",
+      "baseColorFactor_linear": [
+        0.71569,
+        0.33716,
+        0.06125,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#DC9D46",
+      "roughnessFactor": 0.24,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_GlassesLens",
+      "baseColorFactor_linear": [
+        1.0,
+        0.93011,
+        0.80695,
+        0.12
+      ],
+      "baseColor_srgb_hex": "#FFF7E8",
+      "roughnessFactor": 0.12,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "BLEND",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_HairTop",
+      "baseColorFactor_linear": [
+        0.55201,
+        0.2705,
+        0.04667,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#C48E3D",
+      "roughnessFactor": 0.74,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_HairBase",
+      "baseColorFactor_linear": [
+        0.2705,
+        0.11444,
+        0.01764,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#8E5F24",
+      "roughnessFactor": 0.76,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_Beard",
+      "baseColorFactor_linear": [
+        0.46208,
+        0.14413,
+        0.03955,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#B56A38",
+      "roughnessFactor": 0.75,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_Brow",
+      "baseColorFactor_linear": [
+        0.38133,
+        0.16827,
+        0.0319,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#A67232",
+      "roughnessFactor": 0.75,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_Eye",
+      "baseColorFactor_linear": [
+        0.0137,
+        0.07036,
+        0.19462,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#1F4B7A",
+      "roughnessFactor": 0.34,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_Teeth",
+      "baseColorFactor_linear": [
+        0.93011,
+        0.89627,
+        0.8388,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#F7F3EC",
+      "roughnessFactor": 0.45,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    },
+    {
+      "name": "Mat_Avatar_MouthInner",
+      "baseColorFactor_linear": [
+        0.39157,
+        0.05781,
+        0.06848,
+        1.0
+      ],
+      "baseColor_srgb_hex": "#A8444A",
+      "roughnessFactor": 0.72,
+      "metallicFactor": 0.0,
+      "doubleSided": false,
+      "alphaMode": "OPAQUE",
+      "emissiveFactor_linear": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissive_srgb_hex": null,
+      "emissiveStrength": 0.0,
+      "baseColorTexture": null,
+      "metallicRoughnessTexture": null,
+      "normalTexture": null,
+      "emissiveTexture": null
+    }
+  ],
+  "images": [
+    {
+      "name": "tex_johan_sweater",
+      "mimeType": "image/png",
+      "embedded": true
+    }
+  ],
+  "animations": [],
+  "warnings": [],
+  "asset_id": "johan_avatar",
+  "forward_axis_three": "+Z",
+  "pivot_nodes_verified": true,
+  "named_nodes": [
+    "LegsLower",
+    "ArmLeftForearm",
+    "ArmLeftForearmPivot",
+    "ArmLeftUpper",
+    "ArmLeftPivot",
+    "ArmRightForearm",
+    "ArmRightForearmPivot",
+    "ArmRightUpper",
+    "ArmRightPivot",
+    "GlassesFrame",
+    "GlassesLenses",
+    "HeadMesh",
+    "HeadPivot",
+    "TorsoSweater",
+    "TorsoPivot",
+    "AvatarRoot"
+  ]
+}

@@ -16,12 +16,14 @@ interface NodeBaseTransform {
   node: THREE.Object3D;
   position: THREE.Vector3;
   rotation: THREE.Euler;
+  scale: THREE.Vector3;
 }
 
 interface CharacterPose {
   posX: number;
   posY: number;
   posZ: number;
+  scale: number;
   rotY: number;
   torsoPosYOffset: number;
   torsoRotZ: number;
@@ -44,9 +46,10 @@ const EASE_BACK_C1 = 1.70158;
 const EASE_BACK_C3 = EASE_BACK_C1 + 1.0;
 
 const DESKTOP_HIDDEN_POSE: CharacterPose = {
-  posX: -0.1,
-  posY: 0.0,
-  posZ: -0.66,
+  posX: -0.08,
+  posY: -0.28,
+  posZ: -0.768,
+  scale: 1.05,
   rotY: 0.0,
   torsoPosYOffset: 0.0,
   torsoRotZ: 0.0,
@@ -61,26 +64,28 @@ const DESKTOP_HIDDEN_POSE: CharacterPose = {
 };
 
 const DESKTOP_PEEK_POSE: CharacterPose = {
-  posX: -0.6,
+  posX: -0.615,
   posY: 0.0,
-  posZ: -0.7,
-  rotY: 0.2,
+  posZ: -0.768,
+  scale: 1.05,
+  rotY: 0.16,
   torsoPosYOffset: 0.0,
-  torsoRotZ: 0.24,
-  headRotZ: 0.06,
-  headRotY: 0.06,
-  armRightRotZ: -1.3,
+  torsoRotZ: 0.22,
+  headRotZ: 0.04,
+  headRotY: 0.04,
+  armRightRotZ: -1.44,
   armRightRotY: 0.12,
-  armRightRotX: -0.1,
-  armRightForearmRotZ: -1.42,
-  armRightForearmRotY: -0.28,
+  armRightRotX: 0.04,
+  armRightForearmRotZ: -1.32,
+  armRightForearmRotY: 0.0,
   armLeftRotZ: 0.12,
 };
 
 const MOBILE_HIDDEN_POSE: CharacterPose = {
-  posX: 0.12,
-  posY: -0.32,
+  posX: 0.05,
+  posY: -0.36,
   posZ: -0.58,
+  scale: 0.85,
   rotY: 0.0,
   torsoPosYOffset: 0.0,
   torsoRotZ: 0.0,
@@ -95,19 +100,20 @@ const MOBILE_HIDDEN_POSE: CharacterPose = {
 };
 
 const MOBILE_PEEK_POSE: CharacterPose = {
-  posX: 0.12,
-  posY: 0.35,
+  posX: 0.05,
+  posY: 0.59,
   posZ: -0.58,
+  scale: 0.85,
   rotY: 0.04,
   torsoPosYOffset: 0.0,
   torsoRotZ: 0.04,
   headRotZ: 0.03,
   headRotY: 0.0,
-  armRightRotZ: -1.25,
-  armRightRotY: 0.1,
-  armRightRotX: -0.1,
-  armRightForearmRotZ: -1.48,
-  armRightForearmRotY: -0.25,
+  armRightRotZ: -1.28,
+  armRightRotY: 0.08,
+  armRightRotX: 0.02,
+  armRightForearmRotZ: -1.36,
+  armRightForearmRotY: 0.04,
   armLeftRotZ: 0.12,
 };
 
@@ -131,6 +137,7 @@ function lerpPose(a: CharacterPose, b: CharacterPose, t: number): CharacterPose 
     posX: THREE.MathUtils.lerp(a.posX, b.posX, t),
     posY: THREE.MathUtils.lerp(a.posY, b.posY, t),
     posZ: THREE.MathUtils.lerp(a.posZ, b.posZ, t),
+    scale: THREE.MathUtils.lerp(a.scale, b.scale, t),
     rotY: THREE.MathUtils.lerp(a.rotY, b.rotY, t),
     torsoPosYOffset: THREE.MathUtils.lerp(a.torsoPosYOffset, b.torsoPosYOffset, t),
     torsoRotZ: THREE.MathUtils.lerp(a.torsoRotZ, b.torsoRotZ, t),
@@ -200,6 +207,7 @@ export class CharacterPeekController {
         node,
         position: node.position.clone(),
         rotation: node.rotation.clone(),
+        scale: node.scale.clone(),
       };
     };
 
@@ -498,7 +506,7 @@ export class CharacterPeekController {
     const peek = this.getPeekPose();
     const env = clamp01(waveTimeSec / WAVE_RAMP_IN_SEC);
     const waveCycle = waveTimeSec * Math.PI * 2.0 * 2.4;
-    const forearmAmp = this.isMobilePortrait ? 0.24 : 0.3;
+    const forearmAmp = this.isMobilePortrait ? 0.34 : 0.42;
 
     const pose: CharacterPose = {
       ...peek,
@@ -518,6 +526,11 @@ export class CharacterPeekController {
         this.avatarRootBase.position.x + pose.posX,
         this.avatarRootBase.position.y + pose.posY,
         this.avatarRootBase.position.z + pose.posZ
+      );
+      this.avatarRootBase.node.scale.set(
+        this.avatarRootBase.scale.x * pose.scale,
+        this.avatarRootBase.scale.y * pose.scale,
+        this.avatarRootBase.scale.z * pose.scale
       );
       this.avatarRootBase.node.rotation.y = this.avatarRootBase.rotation.y + pose.rotY;
     }

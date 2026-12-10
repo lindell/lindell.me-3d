@@ -44,10 +44,10 @@
       "max_w1": 6,
       "max_w2": 6,
       "spec_path": ".oneshot/features/004_character_peek/specs/steps/step_02.md",
-      "status": "pending",
-      "w1_iters": 0,
-      "w2_iters": 0,
-      "global_iters": 0
+      "status": "passed",
+      "w1_iters": 3,
+      "w2_iters": 2,
+      "global_iters": 4
     },
     {
       "id": "step_03",
