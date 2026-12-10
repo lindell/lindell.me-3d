@@ -63,6 +63,7 @@ export interface SceneStateSnapshot {
   projectsVisible: boolean;
   barcodeClockText: string;
   lastCommand: string;
+  terminalScrollOffset: number;
   secretsTrapPhase: SecretsTrapPhase;
   secretsTrapTime: number;
   [key: string]: unknown;
@@ -328,9 +329,12 @@ export class VaporwaveScene {
         this.render();
       },
       onScroll: (deltaLines) => {
-        this.terminalRenderer.scrollLines(deltaLines);
-        this.terminalRenderer.renderIfDirty();
-        this.render();
+        const scrolled = this.terminalRenderer.scrollLines(deltaLines);
+        if (scrolled) {
+          this.terminalRenderer.renderIfDirty();
+          this.render();
+        }
+        return scrolled;
       },
       onPrintCandidates: (lines: StyledLine[]) => {
         this.terminalRenderer.appendLines(lines);
@@ -528,6 +532,7 @@ export class VaporwaveScene {
       metalness: 0.0,
     });
 
+    const kbParent = this.keyboardRoot ?? workstation;
     // Main/nav/numpad keywell recess under rows 2..5 (leaving top-right LED strip unobstructed)
     const mainWell = new THREE.Mesh(new THREE.PlaneGeometry(0.592, 0.12), keywellMat);
     mainWell.name = 'KeywellRecess_Main';
@@ -535,7 +540,7 @@ export class VaporwaveScene {
     mainWell.rotation.x = tiltX;
     mainWell.castShadow = false;
     mainWell.receiveShadow = true;
-    workstation.add(mainWell);
+    kbParent.add(mainWell);
     this.keyboardHitTargets.push(mainWell);
 
     // Back function/number row keywell recess (stops left of the LED block at x = 0.201)
@@ -545,7 +550,7 @@ export class VaporwaveScene {
     backWell.rotation.x = tiltX;
     backWell.castShadow = false;
     backWell.receiveShadow = true;
-    workstation.add(backWell);
+    kbParent.add(backWell);
     this.keyboardHitTargets.push(backWell);
   }
 
@@ -647,7 +652,7 @@ export class VaporwaveScene {
     this.scene.add(workstation);
     this.loadedModels.push(workstation);
 
-    // 1b. Retro Desktop Speaker (pedestal right on desktop; flush atop CRT top-right on portrait mobile)
+    // 1b. Retro Desktop Speaker (pedestal upper-right on desktop; beside compact keyboard on lower shelf on portrait mobile)
     const speakerRoot = speakerGltf.scene;
     speakerRoot.name = 'RetroSpeaker';
     this.speakerRoot = speakerRoot;
@@ -1354,6 +1359,7 @@ export class VaporwaveScene {
     if (this.keyboardRoot) {
       this.keyboardRoot.position.y = this.keyboardRestY;
     }
+    this.applySpeakerPlacement();
     this.palette = 'vaporwave';
     this.paletteController.setPalette('vaporwave', true);
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
@@ -1390,6 +1396,7 @@ export class VaporwaveScene {
       projectsVisible: this.floatingProjectsView.isVisible(),
       barcodeClockText: this.floatingProjectsView.getBarcodeClockText(),
       lastCommand: this.lastCommand,
+      terminalScrollOffset: this.terminalRenderer.getScrollOffset(),
       secretsTrapPhase: this.secretsTrap.getPhase(),
       secretsTrapTime: Number(this.secretsTrap.getTime().toFixed(4)),
     };
@@ -1436,15 +1443,26 @@ export class VaporwaveScene {
   private applySpeakerPlacement(): void {
     if (!this.speakerRoot) return;
     if (this.camera.aspect < 0.85) {
-      // Portrait mobile: seat speaker flush on the flat top-right of the CRT cabinet (y = 1.180)
-      // so the terminal camera stays zoomed in full-width on the CRT screen.
-      this.speakerRoot.position.set(0.245, 1.180, 0.015);
-      this.speakerRoot.rotation.y = -0.08;
-      this.speakerRoot.scale.setScalar(0.86);
+      // Portrait mobile: compact & shift keyboard cleanly to the left of the lower lavender shelf
+      // (keeping the coiled cable embedded at x = -0.182) and seat the 3D speaker flush beside it
+      // on the right side of the same shelf (y = 0.335), while keeping the CRT raised high above.
+      if (this.keyboardRoot) {
+        this.keyboardRoot.position.x = -0.105;
+        this.keyboardRoot.scale.set(0.76, 1, 1);
+        this.keyboardRoot.updateMatrixWorld(true);
+      }
+      this.speakerRoot.position.set(0.255, 0.335, 0.285);
+      this.speakerRoot.rotation.set(0, -0.10, 0);
+      this.speakerRoot.scale.setScalar(0.76);
     } else {
-      // Desktop / landscape: sit on the right side of the lavender pedestal upper deck.
+      // Desktop / landscape: full centered keyboard + speaker on upper-right lavender pedestal deck.
+      if (this.keyboardRoot) {
+        this.keyboardRoot.position.x = 0;
+        this.keyboardRoot.scale.set(1, 1, 1);
+        this.keyboardRoot.updateMatrixWorld(true);
+      }
       this.speakerRoot.position.set(0.540, 0.420, 0.035);
-      this.speakerRoot.rotation.y = -0.14;
+      this.speakerRoot.rotation.set(0, -0.14, 0);
       this.speakerRoot.scale.setScalar(0.94);
     }
     this.speakerRoot.updateMatrixWorld(true);

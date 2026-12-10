@@ -99,7 +99,7 @@
     - Clicking any card or inline pill plays `ui_tick` and opens its corresponding GitHub repository in a new tab (`noopener,noreferrer`) without closing `PROJECTS_VIEW`; pressing `Esc`, clicking `CLOSE · ESC`, or clicking the open vaporwave backdrop glides cleanly back to `TERMINAL` and restores focus to `#terminal-input`.
   - **Look-Around Mode (`ORBIT` mode):**
     - Triggered by running `look`/`orbit` in the terminal (or clicking `look` inside `help`).
-    - Camera smoothly pulls back over `0.85s` to the 3/4 wide establishing orbit view (`pos: [-0.15, 1.18, 4.15]`, `target: [-1.05, 1.06, 0.0]`, `fov: 54`) and enables damped `OrbitControls` so users can inspect the full Blender workstation (including rear CRT vents, coiled cable, stepped lavender pedestal, and plain-backed 3D retro speaker) and rolling checkered world.
+    - Camera smoothly pulls back over `0.85s` to the wide establishing orbit view centered on the workstation (`pos: [0.0, 1.18, 4.15]`, `target: [0.0, 0.72, 0.0]`, `fov: 54`) and enables damped `OrbitControls` pivoting around the computer so users can inspect the full Blender workstation (including rear CRT vents, coiled cable, stepped lavender pedestal, and plain-backed 3D retro speaker) and rolling checkered world.
     - Clicking directly on the CRT monitor or keyboard mesh (raycast hit) or pressing `Esc` glides smoothly back (`0.75s`) into `TERMINAL` mode; clicking the 3D speaker toggles audio cleanly while staying in `ORBIT` mode.
   - **Interactive 3D Retro Speaker Audio Dial (`retro_speaker.glb` + `SpeakerDialController.ts`):**
     - Sits on the right side of the lavender pedestal upper deck at `[0.540, 0.420, 0.035]`, rotated `-8°` (`-0.14 rad`), `scale: 0.94`.
@@ -136,10 +136,10 @@
 - **Camera Behavior & Named Presets:**
   - Workstation sits at world origin `(0, 0, 0)` facing `+Z` (CRT screen center at `(0.0, 1.15, 0.08)`, monitor total height with pedestal `~1.62m`).
   - **`intro_start` (Far Horizon Launch):** `pos: [0.0, 4.6, 38.0]`, `target: [0.0, 1.05, 0.0]`, `fov: 42`
-  - **`terminal` (Default Resting View — ~80% CRT Height):** `pos: [0.0, 0.91, 1.52]`, `target: [0.0, 0.822, 0.0]`, `fov: 42` (on mobile portrait `aspect < 0.85`, e.g., `390x844`, keeps the CRT zoomed in full-width via dynamic `camZ` framing `|x| = 0.37` at `z = 0.13`, `posY = 0.95`, `targetY = 0.75`, `fov = 42` while repositioning `retro_speaker.glb` flush atop the top-right of the CRT casing at `[0.245, 1.180, 0.015]`, `rotation.y = -0.08`, `scale = 0.86`)
+  - **`terminal` (Default Resting View — ~80% CRT Height):** `pos: [0.0, 0.91, 1.52]`, `target: [0.0, 0.822, 0.0]`, `fov: 42` (on mobile portrait `aspect < 0.85`, e.g., `390x844`, keeps the CRT zoomed in full-width and raised into the upper half of the viewport via dynamic `camZ` framing `|x| = 0.37` at `z = 0.13`, `posY = 0.80`, `targetY = 0.52`, `fov = 42`, while compacting & shifting `MechanicalKeyboard` cleanly left `x = -0.105, scaleX = 0.76` and seating `retro_speaker.glb` flush beside it on the right side of the lower lavender pedestal shelf at `[0.255, 0.335, 0.285]`, `rotation.y = -0.10`, `scale = 0.76`)
   - **`cv_view` (90° Left Pan):** `pos: [-0.75, 1.14, 0.45]`, `target: [-2.42, 1.14, -1.37]`, `fov: 36` (on mobile `390x844`, floating CV CSS3D scale adapts cleanly to fit 92% width × 70% height)
   - **`projects_view` (90° Right Pan):** `pos: [0.35, 1.08, 1.12]`, `target: [2.59, 1.11, 0.07]`, `fov: 36` (~65° rightward camera rotation past the CRT and sun; accepted by `setView('projects_view')` while `getViews()` stays `['intro_start', 'terminal', 'cv_view', 'orbit']`; on mobile `390x844`, automatically switches to the responsive `#projects-mobile-layer` scrollable vertical card stack)
-  - **`orbit` (Wide 3/4 Look-Around View):** `pos: [-0.15, 1.18, 4.15]`, `target: [-1.05, 1.06, 0.0]`, `fov: 54`
+  - **`orbit` (Centered Look-Around View):** `pos: [0.0, 1.18, 4.15]`, `target: [0.0, 0.72, 0.0]`, `fov: 54`
 
 ---
 
@@ -194,7 +194,7 @@
   - Root `#ui-overlay` wrapper uses `pointer-events: none`; only `#cv-floating-frame` and active projects cards/pills enable `pointer-events: auto` (plus `#speaker-a11y-toggle` for keyboard/SR access, disabled during `body.is-secrets-trap`).
   - When `CV_VIEW` or `PROJECTS_VIEW` is inactive, their containers set `pointer-events: none`, `aria-hidden="true"`, and `tabindex="-1"` on controls so they never intercept clicks, focus, or orbit drags.
 - **Mobile (`390x844`) Adaptation:**
-  - Camera adapts automatically on portrait aspect (`aspect < 0.85`): `terminal` stays zoomed in full-width on the CRT screen (`fov: 42`, `camZ ≈ 2.22` at `390x844`) for crisp terminal legibility while `retro_speaker.glb` seats flush on the flat top-right of the CRT casing (`[0.245, 1.180, 0.015]`, `scale: 0.86`, ~`67×127px` tap target in the open pink sunset sky, zero clipping).
+  - Camera adapts automatically on portrait aspect (`aspect < 0.85`): `terminal` stays zoomed in full-width and raised into the upper half of the screen (`fov: 42`, `camZ ≈ 2.22`, `posY = 0.80`, `targetY = 0.52` at `390x844`) so the terminal stays visible above the mobile soft keyboard; `MechanicalKeyboard` compacts cleanly to the left (`x = -0.105, scaleX = 0.76`, coiled cable intact) and `retro_speaker.glb` sits flush beside it on the lower lavender shelf (`[0.255, 0.335, 0.285]`, `scale: 0.76`, zero clipping).
   - Tapping clickable terminal items on the CRT executes them without popping up the onscreen keyboard; tapping the 3D `MechanicalKeyboard` or blank CRT focuses the hidden `<input id="terminal-input">` (`font-size: 16px; inputmode="text"`) to bring up the mobile keyboard; tapping the 3D speaker toggles audio without summoning the keyboard.
   - In `CV_VIEW`, the floating CV panel adapts its CSS3D scale/width (`width: min(92vw, 420px); height: 70vh`) so `https://lindell.me` (which is already mobile-responsive!) renders cleanly without horizontal overflow.
 

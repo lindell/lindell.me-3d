@@ -132,7 +132,7 @@ try {
     42,
     390,
     844,
-    [0.245, 1.305, 0.075]
+    [0.255, 0.448, 0.340]
   );
 
   await browser.send('Input.dispatchTouchEvent', {

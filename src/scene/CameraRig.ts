@@ -43,8 +43,8 @@ export const CAMERA_PRESETS: Record<CameraPresetName, CameraPreset> = {
   },
   projects_view: PROJECTS_VIEW_PRESET,
   orbit: {
-    pos: [-0.15, 1.18, 4.15],
-    target: [-1.05, 1.06, 0.0],
+    pos: [0.0, 1.18, 4.15],
+    target: [0.0, 0.72, 0.0],
     fov: 54,
   },
 };
@@ -52,11 +52,11 @@ export const CAMERA_PRESETS: Record<CameraPresetName, CameraPreset> = {
 const MOBILE_TERMINAL_FOV = 42;
 const CRT_FRONT_PLASTIC_Z = 0.13;
 // CRT ScreenSurface ends at |x| = 0.310 (z = 0.085); outer plastic casing ends at |x| = 0.420 (z = 0.122..0.130).
-// Framing |x| = 0.370 at z = 0.130 keeps the CRT screen full-width & legible on portrait mobile while the
-// 3D retro speaker repositions onto the top-right of the CRT casing.
+// Framing |x| = 0.370 at z = 0.130 keeps the CRT screen full-width & raised into the upper half of portrait
+// mobile viewports (clear above the mobile soft keyboard) while keyboard + speaker sit side-by-side below.
 const MOBILE_TARGET_HALF_WIDTH = 0.37;
-const MOBILE_TERMINAL_POS_Y = 0.95;
-const MOBILE_TERMINAL_TARGET_Y = 0.75;
+const MOBILE_TERMINAL_POS_Y = 0.80;
+const MOBILE_TERMINAL_TARGET_Y = 0.52;
 
 const TILT_DAMP_SPEED = 5.5;
 const TERMINAL_TILT_YAW_DEG = 3.2;

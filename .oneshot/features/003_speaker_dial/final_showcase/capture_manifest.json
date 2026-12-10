@@ -39,8 +39,8 @@
     "loadedAssets": [
       "retro_workstation",
       "vaporwave_palm",
-      "retro_speaker",
       "floating_monolith",
+      "retro_speaker",
       "secrets_guardian"
     ],
     "activeAnimations": [
@@ -67,7 +67,7 @@
     "speakerDialTransitioning": false,
     "cvVisible": false,
     "projectsVisible": false,
-    "barcodeClockText": "08:04:24",
+    "barcodeClockText": "09:11:50",
     "lastCommand": "ls",
     "secretsTrapPhase": "IDLE",
     "secretsTrapTime": 0

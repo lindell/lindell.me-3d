@@ -58,11 +58,11 @@ function projectWorldToViewport(camPos, camTarget, fovDeg, width, height, worldP
 }
 
 function speakerLocalToWorld(lx, ly, lz, mobile = false) {
-  const scale = mobile ? 0.86 : 0.94;
-  const yaw = mobile ? -0.08 : -0.14;
-  const originX = mobile ? 0.245 : 0.540;
-  const originY = mobile ? 1.180 : 0.420;
-  const originZ = mobile ? 0.015 : 0.035;
+  const scale = mobile ? 0.76 : 0.94;
+  const yaw = mobile ? -0.10 : -0.14;
+  const originX = mobile ? 0.255 : 0.540;
+  const originY = mobile ? 0.335 : 0.420;
+  const originZ = mobile ? 0.285 : 0.035;
   const sx = lx * scale;
   const sy = ly * scale;
   const sz = lz * scale;
@@ -76,7 +76,7 @@ function speakerLocalToWorld(lx, ly, lz, mobile = false) {
 }
 
 const SPEAKER_CENTER_WORLD = [0.540, 0.555, 0.090];
-const MOBILE_SPEAKER_CENTER_WORLD = [0.245, 1.305, 0.075];
+const MOBILE_SPEAKER_CENTER_WORLD = [0.255, 0.448, 0.340];
 
 const server = await startStaticServer(distDir);
 const browser = await launchBrowser({
