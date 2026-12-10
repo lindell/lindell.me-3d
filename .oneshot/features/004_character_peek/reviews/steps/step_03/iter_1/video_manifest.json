@@ -1,0 +1,35 @@
+{
+  "output_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/004_character_peek/reviews/steps/step_03/iter_1",
+  "clip_count": 1,
+  "clips": [
+    {
+      "video": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/004_character_peek/reviews/steps/step_03/iter_1/character_peek_wave.mp4",
+      "label": "character_peek_wave",
+      "encoded": true,
+      "source_frames": 115,
+      "loop_count": 1,
+      "encoded_frames": 115,
+      "source_fps": 30.0,
+      "playback_speed": 0.852,
+      "realtime_duration_sec": 3.833,
+      "duration_sec": 4.5,
+      "size_bytes": 365720,
+      "sha256": "d98d48a48a0c85441390eb68a92bbd3f9fc38b915a54054113a011ba8b5cedad",
+      "filmstrip": null,
+      "width": 1280,
+      "height": 720,
+      "mean_frame_diff": 0.002509,
+      "max_frame_diff": 0.010757,
+      "min_frame_diff": 0.000807,
+      "static_frame_pairs": 0,
+      "is_frozen": false,
+      "is_blank": false,
+      "loop_seam_diff": null,
+      "loop_seam_ratio": null,
+      "warnings": [],
+      "description": "Idle terminal -> cat about.txt -> 0.42s easeOutBack left-side peek-in -> 2.40s bent-elbow mitten wave -> 0.38s duck-back -> clean idle terminal",
+      "loop": false
+    }
+  ],
+  "warnings": []
+}

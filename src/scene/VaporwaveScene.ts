@@ -1542,6 +1542,7 @@ export class VaporwaveScene {
       this.startSecretsTrap();
     } else if (event.type === 'character_peek') {
       this.triggerCharacterPeek();
+      this.stateChangeListener?.();
       return;
     } else if (event.type === 'open_url') {
       this.triggerExternalOpen(event.url);
