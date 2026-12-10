@@ -1,5 +1,6 @@
 import { BUILTIN_COMMANDS, StyledLine } from '../terminal/ShellCommands';
 import { VirtualFs } from '../terminal/VirtualFs';
+import { prefersReducedMotion } from '../scene/motionPreference';
 
 export interface InputControllerOptions {
   canvasEl: HTMLCanvasElement;
@@ -10,10 +11,21 @@ export interface InputControllerOptions {
   onSubmit: (commandText: string) => void;
   onInterrupt: (buffer: string) => void;
   onClearScreen: () => void;
-  onScroll: (deltaLines: number) => void;
+  onScroll: (deltaLines: number) => boolean | void;
   onPrintCandidates: (lines: StyledLine[]) => void;
   onKeystrokeFeedback: (isSubmit?: boolean) => void;
+  onEmptyTab?: (reverse: boolean) => boolean;
+  isTouchGestureClaimed?: () => boolean;
 }
+
+const MOBILE_SENTINEL = '\u200B';
+const TOUCH_SCROLL_THRESHOLD_PX = 8;
+const TOUCH_SCROLL_PX_PER_LINE = 16;
+const TOUCH_VELOCITY_STALE_MS = 80;
+const TOUCH_MOMENTUM_MIN_VELOCITY_PX_S = 140;
+const TOUCH_MOMENTUM_MAX_VELOCITY_PX_S = 2200;
+const TOUCH_MOMENTUM_STOP_VELOCITY_PX_S = 28;
+const TOUCH_MOMENTUM_DECAY = 7.5;
 
 function longestCommonPrefix(items: string[]): string {
   if (items.length === 0) return '';
@@ -33,9 +45,13 @@ function isInteractiveElement(el: Element | null): boolean {
   return tag === 'BUTTON' || tag === 'A' || tag === 'SELECT' || tag === 'TEXTAREA';
 }
 
+function isTerminalA11yItem(el: Element | null): boolean {
+  return Boolean(el && el.classList.contains('terminal-a11y-item'));
+}
+
 /**
  * Manages hidden accessible `#terminal-input`, line editing, history navigation,
- * Tab autocomplete, Ctrl+C/Ctrl+L shortcuts, wheel scrollback, and tactile feedback.
+ * Tab autocomplete, Ctrl+C/Ctrl+L shortcuts, wheel/touch scrollback, and tactile feedback.
  */
 export class InputController {
   private readonly opts: InputControllerOptions;
@@ -46,19 +62,30 @@ export class InputController {
   private history: string[] = [];
   private historyIndex = -1;
   private draftBuffer = '';
-  private disposed = false;
-
-  private readonly onCanvasClickBound: () => void;
-  private readonly onTouchStartBound: (e: TouchEvent) => void;
-  private readonly onTouchEndBound: (e: TouchEvent) => void;
-  private readonly onWheelBound: (e: WheelEvent) => void;
-  private readonly onWindowKeyDownBound: (e: KeyboardEvent) => void;
-  private readonly onInputKeyDownBound: (e: KeyboardEvent) => void;
-  private readonly onInputEventBound: () => void;
-
+  private mobileSentinelActive = false;
+  private handledKeydownAction: 'backspace' | 'enter' | null = null;
+  private touchActive = false;
+  private touchIdentifier: number | null = null;
+  private touchScrolling = false;
   private touchStartX = 0;
   private touchStartY = 0;
-  private touchTracking = false;
+  private touchLastY = 0;
+  private touchLastTimeMs = 0;
+  private touchScrollAccumPx = 0;
+  private touchVelocityPxPerSec = 0;
+  private momentumVelocityPxPerSec = 0;
+  private momentumRafId: number | null = null;
+  private momentumLastTimeMs = 0;
+  private disposed = false;
+
+  private readonly onWheelBound: (e: WheelEvent) => void;
+  private readonly onTouchStartBound: (e: TouchEvent) => void;
+  private readonly onTouchMoveBound: (e: TouchEvent) => void;
+  private readonly onTouchEndBound: (e: TouchEvent) => void;
+  private readonly onWindowKeyDownBound: (e: KeyboardEvent) => void;
+  private readonly onInputKeyDownBound: (e: KeyboardEvent) => void;
+  private readonly onBeforeInputBound: (e: Event) => void;
+  private readonly onInputEventBound: () => void;
 
   constructor(opts: InputControllerOptions) {
     this.opts = opts;
@@ -75,54 +102,143 @@ export class InputController {
 
     this.inputEl.tabIndex = -1;
     this.inputEl.setAttribute('aria-label', 'Terminal command input');
+    this.inputEl.setAttribute('inputmode', 'text');
+    this.inputEl.setAttribute('enterkeyhint', 'go');
     this.inputEl.setAttribute('autocomplete', 'off');
     this.inputEl.setAttribute('autocapitalize', 'off');
     this.inputEl.setAttribute('autocorrect', 'off');
     this.inputEl.setAttribute('spellcheck', 'false');
     this.inputEl.value = '';
 
-    this.onCanvasClickBound = () => {
-      if (this.opts.isTerminalActive()) {
-        this.focus();
-      }
-    };
-
-    this.onTouchStartBound = (e: TouchEvent) => {
-      if (!this.opts.isTerminalActive() || e.touches.length !== 1) {
-        this.touchTracking = false;
-        return;
-      }
-      this.touchTracking = true;
-      this.touchStartX = e.touches[0].clientX;
-      this.touchStartY = e.touches[0].clientY;
-    };
-
-    this.onTouchEndBound = (e: TouchEvent) => {
-      if (!this.touchTracking || !this.opts.isTerminalActive()) {
-        this.touchTracking = false;
-        return;
-      }
-      this.touchTracking = false;
-      const touch = e.changedTouches[0];
-      if (!touch) return;
-      const dist = Math.hypot(touch.clientX - this.touchStartX, touch.clientY - this.touchStartY);
-      if (dist <= 12) {
-        this.focus();
-      }
-    };
-
     this.onWheelBound = (e: WheelEvent) => {
       if (!this.opts.isTerminalActive()) return;
+      this.stopTouchMomentum();
       e.preventDefault();
       if (Math.abs(e.deltaY) < 0.5) return;
       const lines = e.deltaY < 0 ? 3 : -3;
       this.opts.onScroll(lines);
     };
 
+    this.onTouchStartBound = (e: TouchEvent) => {
+      this.stopTouchMomentum();
+      if (this.disposed || !this.opts.isTerminalActive() || e.touches.length !== 1) {
+        this.resetTouchTracking();
+        return;
+      }
+      const touch = e.touches[0];
+      this.touchActive = true;
+      this.touchIdentifier = touch.identifier;
+      this.touchScrolling = false;
+      this.touchStartX = touch.clientX;
+      this.touchStartY = touch.clientY;
+      this.touchLastY = touch.clientY;
+      this.touchLastTimeMs = performance.now();
+      this.touchScrollAccumPx = 0;
+      this.touchVelocityPxPerSec = 0;
+    };
+
+    this.onTouchMoveBound = (e: TouchEvent) => {
+      if (
+        this.disposed ||
+        !this.touchActive ||
+        !this.opts.isTerminalActive() ||
+        this.opts.isTouchGestureClaimed?.() ||
+        e.touches.length !== 1
+      ) {
+        this.resetTouchTracking();
+        return;
+      }
+
+      const touch = this.findTrackedTouch(e.touches) ?? e.touches[0];
+      const now = performance.now();
+
+      if (!this.touchScrolling) {
+        const dxFromStart = touch.clientX - this.touchStartX;
+        const dyFromStart = touch.clientY - this.touchStartY;
+        if (
+          Math.abs(dyFromStart) < TOUCH_SCROLL_THRESHOLD_PX ||
+          Math.abs(dyFromStart) < Math.abs(dxFromStart)
+        ) {
+          return;
+        }
+        this.touchScrolling = true;
+        this.touchScrollAccumPx = dyFromStart;
+        const dtMs = now - this.touchLastTimeMs;
+        if (dtMs > 0 && dtMs < 150) {
+          this.touchVelocityPxPerSec = (dyFromStart / dtMs) * 1000;
+        }
+        this.touchLastY = touch.clientY;
+        this.touchLastTimeMs = now;
+      } else {
+        const dy = touch.clientY - this.touchLastY;
+        const dtMs = now - this.touchLastTimeMs;
+        this.touchScrollAccumPx += dy;
+        if (dtMs > 0 && dtMs < 150) {
+          const instantVel = (dy / dtMs) * 1000;
+          this.touchVelocityPxPerSec = this.touchVelocityPxPerSec * 0.45 + instantVel * 0.55;
+        } else if (dtMs >= 150) {
+          this.touchVelocityPxPerSec = 0;
+        }
+        this.touchLastY = touch.clientY;
+        this.touchLastTimeMs = now;
+      }
+
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      this.flushTouchScrollPx();
+    };
+
+    this.onTouchEndBound = (e: TouchEvent) => {
+      if (!this.touchActive) return;
+      if (this.touchIdentifier !== null && this.findTrackedTouch(e.touches) !== null) {
+        return;
+      }
+
+      const wasScrolling = this.touchScrolling;
+      const staleMs = performance.now() - this.touchLastTimeMs;
+      const releaseVel =
+        e.type === 'touchend' && staleMs <= TOUCH_VELOCITY_STALE_MS
+          ? this.touchVelocityPxPerSec
+          : 0;
+      this.resetTouchTracking();
+
+      if (
+        wasScrolling &&
+        this.opts.isTerminalActive() &&
+        !prefersReducedMotion() &&
+        Math.abs(releaseVel) >= TOUCH_MOMENTUM_MIN_VELOCITY_PX_S
+      ) {
+        this.startTouchMomentum(releaseVel);
+      }
+    };
+
     this.onWindowKeyDownBound = (e: KeyboardEvent) => {
       if (!this.opts.isTerminalActive()) return;
       if (e.target === this.inputEl) return;
-      if (isInteractiveElement(document.activeElement)) return;
+
+      const active = document.activeElement;
+      if (isInteractiveElement(active)) {
+        // When a tabbable terminal item button is focused, keep Tab/Enter/Space/Escape native,
+        // but allow typing normal characters to jump straight back into the shell prompt.
+        if (
+          isTerminalA11yItem(active) &&
+          e.key.length === 1 &&
+          e.key !== ' ' &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey
+        ) {
+          this.focus();
+          e.preventDefault();
+          this.insertText(e.key);
+        }
+        return;
+      }
+
+      if (e.key === 'Tab' && this.buffer.length === 0) {
+        return;
+      }
 
       // Focus input and handle immediately so the very first keystroke is never lost
       this.focus();
@@ -137,7 +253,34 @@ export class InputController {
 
     this.onInputKeyDownBound = (e: KeyboardEvent) => {
       if (!this.opts.isTerminalActive()) return;
+      this.handledKeydownAction = null;
+      if (e.key !== 'Unidentified' && e.key !== 'Process') {
+        this.mobileSentinelActive = false;
+      }
       this.handleSpecialKey(e);
+    };
+
+    this.onBeforeInputBound = (rawEvent: Event) => {
+      if (!this.opts.isTerminalActive()) return;
+      const e = rawEvent as InputEvent;
+      if (e.inputType === 'deleteContentBackward') {
+        if (this.handledKeydownAction === 'backspace') {
+          this.handledKeydownAction = null;
+          return;
+        }
+        e.preventDefault();
+        this.deleteBackward();
+        this.syncInputSentinel();
+        return;
+      }
+      if (e.inputType === 'insertLineBreak') {
+        if (this.handledKeydownAction === 'enter') {
+          this.handledKeydownAction = null;
+          return;
+        }
+        e.preventDefault();
+        this.submitCurrentBuffer();
+      }
     };
 
     this.onInputEventBound = () => {
@@ -145,20 +288,128 @@ export class InputController {
         this.inputEl.value = '';
         return;
       }
-      const typed = this.inputEl.value;
+      const raw = this.inputEl.value;
+      if (this.mobileSentinelActive) {
+        if (raw === '') {
+          if (this.handledKeydownAction !== 'backspace') {
+            this.deleteBackward();
+          }
+          this.handledKeydownAction = null;
+          this.syncInputSentinel();
+          return;
+        }
+        const typed = raw.replace(/\u200B/g, '');
+        this.syncInputSentinel();
+        if (typed.length > 0) {
+          this.insertText(typed);
+        }
+        return;
+      }
+
       this.inputEl.value = '';
+      const typed = raw.replace(/\u200B/g, '');
       if (typed.length > 0) {
         this.insertText(typed);
       }
     };
 
-    this.opts.canvasEl.addEventListener('click', this.onCanvasClickBound);
-    this.opts.canvasEl.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
-    this.opts.canvasEl.addEventListener('touchend', this.onTouchEndBound, { passive: true });
     this.opts.canvasEl.addEventListener('wheel', this.onWheelBound, { passive: false });
+    this.opts.canvasEl.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
+    this.opts.canvasEl.addEventListener('touchmove', this.onTouchMoveBound, { passive: false });
+    this.opts.canvasEl.addEventListener('touchend', this.onTouchEndBound, { passive: true });
+    this.opts.canvasEl.addEventListener('touchcancel', this.onTouchEndBound, { passive: true });
     window.addEventListener('keydown', this.onWindowKeyDownBound);
     this.inputEl.addEventListener('keydown', this.onInputKeyDownBound);
+    this.inputEl.addEventListener('beforeinput', this.onBeforeInputBound);
     this.inputEl.addEventListener('input', this.onInputEventBound);
+  }
+
+  private findTrackedTouch(touches: TouchList): Touch | null {
+    if (this.touchIdentifier === null) return null;
+    for (let i = 0; i < touches.length; i++) {
+      if (touches[i].identifier === this.touchIdentifier) {
+        return touches[i];
+      }
+    }
+    return null;
+  }
+
+  private resetTouchTracking(): void {
+    this.touchActive = false;
+    this.touchIdentifier = null;
+    this.touchScrolling = false;
+    this.touchScrollAccumPx = 0;
+    this.touchVelocityPxPerSec = 0;
+  }
+
+  private stopTouchMomentum(): void {
+    if (this.momentumRafId !== null) {
+      cancelAnimationFrame(this.momentumRafId);
+      this.momentumRafId = null;
+    }
+    this.momentumVelocityPxPerSec = 0;
+    this.touchScrollAccumPx = 0;
+  }
+
+  private flushTouchScrollPx(): 'none' | 'scrolled' | 'clamped' {
+    const wholeLines = Math.trunc(this.touchScrollAccumPx / TOUCH_SCROLL_PX_PER_LINE);
+    if (wholeLines === 0) return 'none';
+    this.touchScrollAccumPx -= wholeLines * TOUCH_SCROLL_PX_PER_LINE;
+    const changed = this.opts.onScroll(wholeLines);
+    return changed === false ? 'clamped' : 'scrolled';
+  }
+
+  private startTouchMomentum(initialVelocityPxPerSec: number): void {
+    this.stopTouchMomentum();
+    const clampedVel = Math.max(
+      -TOUCH_MOMENTUM_MAX_VELOCITY_PX_S,
+      Math.min(TOUCH_MOMENTUM_MAX_VELOCITY_PX_S, initialVelocityPxPerSec)
+    );
+    this.momentumVelocityPxPerSec = clampedVel;
+    this.momentumLastTimeMs = performance.now();
+
+    const tick = (nowMs: number): void => {
+      this.momentumRafId = null;
+      if (this.disposed || !this.opts.isTerminalActive()) {
+        this.stopTouchMomentum();
+        return;
+      }
+
+      const dt = Math.min(Math.max(0, (nowMs - this.momentumLastTimeMs) / 1000), 0.05);
+      this.momentumLastTimeMs = nowMs;
+
+      if (dt > 0) {
+        this.touchScrollAccumPx += this.momentumVelocityPxPerSec * dt;
+        const flushResult = this.flushTouchScrollPx();
+        if (flushResult === 'clamped') {
+          this.stopTouchMomentum();
+          return;
+        }
+        this.momentumVelocityPxPerSec *= Math.exp(-dt * TOUCH_MOMENTUM_DECAY);
+      }
+
+      if (Math.abs(this.momentumVelocityPxPerSec) < TOUCH_MOMENTUM_STOP_VELOCITY_PX_S) {
+        this.stopTouchMomentum();
+        return;
+      }
+
+      this.momentumRafId = requestAnimationFrame(tick);
+    };
+
+    this.momentumRafId = requestAnimationFrame(tick);
+  }
+
+  private syncInputSentinel(): void {
+    if (this.mobileSentinelActive) {
+      this.inputEl.value = MOBILE_SENTINEL;
+      try {
+        this.inputEl.setSelectionRange(1, 1);
+      } catch {
+        // Ignore unsupported selection range
+      }
+    } else {
+      this.inputEl.value = '';
+    }
   }
 
   public focus(): void {
@@ -167,6 +418,39 @@ export class InputController {
       this.inputEl.focus({ preventScroll: true });
     } catch {
       this.inputEl.focus();
+    }
+  }
+
+  public blur(): void {
+    if (this.disposed) return;
+    if (document.activeElement === this.inputEl) {
+      this.inputEl.blur();
+    }
+  }
+
+  /**
+   * Reliably opens the mobile onscreen keyboard from a user gesture (click/tap).
+   * Blurs first if already focused so iOS Safari and Android Chrome re-show a
+   * previously dismissed or programmatically-focused soft keyboard.
+   */
+  public openOnscreenKeyboard(useMobileSentinel = false): void {
+    if (this.disposed) return;
+    this.mobileSentinelActive = useMobileSentinel;
+    if (document.activeElement === this.inputEl) {
+      this.inputEl.blur();
+    }
+    try {
+      this.inputEl.focus({ preventScroll: true });
+    } catch {
+      this.inputEl.focus();
+    }
+    this.syncInputSentinel();
+    const vk = (navigator as Navigator & { virtualKeyboard?: { show?: () => void } })
+      .virtualKeyboard;
+    try {
+      vk?.show?.();
+    } catch {
+      // Ignore unsupported VirtualKeyboard API
     }
   }
 
@@ -185,16 +469,21 @@ export class InputController {
   }
 
   public reset(): void {
+    this.resetTouchTracking();
+    this.stopTouchMomentum();
     this.buffer = '';
     this.cursorPos = 0;
     this.history = [];
     this.historyIndex = -1;
     this.draftBuffer = '';
+    this.mobileSentinelActive = false;
+    this.handledKeydownAction = null;
     this.inputEl.value = '';
     this.opts.onBufferChange(this.buffer, this.cursorPos);
   }
 
   private setBuffer(nextBuffer: string, nextCursor: number): void {
+    this.stopTouchMomentum();
     this.buffer = nextBuffer;
     this.cursorPos = Math.max(0, Math.min(nextBuffer.length, nextCursor));
     this.opts.onBufferChange(this.buffer, this.cursorPos);
@@ -207,6 +496,28 @@ export class InputController {
     const after = this.buffer.slice(this.cursorPos);
     this.setBuffer(before + clean + after, this.cursorPos + clean.length);
     this.opts.onKeystrokeFeedback();
+  }
+
+  private deleteBackward(): void {
+    if (this.cursorPos > 0) {
+      const next =
+        this.buffer.slice(0, this.cursorPos - 1) + this.buffer.slice(this.cursorPos);
+      this.setBuffer(next, this.cursorPos - 1);
+      this.opts.onKeystrokeFeedback();
+    }
+  }
+
+  private submitCurrentBuffer(): void {
+    this.stopTouchMomentum();
+    const submitted = this.buffer;
+    this.buffer = '';
+    this.cursorPos = 0;
+    this.historyIndex = -1;
+    this.draftBuffer = '';
+    this.syncInputSentinel();
+    this.pushHistory(submitted);
+    this.opts.onSubmit(submitted);
+    this.opts.onKeystrokeFeedback(true);
   }
 
   private handleSpecialKey(e: KeyboardEvent): boolean {
@@ -245,26 +556,15 @@ export class InputController {
     switch (e.key) {
       case 'Enter': {
         e.preventDefault();
-        const submitted = this.buffer;
-        this.buffer = '';
-        this.cursorPos = 0;
-        this.historyIndex = -1;
-        this.draftBuffer = '';
-        this.inputEl.value = '';
-        this.pushHistory(submitted);
-        this.opts.onSubmit(submitted);
-        this.opts.onKeystrokeFeedback(true);
+        this.handledKeydownAction = 'enter';
+        this.submitCurrentBuffer();
         return true;
       }
 
       case 'Backspace': {
         e.preventDefault();
-        if (this.cursorPos > 0) {
-          const next =
-            this.buffer.slice(0, this.cursorPos - 1) + this.buffer.slice(this.cursorPos);
-          this.setBuffer(next, this.cursorPos - 1);
-          this.opts.onKeystrokeFeedback();
-        }
+        this.handledKeydownAction = 'backspace';
+        this.deleteBackward();
         return true;
       }
 
@@ -338,6 +638,13 @@ export class InputController {
       }
 
       case 'Tab': {
+        if (this.buffer.length === 0) {
+          if (this.opts.onEmptyTab?.(e.shiftKey)) {
+            e.preventDefault();
+            return true;
+          }
+          return false;
+        }
         e.preventDefault();
         this.handleTabCompletion();
         this.opts.onKeystrokeFeedback();
@@ -445,12 +752,16 @@ export class InputController {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.opts.canvasEl.removeEventListener('click', this.onCanvasClickBound);
-    this.opts.canvasEl.removeEventListener('touchstart', this.onTouchStartBound);
-    this.opts.canvasEl.removeEventListener('touchend', this.onTouchEndBound);
+    this.resetTouchTracking();
+    this.stopTouchMomentum();
     this.opts.canvasEl.removeEventListener('wheel', this.onWheelBound);
+    this.opts.canvasEl.removeEventListener('touchstart', this.onTouchStartBound);
+    this.opts.canvasEl.removeEventListener('touchmove', this.onTouchMoveBound);
+    this.opts.canvasEl.removeEventListener('touchend', this.onTouchEndBound);
+    this.opts.canvasEl.removeEventListener('touchcancel', this.onTouchEndBound);
     window.removeEventListener('keydown', this.onWindowKeyDownBound);
     this.inputEl.removeEventListener('keydown', this.onInputKeyDownBound);
+    this.inputEl.removeEventListener('beforeinput', this.onBeforeInputBound);
     this.inputEl.removeEventListener('input', this.onInputEventBound);
     if (this.inputEl.parentElement) {
       this.inputEl.parentElement.removeChild(this.inputEl);

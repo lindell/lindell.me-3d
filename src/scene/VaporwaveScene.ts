@@ -35,6 +35,7 @@ import {
 } from '../terminal/TerminalRenderer';
 import { InputController } from '../interaction/InputController';
 import { RaycastController } from '../interaction/RaycastController';
+import { TouchOrbitGesture } from '../interaction/TouchOrbitGesture';
 import { isPaletteName, PaletteController } from './Palettes';
 import { prefersReducedMotion } from './motionPreference';
 import { VaporwaveAudio } from '../audio/VaporwaveAudio';
@@ -64,6 +65,7 @@ export interface SceneStateSnapshot {
   barcodeClockText: string;
   lastCommand: string;
   terminalScrollOffset: number;
+  orbitDragPeek: number;
   secretsTrapPhase: SecretsTrapPhase;
   secretsTrapTime: number;
   [key: string]: unknown;
@@ -111,6 +113,7 @@ export class VaporwaveScene {
   private readonly floatingCvView: FloatingCvView;
   private readonly floatingProjectsView: FloatingProjectsView;
   private readonly raycastController: RaycastController;
+  private readonly touchOrbitGesture: TouchOrbitGesture;
 
   private readonly pixelPass: PixelCrtPass;
   private readonly skySun: SkySunController;
@@ -260,6 +263,29 @@ export class VaporwaveScene {
       onBackgroundClick: (isTouch) => this.handleBackgroundClick(isTouch),
     });
 
+    this.touchOrbitGesture = new TouchOrbitGesture({
+      canvasEl: this.renderer.domElement,
+      isTerminalMode: () =>
+        this.cameraRig.getMode() === 'TERMINAL' && !this.cameraRig.isTransitioning() && !this.disposed,
+      isOrbitMode: () =>
+        this.cameraRig.getMode() === 'ORBIT' && !this.cameraRig.isTransitioning() && !this.disposed,
+      getOrbitDistance: () => this.cameraRig.getOrbitDistance(),
+      onDragPeek: (progress01, yawSign) => {
+        this.cameraRig.setOrbitDragPeek(progress01, yawSign);
+        this.render();
+      },
+      onCancelPeek: () => {
+        this.cameraRig.releaseOrbitDragPeek();
+        this.render();
+      },
+      onSnapToOrbit: (yawSign) => {
+        this.enterOrbitModeFromGesture(yawSign);
+      },
+      onSnapToTerminal: () => {
+        this.returnToTerminal();
+      },
+    });
+
     this.envTarget = this.buildSunsetEnvironment();
     this.scene.environment = this.envTarget.texture;
     this.scene.environmentIntensity = 0.24;
@@ -347,6 +373,7 @@ export class VaporwaveScene {
       onEmptyTab: (reverse: boolean) => {
         return this.emptyTabHandler?.(reverse) ?? false;
       },
+      isTouchGestureClaimed: () => this.touchOrbitGesture.isClaimingTouch(),
     });
 
     this.handleResizeBound = () => this.onResize();
@@ -976,6 +1003,21 @@ export class VaporwaveScene {
     this.stateChangeListener?.();
   }
 
+  private enterOrbitModeFromGesture(yawSign: number): void {
+    if (this.floatingCvView.isVisible()) {
+      this.floatingCvView.setVisible(false, false);
+    }
+    if (this.floatingProjectsView.isVisible()) {
+      this.floatingProjectsView.setVisible(false, false);
+    }
+    this.inputController.blur();
+    this.raycastController.resetCursor();
+    this.cameraRig.transitionToOrbitFromDrag(yawSign, 0.65);
+    this.audio.playCamWhoosh();
+    this.render();
+    this.stateChangeListener?.();
+  }
+
   public returnToTerminal(): void {
     this.raycastController.resetCursor();
     const wasCv = this.cameraRig.getMode() === 'CV_VIEW' || this.floatingCvView.isVisible();
@@ -1019,6 +1061,7 @@ export class VaporwaveScene {
     this.floatingCvView.setVisible(false, true);
     this.floatingProjectsView.setVisible(false, true);
     this.raycastController.resetCursor();
+    this.touchOrbitGesture.reset();
     this.cameraRig.snapToView('terminal');
     this.cameraRig.setSecretsTrapActive(true);
     this.secretsTrap.start();
@@ -1374,6 +1417,7 @@ export class VaporwaveScene {
     this.floatingProjectsView.setVisible(false, true);
     this.floatingProjectsView.resetClock();
     this.raycastController.resetCursor();
+    this.touchOrbitGesture.reset();
     this.cameraRig.snapToView('terminal');
     this.updateAmbient(0);
     this.render();
@@ -1397,6 +1441,7 @@ export class VaporwaveScene {
       barcodeClockText: this.floatingProjectsView.getBarcodeClockText(),
       lastCommand: this.lastCommand,
       terminalScrollOffset: this.terminalRenderer.getScrollOffset(),
+      orbitDragPeek: Number(this.cameraRig.getOrbitDragPeek().toFixed(4)),
       secretsTrapPhase: this.secretsTrap.getPhase(),
       secretsTrapTime: Number(this.secretsTrap.getTime().toFixed(4)),
     };
@@ -1539,6 +1584,7 @@ export class VaporwaveScene {
     this.screenHitTarget = null;
 
     this.raycastController.dispose();
+    this.touchOrbitGesture.dispose();
     this.floatingCvView.dispose();
     this.floatingProjectsView.dispose();
     this.cameraRig.dispose();
