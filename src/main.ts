@@ -16,7 +16,10 @@ function isWebGL2Available(): boolean {
 function showFallback(): void {
   const loading = document.getElementById('loading-overlay');
   const fallback = document.getElementById('webgl-fallback');
-  if (loading) loading.classList.add('is-hidden');
+  if (loading) {
+    loading.classList.add('is-hidden');
+    loading.setAttribute('aria-hidden', 'true');
+  }
   if (fallback) fallback.hidden = false;
 }
 
@@ -28,6 +31,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const loadingOverlay = document.getElementById('loading-overlay');
+  const loadingProgress = document.getElementById('loading-progress');
   const loadingBar = document.getElementById('loading-bar');
 
   let scene: VaporwaveScene;
@@ -44,13 +48,18 @@ async function bootstrap(): Promise<void> {
 
   try {
     await scene.loadAssets((progress01) => {
+      const pct = Math.round(progress01 * 100);
       if (loadingBar) {
-        loadingBar.style.width = `${Math.round(progress01 * 100)}%`;
+        loadingBar.style.width = `${pct}%`;
+      }
+      if (loadingProgress) {
+        loadingProgress.setAttribute('aria-valuenow', String(pct));
       }
     });
     hud.syncFromScene();
     bridge.ready = true;
     loadingOverlay?.classList.add('is-hidden');
+    loadingOverlay?.setAttribute('aria-hidden', 'true');
   } catch (err) {
     console.error('Failed to boot 3D workstation scene:', err);
     hud.dispose();

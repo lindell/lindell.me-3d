@@ -14,9 +14,13 @@ export type SecretsTrapPhase =
 const WARNING_TEXT = 'Are you trying to steal?!';
 const DARKENING_END = 2.4;
 const EYES_WARNING_END = 6.8;
-const MOUTH_SWALLOW_END = 8.4;
-const BLACKOUT_END = 9.4;
-const CHOMP_TIME = 8.2;
+const JAW_OPEN_DURATION = 0.12;
+const LUNGE_DURATION = 0.75;
+const BLACKOUT_RAMP_START = EYES_WARNING_END + 0.65;
+const BLACKOUT_RAMP_DURATION = 0.15;
+const CHOMP_TIME = EYES_WARNING_END + LUNGE_DURATION;
+const MOUTH_SWALLOW_END = 7.75;
+const BLACKOUT_END = 8.75;
 const REBOOT_LIFT_DURATION = 0.45;
 
 const BLINK_TIMES = [3.3, 4.6, 5.8] as const;
@@ -71,7 +75,7 @@ function configureNearestSrgbTexture(tex: THREE.Texture | null): void {
 }
 
 /**
- * Orchestrates the 9.4s `/tmp/secrets.txt` dark-void guardian Easter egg:
+ * Orchestrates the 8.75s `/tmp/secrets.txt` dark-void guardian Easter egg:
  * isolated void stage, 3 eye blinks, pixel-art crimson warning overlay,
  * articulated jaw lunge, blackout, and clean auto-reboot recovery.
  */
@@ -141,7 +145,7 @@ export class SecretsTrapController {
     this.warningCanvasEl = canvas instanceof HTMLCanvasElement ? canvas : null;
     this.warningSrEl = this.warningLayerEl?.querySelector('.sr-only') ?? null;
     if (this.warningSrEl) {
-      this.warningSrEl.textContent = WARNING_TEXT;
+      this.warningSrEl.textContent = '';
     }
   }
 
@@ -404,6 +408,9 @@ export class SecretsTrapController {
       this.lastWarningVisible = visible;
       this.warningLayerEl.classList.toggle('is-visible', visible);
       this.warningLayerEl.setAttribute('aria-hidden', String(!visible));
+      if (this.warningSrEl) {
+        this.warningSrEl.textContent = visible ? WARNING_TEXT : '';
+      }
     }
     const rounded = Number(clamp01(opacity).toFixed(4));
     if (rounded !== this.lastWarningOpacity) {
@@ -570,30 +577,32 @@ export class SecretsTrapController {
         this.onChomp?.();
       }
 
+      const mouthElapsed = t - EYES_WARNING_END;
+      const openU = easeOutCubic(mouthElapsed / JAW_OPEN_DURATION);
+
       let jawOpen = 1.0;
-      if (t < 7.3) {
-        jawOpen = easeOutCubic((t - EYES_WARNING_END) / 0.5);
-      } else if (t >= 8.1) {
-        jawOpen = 1.0 - easeInQuad((t - 8.1) / 0.3);
+      if (mouthElapsed < JAW_OPEN_DURATION) {
+        jawOpen = openU;
+      } else if (t >= BLACKOUT_RAMP_START) {
+        jawOpen = 1.0 - easeInQuad((t - BLACKOUT_RAMP_START) / (MOUTH_SWALLOW_END - BLACKOUT_RAMP_START));
       }
       this.applyJawOpen(jawOpen);
 
-      const openU = easeOutCubic((t - EYES_WARNING_END) / 0.5);
-      const lungeU = clamp01((t - 7.3) / 0.9);
-      const lungeEased = Math.pow(lungeU, 2.4);
+      // Immediately lunge toward the camera as the jaws snap open (zero pause/hesitation)
+      const lungeU = clamp01(mouthElapsed / LUNGE_DURATION);
+      const lungeEased = 0.45 * lungeU + 0.55 * lungeU * lungeU;
 
       const preDist = isMobile ? 3.25 : 2.55;
-      const climaxDist = isMobile ? 2.68 : 1.94;
       const endDist = isMobile ? 0.22 : 0.18;
-      const openDist = THREE.MathUtils.lerp(preDist, climaxDist, openU);
-      const dist = t < 7.3 ? openDist : THREE.MathUtils.lerp(climaxDist, endDist, lungeEased);
+      const dist = THREE.MathUtils.lerp(preDist, endDist, lungeEased);
 
       const baseFov = isMobile ? 62 : 42;
       const maxFov = isMobile ? 78 : 58;
       this.voidCamera.fov = reduced ? baseFov : THREE.MathUtils.lerp(baseFov, maxFov, lungeEased);
 
       const targetCamY = isMobile ? -0.08 : -0.075;
-      const camY = THREE.MathUtils.lerp(0.235, targetCamY, openU);
+      const camYU = easeOutCubic(mouthElapsed / 0.22);
+      const camY = THREE.MathUtils.lerp(0.235, targetCamY, camYU);
       const shakeAmp = reduced ? 0 : 0.015 * lungeEased;
       const shakeX = shakeAmp * Math.sin(t * 53.0);
       const shakeY = shakeAmp * Math.cos(t * 67.0);
@@ -602,7 +611,10 @@ export class SecretsTrapController {
       this.voidCamera.lookAt(0, camY, 0);
       this.voidCamera.updateProjectionMatrix();
 
-      const blackout = t >= 8.1 ? clamp01((t - 8.1) / 0.15) : 0.0;
+      const blackout =
+        t >= BLACKOUT_RAMP_START
+          ? clamp01((t - BLACKOUT_RAMP_START) / BLACKOUT_RAMP_DURATION)
+          : 0.0;
       pixelPass.setDarkness(1.0, blackout);
       return;
     }

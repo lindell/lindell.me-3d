@@ -129,8 +129,11 @@ export class VaporwaveScene {
   private keyLight!: THREE.DirectionalLight;
   private rimLight!: THREE.DirectionalLight;
 
+  private readonly gltfLoader = new GLTFLoader();
   private readonly loadedModels: THREE.Object3D[] = [];
   private readonly loadedAssetNames: string[] = [];
+  private secretsGuardianLoaded = false;
+  private secretsGuardianLoadPromise: Promise<void> | null = null;
   private readonly crtHitTargets: THREE.Object3D[] = [];
   private readonly keyboardHitTargets: THREE.Object3D[] = [];
   private readonly speakerHitTargets: THREE.Object3D[] = [];
@@ -161,6 +164,7 @@ export class VaporwaveScene {
   private lastCommand = 'ls';
   private stateChangeListener: (() => void) | null = null;
   private visibleItemsChangeListener: (() => void) | null = null;
+  private terminalOutputListener: ((text: string) => void) | null = null;
   private emptyTabHandler: ((reverse: boolean) => boolean) | null = null;
 
   private readonly handleResizeBound: () => void;
@@ -186,6 +190,7 @@ export class VaporwaveScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.setAttribute('data-engine', 'three-vaporwave');
+    this.renderer.domElement.setAttribute('aria-hidden', 'true');
 
     container.appendChild(this.renderer.domElement);
 
@@ -200,9 +205,15 @@ export class VaporwaveScene {
       onModeChanged: (nextMode) => {
         if (nextMode === 'TERMINAL') {
           this.raycastController?.resetCursor();
+          this.inputController?.setAriaHidden(false);
           this.inputController?.focus();
-        } else if (nextMode !== 'ORBIT') {
-          this.raycastController?.resetCursor();
+        } else {
+          this.inputController?.setAriaHidden(true);
+          this.inputController?.blur();
+          this.terminalRenderer?.setFocusedItemId(null);
+          if (nextMode !== 'ORBIT') {
+            this.raycastController?.resetCursor();
+          }
         }
         this.stateChangeListener?.();
       },
@@ -344,14 +355,16 @@ export class VaporwaveScene {
         this.executeInteractiveCommand(commandText, false);
       },
       onInterrupt: (buffer) => {
-        this.terminalRenderer.echoCommandLine(this.getPromptPrefix(), `${buffer}^C`);
+        this.terminalRenderer.echoCommandLine(this.getPromptPrefix(), `${buffer}^C`, true);
         this.terminalRenderer.setInputState('', 0);
         this.terminalRenderer.renderIfDirty();
+        this.terminalOutputListener?.('Command cancelled');
         this.render();
       },
       onClearScreen: () => {
         this.terminalRenderer.clearScreen();
         this.terminalRenderer.renderIfDirty();
+        this.terminalOutputListener?.('Terminal cleared');
         this.render();
       },
       onScroll: (deltaLines) => {
@@ -374,6 +387,18 @@ export class VaporwaveScene {
         return this.emptyTabHandler?.(reverse) ?? false;
       },
       isTouchGestureClaimed: () => this.touchOrbitGesture.isClaimingTouch(),
+      isPointerOverScreen: (clientX, clientY) =>
+        this.raycastController.isPointOverScreen(clientX, clientY),
+      onWheelZoomOut: () => {
+        if (
+          this.disposed ||
+          this.cameraRig.getMode() !== 'TERMINAL' ||
+          this.cameraRig.isTransitioning()
+        ) {
+          return;
+        }
+        this.enterOrbitMode();
+      },
     });
 
     this.handleResizeBound = () => this.onResize();
@@ -582,18 +607,18 @@ export class VaporwaveScene {
   }
 
   /**
-   * Loads retro_workstation.glb, vaporwave_palm.glb, and floating_monolith.glb,
-   * then launches the far-horizon 1.35s swoop-in (`INTRO` -> `TERMINAL`).
+   * Loads startup scene models (`retro_workstation.glb`, `vaporwave_palm.glb`,
+   * `floating_monolith.glb`, and `retro_speaker.glb`), then launches the
+   * far-horizon 1.35s swoop-in (`INTRO` -> `TERMINAL`).
+   * `secrets_guardian.glb` is lazy-loaded on demand when the secrets trap triggers.
    */
   public async loadAssets(onProgress?: LoadProgressCallback): Promise<void> {
-    const loader = new GLTFLoader();
     const base = import.meta.env.BASE_URL;
 
     const specs = [
       { id: 'retro_workstation', url: `${base}assets/models/retro_workstation.glb` },
       { id: 'vaporwave_palm', url: `${base}assets/models/vaporwave_palm.glb` },
       { id: 'floating_monolith', url: `${base}assets/models/floating_monolith.glb` },
-      { id: 'secrets_guardian', url: `${base}assets/models/secrets_guardian.glb` },
       { id: 'retro_speaker', url: `${base}assets/models/retro_speaker.glb` },
     ];
 
@@ -603,9 +628,9 @@ export class VaporwaveScene {
       onProgress?.(completed / specs.length);
     };
 
-    const [workstationGltf, palmGltf, monolithGltf, secretsGltf, speakerGltf] = await Promise.all(
+    const [workstationGltf, palmGltf, monolithGltf, speakerGltf] = await Promise.all(
       specs.map(async (spec) => {
-        const gltf = await loader.loadAsync(spec.url);
+        const gltf = await this.gltfLoader.loadAsync(spec.url);
         this.loadedAssetNames.push(spec.id);
         report();
         return gltf;
@@ -751,13 +776,73 @@ export class VaporwaveScene {
     this.loadedModels.push(monolithMain);
     this.monolithEntries.push({ root: monolithMain, baseY: monoY, phase: 0.0 });
 
-    // 4. Isolated Void Guardian for /tmp/secrets.txt trap
-    this.secretsTrap.bindModel(secretsGltf.scene);
-
     this.cameraRig.startIntroSwoop();
     this.updateAmbient(0);
     this.render();
     this.startLoop();
+  }
+
+  private disposeObjectTree(root: THREE.Object3D): void {
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    const disposedMats = new Set<THREE.Material>();
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+        disposedGeos.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (!mat || disposedMats.has(mat)) continue;
+        disposedMats.add(mat);
+        for (const value of Object.values(mat)) {
+          if (value instanceof THREE.Texture) {
+            value.dispose();
+          }
+        }
+        mat.dispose();
+      }
+    });
+  }
+
+  private ensureSecretsGuardianLoaded(): Promise<void> {
+    if (this.secretsGuardianLoaded || this.disposed) {
+      return Promise.resolve();
+    }
+    if (this.secretsGuardianLoadPromise) {
+      return this.secretsGuardianLoadPromise;
+    }
+
+    const url = `${import.meta.env.BASE_URL}assets/models/secrets_guardian.glb`;
+    const promise = this.gltfLoader
+      .loadAsync(url)
+      .then((gltf) => {
+        if (this.disposed) {
+          this.disposeObjectTree(gltf.scene);
+          return;
+        }
+        this.secretsTrap.bindModel(gltf.scene);
+        if (!this.loadedAssetNames.includes('secrets_guardian')) {
+          this.loadedAssetNames.push('secrets_guardian');
+        }
+        this.secretsGuardianLoaded = true;
+        if (this.secretsTrap.isActive()) {
+          this.secretsTrap.update(
+            0,
+            this.camera,
+            this.cameraRig.getPresetForViewport('terminal'),
+            this.pixelPass
+          );
+          this.render();
+        }
+      })
+      .catch((err) => {
+        this.secretsGuardianLoadPromise = null;
+        console.warn('[VaporwaveScene] Failed to lazy-load secrets_guardian.glb:', err);
+      });
+
+    this.secretsGuardianLoadPromise = promise;
+    return promise;
   }
 
   private getPromptPrefix(): string {
@@ -772,12 +857,29 @@ export class VaporwaveScene {
     this.visibleItemsChangeListener = listener;
   }
 
+  public setOnTerminalOutput(listener: ((text: string) => void) | null): void {
+    this.terminalOutputListener = listener;
+  }
+
   public setEmptyTabHandler(handler: ((reverse: boolean) => boolean) | null): void {
     this.emptyTabHandler = handler;
   }
 
   public getVisibleTerminalItems(): readonly VisibleTerminalItem[] {
     return this.terminalRenderer.getVisibleItems();
+  }
+
+  public getTerminalTabAnchorLineId(): number | null {
+    return this.terminalRenderer.getTabAnchorLineId();
+  }
+
+  public isTerminalScrolledBack(): boolean {
+    return this.terminalRenderer.getScrollOffset() > 0;
+  }
+
+  public setSpeakerFocused(focused: boolean): void {
+    this.speakerDial?.setFocused(focused);
+    this.render();
   }
 
   public setFocusedTerminalItem(itemId: string | null): void {
@@ -898,6 +1000,7 @@ export class VaporwaveScene {
       }
     } else if (action.type === 'open_url') {
       this.triggerExternalOpen(action.url);
+      this.terminalRenderer.markCommandAnchorBeforeNextAppend();
       this.terminalRenderer.appendLines([
         [
           { text: '[OPENING] ', color: 'prompt' },
@@ -910,6 +1013,7 @@ export class VaporwaveScene {
       ]);
       this.audio.playCmdEnter();
       this.terminalRenderer.renderIfDirty();
+      this.terminalOutputListener?.(`Opening ${action.label ?? action.url}`);
       this.render();
       window.dispatchEvent(
         new CustomEvent('lindell:shell-event', {
@@ -997,9 +1101,11 @@ export class VaporwaveScene {
     if (this.floatingProjectsView.isVisible()) {
       this.floatingProjectsView.setVisible(false, false);
     }
+    this.inputController.blur();
     this.raycastController.resetCursor();
     this.cameraRig.transitionTo('orbit', 0.85);
     this.audio.playCamWhoosh();
+    this.render();
     this.stateChangeListener?.();
   }
 
@@ -1046,6 +1152,7 @@ export class VaporwaveScene {
   public startRebootSwoop(): void {
     this.floatingCvView.setVisible(false, true);
     this.floatingProjectsView.setVisible(false, true);
+    this.inputController.blur();
     this.raycastController.resetCursor();
     this.cameraRig.startIntroSwoop();
     this.audio.playCamWhoosh();
@@ -1064,6 +1171,7 @@ export class VaporwaveScene {
     this.touchOrbitGesture.reset();
     this.cameraRig.snapToView('terminal');
     this.cameraRig.setSecretsTrapActive(true);
+    void this.ensureSecretsGuardianLoaded();
     this.secretsTrap.start();
     this.audio.startOminousSequence();
     this.stateChangeListener?.();
@@ -1169,7 +1277,7 @@ export class VaporwaveScene {
       this.lastCommand = trimmed;
     }
 
-    this.terminalRenderer.echoCommandLine(promptBefore, rawCommand);
+    this.terminalRenderer.echoCommandLine(promptBefore, rawCommand, trimmed.length > 0);
 
     let resultPlainText = '';
     if (trimmed) {
@@ -1185,6 +1293,11 @@ export class VaporwaveScene {
       resultPlainText = result.plainText;
       if (!result.cleared && result.lines.length > 0) {
         this.terminalRenderer.appendLines(result.lines);
+      }
+      if (result.cleared) {
+        this.terminalOutputListener?.('Terminal cleared');
+      } else if (resultPlainText.trim().length > 0) {
+        this.terminalOutputListener?.(resultPlainText);
       }
       if (result.hadError) {
         this.audio.playCmdError();
@@ -1347,9 +1460,18 @@ export class VaporwaveScene {
   }
 
   public applyCameraPreset(viewName: CameraPresetName): void {
+    if (viewName !== 'cv_view') {
+      this.floatingCvView.setVisible(false, true);
+    }
+    if (viewName !== 'projects_view') {
+      this.floatingProjectsView.setVisible(false, true);
+    }
     this.cameraRig.snapToView(viewName);
-    this.floatingCvView.setVisible(viewName === 'cv_view', true);
-    this.floatingProjectsView.setVisible(viewName === 'projects_view', true);
+    if (viewName === 'cv_view') {
+      this.floatingCvView.setVisible(true, true);
+    } else if (viewName === 'projects_view') {
+      this.floatingProjectsView.setVisible(true, true);
+    }
   }
 
   public setView(name: string): boolean {

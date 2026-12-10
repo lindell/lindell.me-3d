@@ -69,7 +69,10 @@ try {
   );
   assert.ok(guardrails.lsTmp.includes('secrets.txt'), `Expected secrets.txt in ls /tmp, got: ${guardrails.lsTmp}`);
   assert.ok(guardrails.lsCwd.includes('secrets.txt'), `Expected secrets.txt in cd /tmp && ls, got: ${guardrails.lsCwd}`);
-  assert.ok(guardrails.loadedAssets.includes('secrets_guardian'));
+  assert.ok(
+    !guardrails.loadedAssets.includes('secrets_guardian'),
+    'secrets_guardian.glb must be lazy-loaded and NOT fetched on initial boot'
+  );
 
   // 2. Safe inspection (--raw and pipe) must NOT trigger trap
   const safeCheck = await browser.evaluate(() => {
@@ -219,6 +222,17 @@ try {
   assert.ok(afterTrigger.events.some((e) => e.type === 'secrets_trap'));
   assert.ok(afterTrigger.termText.includes('[ACCESSING /tmp/secrets.txt...]'));
 
+  // Wait for lazy-loaded secrets_guardian.glb to finish binding once trap triggers
+  let guardianLoaded = false;
+  for (let i = 0; i < 40; i += 1) {
+    guardianLoaded = await browser.evaluate(() =>
+      window.__ONESHOT__.getMetrics().loadedAssets.includes('secrets_guardian')
+    );
+    if (guardianLoaded) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.equal(guardianLoaded, true, 'secrets_guardian.glb must lazy-load when trap triggers');
+
   // Typing & 3D speaker clicks during SECRETS_TRAP must be locked & re-triggering while active must be a no-op
   await browser.pressKey('l', { holdMs: 10 });
   await browser.pressKey('s', { holdMs: 10 });
@@ -274,7 +288,7 @@ try {
   assert.equal(afterOpenTrigger.state.mode, 'SECRETS_TRAP');
   assert.ok(afterOpenTrigger.events.some((e) => e.type === 'secrets_trap'));
 
-  // 4. Deterministic stepping across the entire 9.4s timeline
+  // 4. Deterministic stepping across the entire 8.75s timeline
   await browser.evaluate(() => {
     window.__ONESHOT__.reset();
     window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
@@ -331,8 +345,8 @@ try {
   const eyeBoxStillBright = await sampleRegionStats(0.32, 0.34, 0.68, 0.54, 24, 14);
   assert.ok(eyeBoxStillBright.amberRedCount >= 8, `Expected eyes still glowing at t=6.55s, got ${JSON.stringify(eyeBoxStillBright)}`);
 
-  // Step to t = 7.45s (+0.90s): MOUTH_SWALLOW climax
-  await browser.evaluate(() => window.__ONESHOT__.step(0.9));
+  // Step to t = 7.20s (+0.65s): MOUTH_SWALLOW climax
+  await browser.evaluate(() => window.__ONESHOT__.step(0.65));
   const mouthState = await browser.evaluate(() => window.__ONESHOT__.getState());
   assert.equal(mouthState.secretsTrapPhase, 'MOUTH_SWALLOW');
   const mouthLowerStats = await sampleRegionStats(0.28, 0.48, 0.72, 0.96, 22, 14);
@@ -341,8 +355,8 @@ try {
     `Expected shadowed teeth & crimson throat pixels in lower viewport, got ${JSON.stringify(mouthLowerStats)}`
   );
 
-  // Step to t = 8.60s (+1.15s): BLACKOUT
-  await browser.evaluate(() => window.__ONESHOT__.step(1.15));
+  // Step to t = 8.00s (+0.80s): BLACKOUT
+  await browser.evaluate(() => window.__ONESHOT__.step(0.8));
   const blackoutState = await browser.evaluate(() => window.__ONESHOT__.getState());
   assert.equal(blackoutState.secretsTrapPhase, 'BLACKOUT');
   const blackoutStats = await sampleRegionStats(0.05, 0.05, 0.95, 0.95, 20, 12);
@@ -351,13 +365,13 @@ try {
     `Expected pure #05020A pitch-black blackout, got ${JSON.stringify(blackoutStats)}`
   );
 
-  // Step to t = 9.50s (+0.90s): auto-reboot triggers INTRO swoop
-  await browser.evaluate(() => window.__ONESHOT__.step(0.9));
+  // Step to t = 8.85s (+0.85s): auto-reboot triggers INTRO swoop
+  await browser.evaluate(() => window.__ONESHOT__.step(0.85));
   const rebootingState = await browser.evaluate(() => window.__ONESHOT__.getState());
   assert.equal(rebootingState.secretsTrapPhase, 'IDLE');
   assert.equal(rebootingState.mode, 'INTRO');
 
-  // Step to t = 10.90s (+1.40s): lands cleanly in TERMINAL
+  // Step to t = 10.25s (+1.40s): lands cleanly in TERMINAL
   await browser.evaluate(() => window.__ONESHOT__.step(1.4));
   await new Promise((r) => setTimeout(r, 650));
   const postReboot = await browser.evaluate(() => ({
@@ -453,8 +467,8 @@ try {
   for (const [stepSec, expectedPhase] of [
     [1.0, 'DARKENING'],
     [3.8, 'EYES_WARNING'],
-    [7.4, 'MOUTH_SWALLOW'],
-    [8.6, 'BLACKOUT'],
+    [7.2, 'MOUTH_SWALLOW'],
+    [8.0, 'BLACKOUT'],
   ]) {
     await browser.evaluate((dt) => {
       window.__ONESHOT__.setDeterministic(true);
@@ -484,7 +498,7 @@ try {
     );
   }
 
-  // 6. prefers-reduced-motion: reduce completes without swoop/shake and snaps cleanly at t >= 9.4s
+  // 6. prefers-reduced-motion: reduce completes without swoop/shake and snaps cleanly at t >= 8.75s
   await browser.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
   });
@@ -492,13 +506,13 @@ try {
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.reset();
     window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
-    window.__ONESHOT__.step(9.5);
+    window.__ONESHOT__.step(8.85);
   });
   const reducedPost = await browser.evaluate(() => window.__ONESHOT__.getState());
   const reducedStats = await sampleRegionStats(0.05, 0.05, 0.95, 0.95, 14, 10);
   assert.equal(reducedPost.secretsTrapPhase, 'IDLE');
   assert.equal(reducedPost.mode, 'TERMINAL', 'Reduced motion should snap straight to TERMINAL without swoop');
-  assert.ok(reducedStats.meanLum > 0.15, 'Reduced motion should snap darkness straight to 0 at t >= 9.4s');
+  assert.ok(reducedStats.meanLum > 0.15, 'Reduced motion should snap darkness straight to 0 at t >= 8.75s');
   await browser.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: '' }],
   });
@@ -530,7 +544,7 @@ try {
     `Mobile warning canvas must fit cleanly inside 390x844, got ${JSON.stringify(mobileEyes.rect)}`
   );
 
-  await browser.evaluate(() => window.__ONESHOT__.step(3.45));
+  await browser.evaluate(() => window.__ONESHOT__.step(3.2));
   const mobileMouth = await browser.evaluate(() => ({
     state: window.__ONESHOT__.getState(),
     overflowX: document.documentElement.scrollWidth > window.innerWidth,

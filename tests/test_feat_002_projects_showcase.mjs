@@ -818,13 +818,23 @@ try {
     state: window.__ONESHOT__.getState(),
     overflowX: document.documentElement.scrollWidth > window.innerWidth,
     mobileHidden: document.getElementById('projects-mobile-layer')?.hidden,
-    desktopDisplay: getComputedStyle(document.getElementById('projects-css3d-layer')).display,
+    css3dDisplay: getComputedStyle(document.getElementById('projects-css3d-layer')).display,
+    mobileInCss3d: Boolean(
+      document.getElementById('projects-css3d-layer')?.contains(
+        document.getElementById('projects-mobile-layer')
+      )
+    ),
+    desktopSlotDisplays: [...document.querySelectorAll('.projects-css3d-slot')].map(
+      (el) => getComputedStyle(el).display
+    ),
     cardCount: document.querySelectorAll('[data-project-card]').length,
   }));
   assert.equal(resizedOpenMobile.state.mode, 'PROJECTS_VIEW');
   assert.equal(resizedOpenMobile.overflowX, false);
   assert.equal(resizedOpenMobile.mobileHidden, false);
-  assert.equal(resizedOpenMobile.desktopDisplay, 'none');
+  assert.notEqual(resizedOpenMobile.css3dDisplay, 'none');
+  assert.equal(resizedOpenMobile.mobileInCss3d, true);
+  assert.ok(resizedOpenMobile.desktopSlotDisplays.every((d) => d === 'none'));
   assert.equal(resizedOpenMobile.cardCount, 4, 'Must not duplicate card DOM nodes across resize');
 
   // Resize Mobile -> Desktop WHILE OPEN
@@ -867,14 +877,15 @@ try {
 
   const mobileState = await browser.evaluate(() => {
     const layer = document.getElementById('projects-mobile-layer');
-    const desktopLayer = document.getElementById('projects-css3d-layer');
+    const css3dLayer = document.getElementById('projects-css3d-layer');
     const cards = [...document.querySelectorAll('#projects-mobile-layer [data-project-card]')];
     const closePill = document.querySelector('#projects-mobile-layer [data-action="close-projects"]');
     const svg = document.querySelector('#projects-mobile-layer .barcode-clock-svg');
     return {
       overflowX: document.documentElement.scrollWidth > window.innerWidth,
       layerHidden: layer?.hidden,
-      desktopDisplay: desktopLayer ? getComputedStyle(desktopLayer).display : null,
+      css3dDisplay: css3dLayer ? getComputedStyle(css3dLayer).display : null,
+      mobileInCss3d: Boolean(css3dLayer && layer && css3dLayer.contains(layer)),
       cardRects: cards.map((c) => {
         const r = c.getBoundingClientRect();
         return {
@@ -899,13 +910,67 @@ try {
 
   assert.equal(mobileState.overflowX, false, 'Mobile PROJECTS_VIEW must have zero horizontal overflow');
   assert.equal(mobileState.layerHidden, false);
-  assert.equal(mobileState.desktopDisplay, 'none');
+  assert.notEqual(mobileState.css3dDisplay, 'none');
+  assert.equal(mobileState.mobileInCss3d, true, 'Mobile projects stack must render inside CSS3D space');
   assert.equal(mobileState.cardRects.length, 4);
   assert.ok(mobileState.svgWidth > 180 && mobileState.svgWidth < 340);
   for (const r of mobileState.cardRects) {
     assert.ok(r.left >= 0 && r.right <= 390 && r.width > 260, `Mobile card bounds invalid: ${JSON.stringify(r)}`);
   }
   assert.ok(mobileState.closeRect && mobileState.closeRect.left >= 0 && mobileState.closeRect.right <= 390);
+
+  // Verify mobile projects physically pan in from the right in 3D space (not fading over center)
+  const mobileSpatialPan = await browser.evaluate(() => {
+    const b = window.__ONESHOT__;
+    const layer = document.getElementById('projects-mobile-layer');
+    const card = document.querySelector('#projects-mobile-layer [data-project-card="jsbarcode"]');
+    b.reset();
+    b.runCommand('projects');
+    b.step(0.2);
+    const earlyOpen = {
+      cardLeft: card.getBoundingClientRect().left,
+      opacity: Number(getComputedStyle(layer).opacity),
+    };
+    b.step(0.32); // t = 0.52s
+    const midOpen = {
+      cardLeft: card.getBoundingClientRect().left,
+      opacity: Number(getComputedStyle(layer).opacity),
+    };
+    b.step(0.38); // t = 0.90s
+    const settled = {
+      cardLeft: card.getBoundingClientRect().left,
+      opacity: Number(getComputedStyle(layer).opacity),
+    };
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    b.step(0.3);
+    const midClose = {
+      cardLeft: card.getBoundingClientRect().left,
+      opacity: Number(getComputedStyle(layer).opacity),
+    };
+    b.step(0.6); // t = 0.90s after close
+    const closed = {
+      hidden: layer.hidden,
+      opacity: Number(getComputedStyle(layer).opacity),
+    };
+    b.setView('projects_view');
+    return { earlyOpen, midOpen, settled, midClose, closed };
+  });
+  assert.ok(
+    mobileSpatialPan.earlyOpen.cardLeft > 390 && mobileSpatialPan.earlyOpen.opacity > 0.95,
+    `Mobile projects should be off-screen to the right and already opaque at t=0.20s: ${JSON.stringify(mobileSpatialPan.earlyOpen)}`
+  );
+  assert.ok(
+    mobileSpatialPan.midOpen.cardLeft > mobileSpatialPan.settled.cardLeft + 80 &&
+      mobileSpatialPan.midOpen.cardLeft < 390,
+    `Mobile projects should glide in from the right mid-pan: ${JSON.stringify(mobileSpatialPan)}`
+  );
+  assert.ok(
+    mobileSpatialPan.midClose.cardLeft > mobileSpatialPan.settled.cardLeft + 80 &&
+      mobileSpatialPan.midClose.opacity > 0.95,
+    `Mobile projects should stay solid while sweeping off to the right on close: ${JSON.stringify(mobileSpatialPan.midClose)}`
+  );
+  assert.equal(mobileSpatialPan.closed.hidden, true);
+  assert.equal(mobileSpatialPan.closed.opacity, 0);
 
   // Scroll to bottom on mobile and tap CLOSE · ESC
   await browser.evaluate(() => {

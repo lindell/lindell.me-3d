@@ -5,6 +5,12 @@ import { prefersReducedMotion } from './motionPreference';
 
 export const LIVE_CV_URL = 'https://lindell.me';
 
+const POINTER_DAMP_SPEED = 6.5;
+const POINTER_SHIFT_X_M = 0.026;
+const POINTER_SHIFT_Y_M = 0.02;
+const POINTER_YAW_DEG = 1.6;
+const POINTER_PITCH_DEG = 1.2;
+
 export interface FloatingCvViewOptions {
   width: number;
   height: number;
@@ -25,6 +31,7 @@ export class FloatingCvView {
   private readonly iframeElement: HTMLIFrameElement;
   private readonly openFullBtn: HTMLButtonElement;
   private readonly closeBtn: HTMLButtonElement;
+  private readonly endFocusSentinel: HTMLSpanElement;
   private readonly cssObject: CSS3DObject;
 
   private readonly anchorPos = new THREE.Vector3(
@@ -34,6 +41,8 @@ export class FloatingCvView {
   );
   private readonly cameraPos = new THREE.Vector3(...CAMERA_PRESETS.cv_view.pos);
   private readonly baseQuat = new THREE.Quaternion();
+  private readonly rightVec = new THREE.Vector3();
+  private readonly upVec = new THREE.Vector3();
   private readonly tiltQuat = new THREE.Quaternion();
   private readonly tiltEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
@@ -41,14 +50,24 @@ export class FloatingCvView {
   private readonly onOpenFull?: () => void;
 
   private visible = false;
+  private iframeLoaded = false;
   private revealProgress = 0;
   private elapsedSeconds = 0;
+  private targetPointerX = 0;
+  private targetPointerY = 0;
+  private pointerX = 0;
+  private pointerY = 0;
   private disposed = false;
 
   private readonly onOpenFullClickBound: (e: MouseEvent) => void;
   private readonly onCloseClickBound: (e: MouseEvent) => void;
   private readonly onFrameClickBound: (e: MouseEvent) => void;
   private readonly onBackdropClickBound: (e: MouseEvent) => void;
+  private readonly onKeyDownTrapBound: (e: KeyboardEvent) => void;
+  private readonly onFocusInBound: (e: FocusEvent) => void;
+  private readonly onSentinelFocusBound: () => void;
+  private readonly onPointerMoveBound: (e: PointerEvent) => void;
+  private readonly onPointerLeaveBound: () => void;
 
   constructor(opts: FloatingCvViewOptions) {
     this.onClose = opts.onClose;
@@ -67,6 +86,7 @@ export class FloatingCvView {
     this.frameElement.setAttribute('role', 'dialog');
     this.frameElement.setAttribute('aria-modal', 'true');
     this.frameElement.setAttribute('aria-label', 'Johan Lindell Live CV');
+    this.frameElement.tabIndex = -1;
 
     const inner = document.createElement('div');
     inner.className = 'cv-inner';
@@ -103,24 +123,34 @@ export class FloatingCvView {
 
     this.iframeElement = document.createElement('iframe');
     this.iframeElement.id = 'cv-iframe';
-    this.iframeElement.src = LIVE_CV_URL;
     this.iframeElement.title = 'Johan Lindell CV';
-    this.iframeElement.loading = 'eager';
+    this.iframeElement.loading = 'lazy';
 
     body.appendChild(this.iframeElement);
     inner.append(header, body);
     this.frameElement.appendChild(inner);
 
+    this.endFocusSentinel = document.createElement('span');
+    this.endFocusSentinel.className = 'sr-only';
+    this.endFocusSentinel.setAttribute('aria-hidden', 'true');
+    this.endFocusSentinel.tabIndex = -1;
+    this.frameElement.appendChild(this.endFocusSentinel);
+
     this.cssScene = new THREE.Scene();
     this.cssObject = new CSS3DObject(this.frameElement);
     this.cssObject.position.copy(this.anchorPos);
     this.cssScene.add(this.cssObject);
+    const cameraMountEl =
+      this.rootElement.firstElementChild?.firstElementChild ?? this.rootElement;
+    cameraMountEl.appendChild(this.frameElement);
 
     // Orient the floating frame to face the cv_view camera
     const helperObj = new THREE.Object3D();
     helperObj.position.copy(this.anchorPos);
     helperObj.lookAt(this.cameraPos);
     this.baseQuat.copy(helperObj.quaternion);
+    this.rightVec.set(1, 0, 0).applyQuaternion(this.baseQuat).normalize();
+    this.upVec.set(0, 1, 0).applyQuaternion(this.baseQuat).normalize();
 
     this.onOpenFullClickBound = (e: MouseEvent) => {
       e.stopPropagation();
@@ -150,10 +180,65 @@ export class FloatingCvView {
       this.onClose();
     };
 
+    this.onKeyDownTrapBound = (e: KeyboardEvent) => {
+      if (this.disposed || !this.visible || e.key !== 'Tab') return;
+      const first = this.openFullBtn;
+      const lastHeaderBtn = this.closeBtn;
+      const active = document.activeElement;
+      const inside = active instanceof Node && this.frameElement.contains(active);
+
+      if (active === this.frameElement || !inside) {
+        if (e.shiftKey) {
+          e.preventDefault();
+          this.focusElement(lastHeaderBtn);
+        } else if (active !== this.frameElement) {
+          e.preventDefault();
+          this.focusElement(first);
+        }
+        return;
+      }
+
+      if (e.shiftKey && active === first) {
+        e.preventDefault();
+        this.focusElement(lastHeaderBtn);
+      }
+    };
+
+    this.onSentinelFocusBound = () => {
+      if (this.disposed || !this.visible) return;
+      this.focusElement(this.openFullBtn);
+    };
+
+    this.onFocusInBound = (e: FocusEvent) => {
+      if (this.disposed || !this.visible) return;
+      const target = e.target;
+      if (target instanceof Node && !this.frameElement.contains(target)) {
+        this.focusElement(this.openFullBtn);
+      }
+    };
+
+    this.onPointerMoveBound = (e: PointerEvent) => {
+      if (this.disposed || e.pointerType === 'touch') return;
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      this.targetPointerX = THREE.MathUtils.clamp((e.clientX / vw) * 2 - 1, -1, 1);
+      this.targetPointerY = THREE.MathUtils.clamp((e.clientY / vh) * 2 - 1, -1, 1);
+    };
+
+    this.onPointerLeaveBound = () => {
+      this.targetPointerX = 0;
+      this.targetPointerY = 0;
+    };
+
     this.openFullBtn.addEventListener('click', this.onOpenFullClickBound);
     this.closeBtn.addEventListener('click', this.onCloseClickBound);
     this.frameElement.addEventListener('click', this.onFrameClickBound);
     this.rootElement.addEventListener('click', this.onBackdropClickBound);
+    this.endFocusSentinel.addEventListener('focus', this.onSentinelFocusBound);
+    window.addEventListener('keydown', this.onKeyDownTrapBound);
+    document.addEventListener('focusin', this.onFocusInBound);
+    window.addEventListener('pointermove', this.onPointerMoveBound, { passive: true });
+    document.addEventListener('mouseleave', this.onPointerLeaveBound);
 
     this.applyResponsiveScale(opts.width, opts.height);
     this.syncVisibilityDom();
@@ -164,14 +249,50 @@ export class FloatingCvView {
     return this.visible;
   }
 
+  public resetPointerOffset(): void {
+    this.targetPointerX = 0;
+    this.targetPointerY = 0;
+    this.pointerX = 0;
+    this.pointerY = 0;
+    this.updateTransform();
+  }
+
+  private focusElement(el: HTMLElement): void {
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      el.focus();
+    }
+  }
+
   public setVisible(nextVisible: boolean, immediate = false): void {
     if (this.disposed) return;
+    const wasVisible = this.visible;
+    if (nextVisible && !this.iframeLoaded) {
+      this.iframeLoaded = true;
+      this.iframeElement.src = LIVE_CV_URL;
+    }
     this.visible = nextVisible;
+    if (!nextVisible) {
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLElement && this.rootElement.contains(activeEl)) {
+        activeEl.blur();
+      }
+    }
     if (immediate || prefersReducedMotion()) {
       this.revealProgress = nextVisible ? 1 : 0;
+      if (!nextVisible) {
+        this.targetPointerX = 0;
+        this.targetPointerY = 0;
+        this.pointerX = 0;
+        this.pointerY = 0;
+      }
     }
     this.syncVisibilityDom();
     this.updateTransform();
+    if (nextVisible && !wasVisible) {
+      this.focusElement(this.frameElement);
+    }
   }
 
   private syncVisibilityDom(): void {
@@ -180,8 +301,14 @@ export class FloatingCvView {
     this.rootElement.setAttribute('aria-hidden', String(!this.visible));
     this.frameElement.style.visibility = active ? 'visible' : 'hidden';
     this.frameElement.style.pointerEvents = this.visible ? 'auto' : 'none';
-    this.frameElement.setAttribute('aria-hidden', String(!active));
+    this.frameElement.setAttribute('aria-hidden', String(!this.visible));
     this.frameElement.style.opacity = this.revealProgress.toFixed(3);
+
+    const interactiveTab = this.visible ? 0 : -1;
+    this.openFullBtn.tabIndex = interactiveTab;
+    this.closeBtn.tabIndex = interactiveTab;
+    this.iframeElement.tabIndex = interactiveTab;
+    this.endFocusSentinel.tabIndex = interactiveTab;
   }
 
   private applyResponsiveScale(viewportWidth: number, viewportHeight: number): void {
@@ -210,9 +337,17 @@ export class FloatingCvView {
     const target = this.visible ? 1 : 0;
     if (prefersReducedMotion()) {
       this.revealProgress = target;
+      this.pointerX = 0;
+      this.pointerY = 0;
     } else {
       const speed = this.visible ? 3.2 : 4.5;
       if (dtSeconds > 0) {
+        const pointerGoalX = this.visible ? this.targetPointerX : 0;
+        const pointerGoalY = this.visible ? this.targetPointerY : 0;
+        const alpha = 1 - Math.exp(-dtSeconds * POINTER_DAMP_SPEED);
+        this.pointerX += (pointerGoalX - this.pointerX) * alpha;
+        this.pointerY += (pointerGoalY - this.pointerY) * alpha;
+
         if (this.revealProgress < target) {
           this.revealProgress = Math.min(1, this.revealProgress + dtSeconds * speed);
         } else if (this.revealProgress > target) {
@@ -230,19 +365,22 @@ export class FloatingCvView {
     const loopOmega = (2 * Math.PI) / 3.0;
     const bobY = reduced ? 0 : Math.sin(this.elapsedSeconds * loopOmega) * 0.025;
     const riseOffset = reduced ? 0 : (1 - this.revealProgress) * -0.1;
+    const parallaxX = reduced ? 0 : -this.pointerX * POINTER_SHIFT_X_M;
+    const parallaxY = reduced ? 0 : this.pointerY * POINTER_SHIFT_Y_M;
 
-    this.cssObject.position.set(
-      this.anchorPos.x,
-      this.anchorPos.y + bobY + riseOffset,
-      this.anchorPos.z
-    );
+    this.cssObject.position
+      .copy(this.anchorPos)
+      .addScaledVector(this.rightVec, parallaxX)
+      .addScaledVector(this.upVec, bobY + riseOffset + parallaxY);
 
-    // Subtle floating perspective tilt matching concepts/cv_floating_view.png + gentle breathing oscillation
+    // Subtle floating perspective tilt matching concepts/cv_floating_view.png + gentle breathing & mouse parallax
     const yawTilt = THREE.MathUtils.degToRad(
-      reduced ? 2.2 : 2.2 + Math.sin(this.elapsedSeconds * loopOmega * 0.5) * 0.4
+      (reduced ? 2.2 : 2.2 + Math.sin(this.elapsedSeconds * loopOmega * 0.5) * 0.4) +
+        (reduced ? 0 : this.pointerX * POINTER_YAW_DEG)
     );
     const pitchTilt = THREE.MathUtils.degToRad(
-      reduced ? -0.45 : -0.45 + Math.cos(this.elapsedSeconds * loopOmega * 0.5) * 0.3
+      (reduced ? -0.45 : -0.45 + Math.cos(this.elapsedSeconds * loopOmega * 0.5) * 0.3) +
+        (reduced ? 0 : this.pointerY * POINTER_PITCH_DEG)
     );
     const rollTilt = THREE.MathUtils.degToRad(
       reduced ? 0.35 : 0.35 + Math.sin(this.elapsedSeconds * loopOmega) * 0.25
@@ -266,6 +404,11 @@ export class FloatingCvView {
     this.closeBtn.removeEventListener('click', this.onCloseClickBound);
     this.frameElement.removeEventListener('click', this.onFrameClickBound);
     this.rootElement.removeEventListener('click', this.onBackdropClickBound);
+    this.endFocusSentinel.removeEventListener('focus', this.onSentinelFocusBound);
+    window.removeEventListener('keydown', this.onKeyDownTrapBound);
+    document.removeEventListener('focusin', this.onFocusInBound);
+    window.removeEventListener('pointermove', this.onPointerMoveBound);
+    document.removeEventListener('mouseleave', this.onPointerLeaveBound);
     if (this.rootElement.parentElement) {
       this.rootElement.parentElement.removeChild(this.rootElement);
     }

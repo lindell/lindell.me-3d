@@ -1,10 +1,13 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from "vite";
 
 export default defineConfig({
-  base: './',
+  base: "./",
   build: {
-    target: 'es2022',
-    outDir: 'dist',
+    target: "es2022",
+    outDir: "dist",
     assetsInlineLimit: 0,
+  },
+  preview: {
+    allowedHosts: true,
   },
 });

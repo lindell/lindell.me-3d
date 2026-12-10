@@ -1,7 +1,7 @@
 {
   "log_dir": "/home/lindell/DevZone/lindell_me_3d/.oneshot/features/003_speaker_dial/final_showcase",
   "all_passed": true,
-  "passed_count": 11,
+  "passed_count": 12,
   "failed_count": 0,
   "flagged_logs": [],
   "tests": [
@@ -17,7 +17,7 @@
       "fail_keyword_lines": [],
       "script_output_line_count": 8,
       "tail_lines": [
-        "[smoke] Frame stats: mean=130.67 variance=3881.45 is_blank=false",
+        "[smoke] Frame stats: mean=130.64 variance=3919.05 is_blank=false",
         "[smoke] Lifecycle reset GPU check: geometries 34->34, textures 6->6",
         "SMOKE_PASS: Three.js site booted cleanly with active WebGL2 rendering and zero errors."
       ]
@@ -140,6 +140,21 @@
       "script_output_line_count": 1,
       "tail_lines": [
         "TEST_INTERACTIONS_OK"
+      ]
+    },
+    {
+      "target": "tests/test_mobile_orbit_gestures.mjs",
+      "log_file": "test_mobile_orbit_gestures.log",
+      "exit_code": 0,
+      "passed": true,
+      "fatal_error_count": 0,
+      "fatal_lines": [],
+      "leak_lines": [],
+      "warning_lines": [],
+      "fail_keyword_lines": [],
+      "script_output_line_count": 1,
+      "tail_lines": [
+        "TEST_MOBILE_ORBIT_GESTURES_OK {\"restZ\":2.2159,\"midPeek\":{\"peek\":0.4579,\"deltaZ\":0.237},\"orbitZ\":5.1213}"
       ]
     },
     {

@@ -82,6 +82,7 @@ export class SpeakerDialController {
 
   private audioOn = false;
   private hovered = false;
+  private focused = false;
   private disposed = false;
 
   private currentAngleDeg = ANGLE_OFF_DEG;
@@ -241,6 +242,12 @@ export class SpeakerDialController {
     this.applyVisuals(this.lastElapsed);
   }
 
+  public setFocused(focused: boolean): void {
+    if (this.disposed || this.focused === focused) return;
+    this.focused = focused;
+    this.applyVisuals(this.lastElapsed);
+  }
+
   public setAudioOn(on: boolean, instant = false): void {
     if (this.disposed) return;
 
@@ -392,7 +399,8 @@ export class SpeakerDialController {
       flashBell = Math.sin(Math.PI * u);
     }
 
-    const hoverBoost = this.hovered ? HOVER_EMISSIVE_BOOST : 0;
+    const isHighlighted = this.hovered || this.focused;
+    const hoverBoost = isHighlighted ? HOVER_EMISSIVE_BOOST : 0;
     const harmonicPulse =
       this.audioOn && !reduced ? Math.sin(animTime * LOOP_OMEGA * 2.0) : 0;
 
@@ -414,7 +422,7 @@ export class SpeakerDialController {
       this.haloMaterial.opacity = Math.min(1.0, baseOpacity + flashBell * 0.15);
 
       const scale =
-        (1.0 + flashBell * FLASH_HALO_SCALE_BOOST) * (this.hovered ? HOVER_HALO_SCALE : 1.0);
+        (1.0 + flashBell * FLASH_HALO_SCALE_BOOST) * (isHighlighted ? HOVER_HALO_SCALE : 1.0);
       this.haloMesh.scale.setScalar(scale);
     }
   }
@@ -422,6 +430,7 @@ export class SpeakerDialController {
   public reset(): void {
     if (this.disposed) return;
     this.hovered = false;
+    this.focused = false;
     this.lastElapsed = 0;
     this.setAudioOn(false, true);
   }

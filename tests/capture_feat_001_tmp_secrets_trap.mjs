@@ -38,7 +38,7 @@ try {
   // 0. Resting terminal screenshot (before/after baseline parity)
   await browser.screenshot(path.join(outputDir, 'view_terminal.png'));
 
-  // 1-7. Deterministic desktop milestone captures across the 9.4s trap + auto-reboot
+  // 1-7. Deterministic desktop milestone captures across the 8.75s trap + auto-reboot
   await browser.evaluate(() => {
     window.__ONESHOT__.runCommand('cat /tmp/secrets.txt');
     window.__ONESHOT__.step(1.3);
@@ -55,15 +55,15 @@ try {
   await browser.evaluate(() => window.__ONESHOT__.step(1.86)); // t = 6.55s (text gone)
   await browser.screenshot(path.join(outputDir, 'feat_text_gone.png'));
 
-  await browser.evaluate(() => window.__ONESHOT__.step(0.9)); // t = 7.45s (mouth open + lunge)
+  await browser.evaluate(() => window.__ONESHOT__.step(0.65)); // t = 7.20s (mouth open + immediate lunge)
   await browser.screenshot(path.join(outputDir, 'feat_swallow_climax.png'));
 
-  await browser.evaluate(() => window.__ONESHOT__.step(1.15)); // t = 8.60s (blackout)
+  await browser.evaluate(() => window.__ONESHOT__.step(0.8)); // t = 8.00s (blackout)
   await browser.screenshot(path.join(outputDir, 'feat_blackout.png'));
 
   await browser.evaluate(() => {
     for (let i = 0; i < 23; i++) {
-      window.__ONESHOT__.step(0.1); // t = 8.60 -> 10.90s (triggers reboot + lifts darkness + completes swoop)
+      window.__ONESHOT__.step(0.1); // t = 8.00 -> 10.30s (triggers reboot + lifts darkness + completes swoop)
     }
   });
   await new Promise((r) => setTimeout(r, 650));
@@ -79,10 +79,10 @@ try {
   await new Promise((r) => setTimeout(r, 650));
   await browser.screenshot(path.join(outputDir, 'feat_mobile_eyes_warning.png'));
 
-  await browser.evaluate(() => window.__ONESHOT__.step(3.45)); // t = 7.45s
+  await browser.evaluate(() => window.__ONESHOT__.step(3.2)); // t = 7.20s
   await browser.screenshot(path.join(outputDir, 'feat_mobile_swallow_climax.png'));
 
-  // 10. Full 10.8s @ 24fps MP4 sequence on desktop (264 frames including 4 lead-in frames)
+  // 10. Full 10.2s @ 24fps MP4 sequence on desktop (248 frames including 4 lead-in frames)
   await browser.setViewport(1280, 720, 1, false);
   await browser.evaluate(() => {
     window.__ONESHOT__.reset();
@@ -90,12 +90,12 @@ try {
   await browser.recordClip({
     outputDir,
     clipName: 'secrets_trap_sequence',
-    frames: 264,
+    frames: 248,
     fps: 24,
     stepDt: 1.0 / 24.0,
     loop: false,
     description:
-      'Complete 9.4s /tmp/secrets.txt trap + auto-reboot swoop: darkening, 3 eye blinks + warning text, text fade, giant mouth lunge, blackout, and reboot recovery',
+      'Complete 8.75s /tmp/secrets.txt trap + auto-reboot swoop: darkening, 3 eye blinks + warning text, text fade, immediate mouth lunge, blackout, and reboot recovery',
     onFrame: async (frameIdx) => {
       if (frameIdx === 4) {
         await browser.evaluate(() => {

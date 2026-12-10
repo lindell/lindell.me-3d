@@ -13,6 +13,7 @@ export interface TerrainPaletteColors {
 
 export interface TerrainController {
   mesh: THREE.Mesh;
+  update(elapsedSeconds: number, amplitude?: number): void;
   applyPalette(colors: TerrainPaletteColors): void;
   dispose(): void;
 }
@@ -78,6 +79,22 @@ export function getTerrainHeight(x: number, z: number): number {
 }
 
 /**
+ * Computes the vertical wave displacement (meters) at world coordinates (x, z) and time t.
+ * Matches the GLSL `terrainWaveHeight` function so grounded props (e.g. palm tree) ride the waves cleanly.
+ */
+export function getTerrainWaveHeight(x: number, z: number, elapsedSeconds: number): number {
+  const r = Math.hypot(x, z);
+  const nearMask = smoothstep(1.8, 6.5, r);
+  const farBoost = 1.0 + 0.55 * smoothstep(10.0, 34.0, r);
+  const amp = nearMask * farBoost;
+
+  const w1 = Math.sin(x * 0.22 + z * 0.28 - elapsedSeconds * 0.72) * 0.26;
+  const w2 = Math.sin(x * 0.14 - z * 0.21 + elapsedSeconds * 0.52) * 0.16;
+  const w3 = Math.cos(x * 0.31 - z * 0.12 - elapsedSeconds * 0.61) * 0.08;
+  return amp * (w1 + w2 + w3);
+}
+
+/**
  * Creates the 160m x 160m rolling checkered vaporwave terrain mesh.
  * Uses MeshStandardMaterial + onBeforeCompile for crisp world-space anti-aliased checkers
  * transitioning organically from a broad foreground purple-magenta valley through a warm
@@ -100,6 +117,8 @@ export function createVaporwaveTerrain(): TerrainController {
 
   // Calibrated pre-ACES colors so near dark lands at #230A3B and far hills land at #7AE582 / #3B8675 / #2A194D
   const uniforms = {
+    uTime: { value: 0.0 },
+    uWaveAmp: { value: 1.0 },
     uTileSize: { value: 2.15 },
     uNearDark: { value: new THREE.Color('#3B1564') },
     uNearLightA: { value: new THREE.Color('#C436E0') },
@@ -125,7 +144,45 @@ export function createVaporwaveTerrain(): TerrainController {
         '#include <common>',
         /* glsl */ `
         #include <common>
+        uniform float uTime;
+        uniform float uWaveAmp;
         varying vec3 vTerrainWorldPos;
+        varying float vTerrainBaseY;
+
+        float terrainWaveHeight(vec2 xz, float t) {
+          float r = length(xz);
+          float nearMask = smoothstep(1.8, 6.5, r);
+          float farBoost = mix(1.0, 1.55, smoothstep(10.0, 34.0, r));
+          float amp = nearMask * farBoost * uWaveAmp;
+
+          float w1 = sin(xz.x * 0.22 + xz.y * 0.28 - t * 0.72) * 0.26;
+          float w2 = sin(xz.x * 0.14 - xz.y * 0.21 + t * 0.52) * 0.16;
+          float w3 = cos(xz.x * 0.31 - xz.y * 0.12 - t * 0.61) * 0.08;
+          return amp * (w1 + w2 + w3);
+        }
+        `
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        /* glsl */ `
+        #include <beginnormal_vertex>
+        if (uWaveAmp > 0.0001) {
+          float invNy = 1.0 / max(objectNormal.y, 0.001);
+          float baseSlopeX = -objectNormal.x * invNy;
+          float baseSlopeZ = -objectNormal.z * invNy;
+          float eps = 0.25;
+          float dhdx = (terrainWaveHeight(position.xz + vec2(eps, 0.0), uTime) - terrainWaveHeight(position.xz - vec2(eps, 0.0), uTime)) / (2.0 * eps);
+          float dhdz = (terrainWaveHeight(position.xz + vec2(0.0, eps), uTime) - terrainWaveHeight(position.xz - vec2(0.0, eps), uTime)) / (2.0 * eps);
+          objectNormal = normalize(vec3(-(baseSlopeX + dhdx), 1.0, -(baseSlopeZ + dhdz)));
+        }
+        `
+      )
+      .replace(
+        '#include <begin_vertex>',
+        /* glsl */ `
+        #include <begin_vertex>
+        vTerrainBaseY = position.y;
+        transformed.y += terrainWaveHeight(position.xz, uTime);
         `
       )
       .replace(
@@ -142,6 +199,7 @@ export function createVaporwaveTerrain(): TerrainController {
         /* glsl */ `
         #include <common>
         varying vec3 vTerrainWorldPos;
+        varying float vTerrainBaseY;
         uniform float uTileSize;
         uniform vec3 uNearDark;
         uniform vec3 uNearLightA;
@@ -174,7 +232,7 @@ export function createVaporwaveTerrain(): TerrainController {
         float xScale = mix(0.86, 1.12, smoothstep(18.0, -8.0, vTerrainWorldPos.z));
         float leftBoost = smoothstep(-6.0, -18.0, vTerrainWorldPos.x) * 3.5;
         float flankMetric = max(abs(vTerrainWorldPos.x) * xScale + leftBoost, max(0.0, -vTerrainWorldPos.z) * 0.92);
-        float hillLift = max(0.0, vTerrainWorldPos.y) * 2.6;
+        float hillLift = max(0.0, vTerrainBaseY) * 2.6;
         float waveEdge = sin(vTerrainWorldPos.x * 0.08 + vTerrainWorldPos.z * 0.07) * 2.2;
         float farMix = smoothstep(10.5, 25.0, flankMetric + hillLift + waveEdge);
 
@@ -184,7 +242,7 @@ export function createVaporwaveTerrain(): TerrainController {
 
         vec2 cellId = floor(coord);
         float cellTone = 0.5 + 0.5 * sin(cellId.x * 0.75 + cellId.y * 0.65);
-        float farVar = clamp(0.5 + 0.5 * cos(vTerrainWorldPos.x * 0.12 - vTerrainWorldPos.z * 0.11 + vTerrainWorldPos.y * 0.6), 0.0, 1.0);
+        float farVar = clamp(0.5 + 0.5 * cos(vTerrainWorldPos.x * 0.12 - vTerrainWorldPos.z * 0.11 + vTerrainBaseY * 0.6), 0.0, 1.0);
         vec3 farLight = mix(uFarLightA, uFarLightB, clamp(farVar * 0.62 + cellTone * 0.38, 0.0, 1.0));
         vec3 farDark = mix(uFarDark, uFarLightB * 0.55, farVar * 0.28);
 
@@ -202,7 +260,7 @@ export function createVaporwaveTerrain(): TerrainController {
       );
   };
 
-  material.customProgramCacheKey = () => 'vaporwave_terrain_v2';
+  material.customProgramCacheKey = () => 'vaporwave_terrain_v4';
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'VaporwaveTerrain';
@@ -211,6 +269,10 @@ export function createVaporwaveTerrain(): TerrainController {
 
   return {
     mesh,
+    update(elapsedSeconds: number, amplitude = 1.0) {
+      uniforms.uTime.value = elapsedSeconds;
+      uniforms.uWaveAmp.value = amplitude;
+    },
     applyPalette(colors: TerrainPaletteColors) {
       uniforms.uNearDark.value.copy(colors.nearDark);
       uniforms.uNearLightA.value.copy(colors.nearLightA);

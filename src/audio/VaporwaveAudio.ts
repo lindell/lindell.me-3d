@@ -735,7 +735,7 @@ export class VaporwaveAudio {
       droneFilter.type = 'lowpass';
       droneFilter.Q.setValueAtTime(2.8, now);
       droneFilter.frequency.setValueAtTime(90, now);
-      droneFilter.frequency.exponentialRampToValueAtTime(380, now + 7.5);
+      droneFilter.frequency.exponentialRampToValueAtTime(380, now + 7.2);
 
       const dronePulseGain = ctx.createGain();
       dronePulseGain.gain.setValueAtTime(0.82, now);
@@ -753,8 +753,8 @@ export class VaporwaveAudio {
       const dronePeak = dbToGain(-16);
       droneEnv.gain.setValueAtTime(0.0001, now);
       droneEnv.gain.exponentialRampToValueAtTime(dronePeak, now + 0.8);
-      droneEnv.gain.setValueAtTime(dronePeak, now + 8.2);
-      droneEnv.gain.exponentialRampToValueAtTime(0.0001, now + 9.2);
+      droneEnv.gain.setValueAtTime(dronePeak, now + 7.55);
+      droneEnv.gain.exponentialRampToValueAtTime(0.0001, now + 8.55);
 
       droneFilter.connect(dronePulseGain);
       dronePulseGain.connect(droneEnv);
@@ -858,12 +858,12 @@ export class VaporwaveAudio {
       brassFilter.type = 'lowpass';
       brassFilter.Q.setValueAtTime(2.0, now);
       brassFilter.frequency.setValueAtTime(180, now);
-      brassFilter.frequency.exponentialRampToValueAtTime(1400, now + 1.4);
+      brassFilter.frequency.exponentialRampToValueAtTime(1400, now + 0.75);
 
       const brassEnv = ctx.createGain();
       brassEnv.gain.setValueAtTime(0.0001, now);
-      brassEnv.gain.exponentialRampToValueAtTime(peak * 0.72, now + 1.36);
-      brassEnv.gain.exponentialRampToValueAtTime(0.0001, now + 1.48);
+      brassEnv.gain.exponentialRampToValueAtTime(peak * 0.72, now + 0.73);
+      brassEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.84);
 
       brassFilter.connect(brassEnv);
       brassEnv.connect(graph.masterGain);
@@ -890,12 +890,12 @@ export class VaporwaveAudio {
       noiseFilter.type = 'lowpass';
       noiseFilter.Q.setValueAtTime(1.4, now);
       noiseFilter.frequency.setValueAtTime(200, now);
-      noiseFilter.frequency.exponentialRampToValueAtTime(1600, now + 1.4);
+      noiseFilter.frequency.exponentialRampToValueAtTime(1600, now + 0.75);
 
       const noiseEnv = ctx.createGain();
       noiseEnv.gain.setValueAtTime(0.0001, now);
-      noiseEnv.gain.exponentialRampToValueAtTime(peak * 0.55, now + 1.36);
-      noiseEnv.gain.exponentialRampToValueAtTime(0.0001, now + 1.48);
+      noiseEnv.gain.exponentialRampToValueAtTime(peak * 0.55, now + 0.73);
+      noiseEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.84);
 
       noise.connect(noiseFilter);
       noiseFilter.connect(noiseEnv);
@@ -909,10 +909,10 @@ export class VaporwaveAudio {
 
       for (const osc of brassOscs) {
         osc.start(now);
-        osc.stop(now + 1.5);
+        osc.stop(now + 0.86);
       }
       noise.start(now);
-      noise.stop(now + 1.5);
+      noise.stop(now + 0.86);
     } catch {
       // Ignore synthesis errors
     }

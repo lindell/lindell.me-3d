@@ -6,19 +6,47 @@
     <title>Johan Lindell — lindell.me</title>
   </head>
   <body>
-    <div id="app" aria-label="3D Vaporwave Workstation"></div>
+    <main id="app" aria-label="3D Vaporwave Workstation"></main>
 
     <div id="ui-overlay">
+      <h1 class="sr-only">Johan Lindell — Interactive 3D Terminal Portfolio</h1>
+      <p id="terminal-a11y-hint" class="sr-only">
+        Interactive shell. Type help for commands, press Tab with an empty prompt to navigate clickable output, or Escape to return to the prompt.
+      </p>
       <button
         id="speaker-a11y-toggle"
         type="button"
-        class="sr-only"
+        class="sr-only a11y-focus-pill"
         data-action="speaker-toggle"
         aria-pressed="false"
         aria-label="Enable speaker audio"
       >Enable speaker audio</button>
-      <div id="secrets-warning-layer" aria-live="assertive" aria-hidden="true">
-        <canvas id="secrets-warning-canvas" width="302" height="20"></canvas>
+      <button
+        id="orbit-a11y-return"
+        type="button"
+        class="sr-only a11y-focus-pill"
+        data-action="return-terminal"
+        aria-label="Return to terminal view"
+        aria-hidden="true"
+        hidden
+      >RETURN TO TERMINAL · ESC</button>
+      <div
+        id="terminal-a11y-output"
+        class="sr-only"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions text"
+        aria-label="Terminal output"
+      ></div>
+      <div
+        id="scene-a11y-status"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
+      <div id="secrets-warning-layer" role="alert" aria-live="assertive" aria-hidden="true">
+        <canvas id="secrets-warning-canvas" width="302" height="20" aria-hidden="true"></canvas>
         <span class="sr-only"></span>
       </div>
     </div>
@@ -26,17 +54,30 @@
     <div id="loading-overlay" role="status" aria-live="polite">
       <div class="loading-box">
         <div class="loading-label">BOOTING LINDELL.ME...</div>
-        <div class="loading-track">
+        <div
+          id="loading-progress"
+          class="loading-track"
+          role="progressbar"
+          aria-label="Loading 3D workstation"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
           <div id="loading-bar" class="loading-fill"></div>
         </div>
       </div>
     </div>
 
-    <div id="webgl-fallback" hidden>
+    <div id="webgl-fallback" role="region" aria-label="WebGL fallback" hidden>
       <div class="fallback-card">
         <h1>LINDELL.ME OS v1.0</h1>
         <p>WebGL2 hardware or software rendering is unavailable in this browser.</p>
-        <a href="https://lindell.me" target="_blank" rel="noopener noreferrer">
+        <a
+          href="https://lindell.me"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open lindell.me CV in new tab"
+        >
           OPEN LINDELL.ME CV
         </a>
       </div>

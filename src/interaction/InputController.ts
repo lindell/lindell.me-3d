@@ -16,9 +16,14 @@ export interface InputControllerOptions {
   onKeystrokeFeedback: (isSubmit?: boolean) => void;
   onEmptyTab?: (reverse: boolean) => boolean;
   isTouchGestureClaimed?: () => boolean;
+  isPointerOverScreen?: (clientX: number, clientY: number) => boolean;
+  onWheelZoomOut?: () => void;
 }
 
 const MOBILE_SENTINEL = '\u200B';
+const WHEEL_ZOOM_OUT_THRESHOLD_PX = 24;
+const WHEEL_ZOOM_RESET_MS = 250;
+const WHEEL_SCROLLBACK_BOTTOM_COOLDOWN_MS = 350;
 const TOUCH_SCROLL_THRESHOLD_PX = 8;
 const TOUCH_SCROLL_PX_PER_LINE = 16;
 const TOUCH_VELOCITY_STALE_MS = 80;
@@ -76,6 +81,9 @@ export class InputController {
   private momentumVelocityPxPerSec = 0;
   private momentumRafId: number | null = null;
   private momentumLastTimeMs = 0;
+  private wheelZoomAccumPx = 0;
+  private lastWheelZoomEventMs = -Infinity;
+  private lastTerminalScrollDownMs = -Infinity;
   private disposed = false;
 
   private readonly onWheelBound: (e: WheelEvent) => void;
@@ -97,11 +105,21 @@ export class InputController {
       this.inputEl = document.createElement('input');
       this.inputEl.id = 'terminal-input';
       this.inputEl.type = 'text';
-      document.body.appendChild(this.inputEl);
+      const uiOverlay = document.getElementById('ui-overlay');
+      const speakerBtn = document.getElementById('speaker-a11y-toggle');
+      if (uiOverlay && speakerBtn && speakerBtn.parentElement === uiOverlay) {
+        uiOverlay.insertBefore(this.inputEl, speakerBtn);
+      } else if (uiOverlay) {
+        uiOverlay.appendChild(this.inputEl);
+      } else {
+        document.body.appendChild(this.inputEl);
+      }
     }
 
     this.inputEl.tabIndex = -1;
     this.inputEl.setAttribute('aria-label', 'Terminal command input');
+    this.inputEl.setAttribute('aria-describedby', 'terminal-a11y-hint');
+    this.inputEl.setAttribute('aria-autocomplete', 'list');
     this.inputEl.setAttribute('inputmode', 'text');
     this.inputEl.setAttribute('enterkeyhint', 'go');
     this.inputEl.setAttribute('autocomplete', 'off');
@@ -115,8 +133,48 @@ export class InputController {
       this.stopTouchMomentum();
       e.preventDefault();
       if (Math.abs(e.deltaY) < 0.5) return;
-      const lines = e.deltaY < 0 ? 3 : -3;
-      this.opts.onScroll(lines);
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+
+      const now = performance.now();
+
+      if (e.deltaY < 0) {
+        this.resetWheelZoomState();
+        this.opts.onScroll(3);
+        return;
+      }
+
+      const overScreen =
+        !e.ctrlKey && (this.opts.isPointerOverScreen?.(e.clientX, e.clientY) ?? true);
+      if (overScreen) {
+        const scrolled = this.opts.onScroll(-3);
+        if (scrolled) {
+          this.lastTerminalScrollDownMs = now;
+          this.wheelZoomAccumPx = 0;
+          this.lastWheelZoomEventMs = -Infinity;
+          return;
+        }
+        if (now - this.lastTerminalScrollDownMs < WHEEL_SCROLLBACK_BOTTOM_COOLDOWN_MS) {
+          this.wheelZoomAccumPx = 0;
+          return;
+        }
+      }
+
+      if (now - this.lastWheelZoomEventMs > WHEEL_ZOOM_RESET_MS) {
+        this.wheelZoomAccumPx = 0;
+      }
+      const deltaPx =
+        e.deltaMode === 1
+          ? e.deltaY * 32
+          : e.deltaMode === 2
+            ? e.deltaY * 240
+            : e.deltaY;
+      this.wheelZoomAccumPx += e.ctrlKey ? deltaPx * 2 : deltaPx;
+      this.lastWheelZoomEventMs = now;
+
+      if (this.wheelZoomAccumPx >= WHEEL_ZOOM_OUT_THRESHOLD_PX) {
+        this.resetWheelZoomState();
+        this.opts.onWheelZoomOut?.();
+      }
     };
 
     this.onTouchStartBound = (e: TouchEvent) => {
@@ -412,6 +470,11 @@ export class InputController {
     }
   }
 
+  public setAriaHidden(hidden: boolean): void {
+    if (this.disposed) return;
+    this.inputEl.setAttribute('aria-hidden', String(hidden));
+  }
+
   public focus(): void {
     if (this.disposed) return;
     try {
@@ -421,8 +484,15 @@ export class InputController {
     }
   }
 
+  private resetWheelZoomState(): void {
+    this.wheelZoomAccumPx = 0;
+    this.lastWheelZoomEventMs = -Infinity;
+    this.lastTerminalScrollDownMs = -Infinity;
+  }
+
   public blur(): void {
     if (this.disposed) return;
+    this.resetWheelZoomState();
     if (document.activeElement === this.inputEl) {
       this.inputEl.blur();
     }
@@ -471,6 +541,7 @@ export class InputController {
   public reset(): void {
     this.resetTouchTracking();
     this.stopTouchMomentum();
+    this.resetWheelZoomState();
     this.buffer = '';
     this.cursorPos = 0;
     this.history = [];

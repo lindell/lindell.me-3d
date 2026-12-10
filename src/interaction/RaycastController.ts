@@ -39,11 +39,14 @@ export class RaycastController {
   private downX = 0;
   private downY = 0;
   private pointerDownActive = false;
+  private pointerDragged = false;
   private pointerDownType = '';
   private touchStartX = 0;
   private touchStartY = 0;
   private touchTracking = false;
+  private touchDragged = false;
   private lastTouchTapAt = -Infinity;
+  private suppressClickUntilMs = -Infinity;
   private speakerHovered = false;
   private disposed = false;
 
@@ -51,8 +54,11 @@ export class RaycastController {
   private readonly onPointerLeaveBound: () => void;
   private readonly onPointerDownBound: (e: PointerEvent) => void;
   private readonly onPointerUpBound: (e: PointerEvent) => void;
+  private readonly onPointerCancelBound: () => void;
   private readonly onTouchStartBound: (e: TouchEvent) => void;
+  private readonly onTouchMoveBound: (e: TouchEvent) => void;
   private readonly onTouchEndBound: (e: TouchEvent) => void;
+  private readonly onTouchCancelBound: () => void;
   private readonly onClickBound: (e: MouseEvent) => void;
 
   constructor(opts: RaycastControllerOptions) {
@@ -60,6 +66,15 @@ export class RaycastController {
 
     this.onPointerMoveBound = (e: PointerEvent) => {
       if (this.disposed) return;
+
+      if (this.pointerDownActive && !this.pointerDragged) {
+        const maxDist =
+          this.pointerDownType === 'touch' ? TOUCH_DRAG_THRESHOLD_PX : CLICK_DRAG_THRESHOLD_PX;
+        if (Math.hypot(e.clientX - this.downX, e.clientY - this.downY) > maxDist) {
+          this.pointerDragged = true;
+          this.suppressClickUntilMs = performance.now() + 400;
+        }
+      }
 
       if (this.opts.isOrbitMode()) {
         this.opts.onScreenHoverLeave();
@@ -115,6 +130,8 @@ export class RaycastController {
       if (this.disposed) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       this.pointerDownActive = true;
+      this.pointerDragged = false;
+      this.suppressClickUntilMs = -Infinity;
       this.pointerDownType = e.pointerType;
       this.downX = e.clientX;
       this.downY = e.clientY;
@@ -126,18 +143,22 @@ export class RaycastController {
       const isTouch = pointerType === 'touch';
       const maxDist = isTouch ? TOUCH_DRAG_THRESHOLD_PX : CLICK_DRAG_THRESHOLD_PX;
       const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
+      const dragged = this.pointerDragged || dist > maxDist;
 
       if (!this.opts.isOrbitMode()) {
         // Terminal clicks are handled synchronously inside the trusted `click` event
         // (ensuring iOS Safari & Android Chrome open the onscreen keyboard reliably).
-        if (dist > maxDist) {
+        if (dragged) {
           this.pointerDownActive = false;
+          this.pointerDragged = false;
+          this.suppressClickUntilMs = performance.now() + 400;
         }
         return;
       }
 
       this.pointerDownActive = false;
-      if (dist > maxDist) return;
+      this.pointerDragged = false;
+      if (dragged) return;
 
       if (this.raycastSpeaker(e.clientX, e.clientY)) {
         this.opts.onSpeakerClick(isTouch);
@@ -156,14 +177,42 @@ export class RaycastController {
       }
     };
 
+    this.onPointerCancelBound = () => {
+      if (this.pointerDragged) {
+        this.suppressClickUntilMs = performance.now() + 400;
+      }
+      this.pointerDownActive = false;
+      this.pointerDragged = false;
+    };
+
     this.onTouchStartBound = (e: TouchEvent) => {
       if (this.disposed || e.touches.length !== 1) {
+        if (e.touches.length > 1) {
+          this.touchDragged = true;
+          this.suppressClickUntilMs = performance.now() + 400;
+        }
         this.touchTracking = false;
         return;
       }
       this.touchTracking = true;
+      this.touchDragged = false;
+      this.suppressClickUntilMs = -Infinity;
       this.touchStartX = e.touches[0].clientX;
       this.touchStartY = e.touches[0].clientY;
+    };
+
+    this.onTouchMoveBound = (e: TouchEvent) => {
+      if (this.disposed || !this.touchTracking || this.touchDragged) return;
+      if (e.touches.length !== 1) {
+        this.touchDragged = true;
+        this.suppressClickUntilMs = performance.now() + 400;
+        return;
+      }
+      const touch = e.touches[0];
+      if (Math.hypot(touch.clientX - this.touchStartX, touch.clientY - this.touchStartY) > TOUCH_DRAG_THRESHOLD_PX) {
+        this.touchDragged = true;
+        this.suppressClickUntilMs = performance.now() + 400;
+      }
     };
 
     this.onTouchEndBound = (e: TouchEvent) => {
@@ -175,22 +224,42 @@ export class RaycastController {
       const touch = e.changedTouches[0];
       if (!touch) return;
       const dist = Math.hypot(touch.clientX - this.touchStartX, touch.clientY - this.touchStartY);
-      if (dist <= TOUCH_DRAG_THRESHOLD_PX) {
+      if (this.touchDragged || dist > TOUCH_DRAG_THRESHOLD_PX) {
+        this.suppressClickUntilMs = performance.now() + 400;
+      } else {
         this.lastTouchTapAt = performance.now();
       }
+    };
+
+    this.onTouchCancelBound = () => {
+      if (this.touchDragged) {
+        this.suppressClickUntilMs = performance.now() + 400;
+      }
+      this.touchTracking = false;
+      this.touchDragged = false;
     };
 
     this.onClickBound = (e: MouseEvent) => {
       if (this.disposed || !this.opts.isTerminalMode()) return;
 
+      const now = performance.now();
+      if (now <= this.suppressClickUntilMs) {
+        this.suppressClickUntilMs = -Infinity;
+        this.pointerDownActive = false;
+        this.pointerDragged = false;
+        return;
+      }
+
       const isTouch =
-        this.pointerDownType === 'touch' || performance.now() - this.lastTouchTapAt < 500;
+        this.pointerDownType === 'touch' || now - this.lastTouchTapAt < 500;
       const maxDist = isTouch ? TOUCH_DRAG_THRESHOLD_PX : CLICK_DRAG_THRESHOLD_PX;
 
       if (this.pointerDownActive) {
         const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
+        const dragged = this.pointerDragged || dist > maxDist;
         this.pointerDownActive = false;
-        if (dist > maxDist) return;
+        this.pointerDragged = false;
+        if (dragged) return;
       }
 
       if (this.raycastSpeaker(e.clientX, e.clientY)) {
@@ -217,8 +286,11 @@ export class RaycastController {
     this.opts.canvasEl.addEventListener('pointerleave', this.onPointerLeaveBound);
     this.opts.canvasEl.addEventListener('pointerdown', this.onPointerDownBound);
     this.opts.canvasEl.addEventListener('pointerup', this.onPointerUpBound);
+    this.opts.canvasEl.addEventListener('pointercancel', this.onPointerCancelBound);
     this.opts.canvasEl.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
+    this.opts.canvasEl.addEventListener('touchmove', this.onTouchMoveBound, { passive: true });
     this.opts.canvasEl.addEventListener('touchend', this.onTouchEndBound, { passive: true });
+    this.opts.canvasEl.addEventListener('touchcancel', this.onTouchCancelBound, { passive: true });
     this.opts.canvasEl.addEventListener('click', this.onClickBound);
   }
 
@@ -266,6 +338,10 @@ export class RaycastController {
     return hits.length > 0 ? hits[0] : null;
   }
 
+  public isPointOverScreen(clientX: number, clientY: number): boolean {
+    return this.raycastScreen(clientX, clientY) !== null;
+  }
+
   public resetCursor(): void {
     this.setSpeakerHovered(false);
     this.opts.canvasEl.style.cursor = '';
@@ -279,8 +355,11 @@ export class RaycastController {
     this.opts.canvasEl.removeEventListener('pointerleave', this.onPointerLeaveBound);
     this.opts.canvasEl.removeEventListener('pointerdown', this.onPointerDownBound);
     this.opts.canvasEl.removeEventListener('pointerup', this.onPointerUpBound);
+    this.opts.canvasEl.removeEventListener('pointercancel', this.onPointerCancelBound);
     this.opts.canvasEl.removeEventListener('touchstart', this.onTouchStartBound);
+    this.opts.canvasEl.removeEventListener('touchmove', this.onTouchMoveBound);
     this.opts.canvasEl.removeEventListener('touchend', this.onTouchEndBound);
+    this.opts.canvasEl.removeEventListener('touchcancel', this.onTouchCancelBound);
     this.opts.canvasEl.removeEventListener('click', this.onClickBound);
   }
 }

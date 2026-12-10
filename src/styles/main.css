@@ -20,6 +20,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background-color: var(--bg-void);
   font-family: var(--font-mono);
   color: var(--text-light);
@@ -38,6 +39,7 @@ body {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -99,6 +101,41 @@ body.is-secrets-trap #speaker-a11y-toggle {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+.a11y-focus-pill:focus-visible {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 35;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 8px 14px;
+  overflow: visible;
+  clip: auto;
+  white-space: nowrap;
+  pointer-events: auto;
+  border: 1.5px solid var(--mint);
+  border-radius: 999px;
+  background: rgba(13, 6, 24, 0.94);
+  color: var(--mint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+  box-shadow:
+    0 0 16px rgba(108, 255, 204, 0.45),
+    0 0 32px rgba(139, 108, 224, 0.25);
+}
+
+#cv-floating-frame:focus,
+#projects-css3d-layer:focus {
+  outline: none;
 }
 
 #secrets-warning-layer {
@@ -437,11 +474,11 @@ body.is-secrets-trap #speaker-a11y-toggle {
 }
 
 #projects-mobile-layer {
-  position: fixed;
-  inset: 12px 0 0 0;
-  z-index: 15;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
   padding: 20px 20px 28px;
   pointer-events: none;
   background: transparent;
@@ -449,7 +486,6 @@ body.is-secrets-trap #speaker-a11y-toggle {
   -ms-overflow-style: none;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 10px, #000 100%);
   mask-image: linear-gradient(to bottom, transparent 0px, #000 10px, #000 100%);
-  transition: opacity 180ms ease;
 }
 
 #projects-mobile-layer::-webkit-scrollbar {
@@ -474,7 +510,6 @@ body.is-secrets-trap #speaker-a11y-toggle {
 
 .projects-css3d-slot {
   overflow: visible;
-  transition: opacity 180ms ease;
 }
 
 .project-card {

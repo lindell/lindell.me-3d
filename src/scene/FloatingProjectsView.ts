@@ -34,10 +34,20 @@ interface ManagedFloatingObject {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DESKTOP_CSS3D_SCALE = 0.00192;
+const MOBILE_TOP_INSET_PX = 12;
+const MOBILE_BOB_AMP = 0.004;
+const MOBILE_BASE_YAW_DEG = -1.4;
+const MOBILE_BASE_PITCH_DEG = 0.25;
+const MOBILE_BASE_ROLL_DEG = -0.2;
 const DETERMINISTIC_BASE_SECONDS = 16 * 3600 + 29 * 60 + 12; // 16:29:12
-const OPEN_REVEAL_DELAY_SECONDS = 0.28;
-const OPEN_REVEAL_SPEED = 2.4;
-const CLOSE_REVEAL_SPEED = 4.5;
+const OPEN_REVEAL_SPEED = 10.0;
+const CLOSE_HOLD_SECONDS = 0.58;
+const CLOSE_REVEAL_SPEED = 6.0;
+const POINTER_DAMP_SPEED = 6.5;
+const POINTER_SHIFT_X_M = 0.028;
+const POINTER_SHIFT_Y_M = 0.02;
+const POINTER_YAW_DEG = 1.8;
+const POINTER_PITCH_DEG = 1.4;
 
 const PROJECT_URLS = {
   jsbarcode: 'https://github.com/lindell/JsBarcode',
@@ -55,7 +65,7 @@ const FLOATING_ITEM_SPECS: readonly FloatingItemSpec[] = [
     offset: [-0.402, 0.196, 0.02],
     tiltDeg: [2.6, -0.5, -0.45],
     bobPhase: 0.0,
-    bobAmp: 0.014,
+    bobAmp: 0.0038,
     isCard: true,
   },
   {
@@ -65,7 +75,7 @@ const FLOATING_ITEM_SPECS: readonly FloatingItemSpec[] = [
     offset: [0.402, 0.196, -0.01],
     tiltDeg: [-2.3, -0.5, 0.4],
     bobPhase: 1.35,
-    bobAmp: 0.014,
+    bobAmp: 0.0038,
     isCard: true,
   },
   {
@@ -75,7 +85,7 @@ const FLOATING_ITEM_SPECS: readonly FloatingItemSpec[] = [
     offset: [-0.402, -0.242, 0.0],
     tiltDeg: [2.1, 0.55, 0.4],
     bobPhase: 2.7,
-    bobAmp: 0.012,
+    bobAmp: 0.0034,
     isCard: true,
   },
   {
@@ -85,7 +95,7 @@ const FLOATING_ITEM_SPECS: readonly FloatingItemSpec[] = [
     offset: [0.402, -0.242, 0.015],
     tiltDeg: [-2.1, 0.55, -0.4],
     bobPhase: 4.05,
-    bobAmp: 0.012,
+    bobAmp: 0.0034,
     isCard: true,
   },
   {
@@ -95,7 +105,7 @@ const FLOATING_ITEM_SPECS: readonly FloatingItemSpec[] = [
     offset: [0.0, -0.506, 0.03],
     tiltDeg: [0.0, 0.0, 0.0],
     bobPhase: 0.65,
-    bobAmp: 0.008,
+    bobAmp: 0.0022,
     isCard: false,
   },
 ];
@@ -118,9 +128,10 @@ function formatDeterministicClockTime(elapsedSeconds: number): string {
 
 /**
  * Renders the 90-degree right floating 4-card projects constellation inside
- * Three.js CSS3DRenderer on desktop (`aspect >= 0.85`) and a centered scrollable
- * floating card stack on mobile portrait (`aspect < 0.85`), with a live
- * zero-dependency ISO/IEC 15417 Code 128B barcode clock on JsBarcode.
+ * Three.js CSS3DRenderer on desktop (`aspect >= 0.85`) and a 3D-anchored
+ * scrollable floating card stack inside CSS3DRenderer on mobile portrait
+ * (`aspect < 0.85`), with a live zero-dependency ISO/IEC 15417 Code 128B
+ * barcode clock on JsBarcode.
  */
 export class FloatingProjectsView {
   private readonly css3dRenderer: CSS3DRenderer;
@@ -128,6 +139,7 @@ export class FloatingProjectsView {
   private readonly desktopLayerEl: HTMLElement;
   private readonly mobileLayerEl: HTMLDivElement;
   private readonly mobileStackEl: HTMLDivElement;
+  private readonly mobileCssObject: CSS3DObject;
 
   private readonly items: ManagedFloatingObject[] = [];
   private readonly cardById = new Map<ProjectCardId, HTMLElement>();
@@ -151,15 +163,22 @@ export class FloatingProjectsView {
   private readonly onCardClick?: () => void;
 
   private layoutMode: 'desktop' | 'mobile' = 'desktop';
+  private viewportWidth: number;
+  private viewportHeight: number;
   private visible = false;
   private revealProgress = 0;
-  private openDelaySeconds = 0;
+  private closeDelaySeconds = 0;
   private elapsedSeconds = 0;
   private deterministic = false;
   private deterministicElapsed = 0;
   private barcodeClockText = '';
   private focusedProjectId: ProjectCardId | null = null;
+  private pendingInitialFocusCardId: ProjectCardId | null = null;
   private focusTimerSeconds = 0;
+  private targetPointerX = 0;
+  private targetPointerY = 0;
+  private pointerX = 0;
+  private pointerY = 0;
   private disposed = false;
 
   private readonly cleanupListeners: Array<() => void> = [];
@@ -168,13 +187,19 @@ export class FloatingProjectsView {
     this.onClose = opts.onClose;
     this.onCardHover = opts.onCardHover;
     this.onCardClick = opts.onCardClick;
+    this.viewportWidth = Math.max(1, opts.width);
+    this.viewportHeight = Math.max(1, opts.height);
 
     this.css3dRenderer = new CSS3DRenderer();
-    this.css3dRenderer.setSize(opts.width, opts.height);
+    this.css3dRenderer.setSize(this.viewportWidth, this.viewportHeight);
 
     this.desktopLayerEl = this.css3dRenderer.domElement;
     this.desktopLayerEl.id = 'projects-css3d-layer';
+    this.desktopLayerEl.setAttribute('role', 'dialog');
+    this.desktopLayerEl.setAttribute('aria-modal', 'true');
+    this.desktopLayerEl.setAttribute('aria-label', 'Projects showcase');
     this.desktopLayerEl.setAttribute('aria-hidden', 'true');
+    this.desktopLayerEl.tabIndex = -1;
     document.body.appendChild(this.desktopLayerEl);
 
     this.mobileLayerEl = document.createElement('div');
@@ -187,7 +212,6 @@ export class FloatingProjectsView {
     this.mobileStackEl = document.createElement('div');
     this.mobileStackEl.className = 'projects-mobile-stack';
     this.mobileLayerEl.appendChild(this.mobileStackEl);
-    document.body.appendChild(this.mobileLayerEl);
 
     // Orient the constellation anchor to face the projects_view camera
     const helperObj = new THREE.Object3D();
@@ -261,6 +285,14 @@ export class FloatingProjectsView {
     ]);
 
     this.cssScene = new THREE.Scene();
+    const cameraMountEl =
+      this.desktopLayerEl.firstElementChild?.firstElementChild ?? this.desktopLayerEl;
+
+    this.mobileCssObject = new CSS3DObject(this.mobileLayerEl);
+    this.mobileCssObject.position.copy(this.anchorPos);
+    this.mobileCssObject.visible = false;
+    this.cssScene.add(this.mobileCssObject);
+    cameraMountEl.appendChild(this.mobileLayerEl);
 
     for (const spec of FLOATING_ITEM_SPECS) {
       const contentEl = contentByDomId.get(spec.id)!;
@@ -280,6 +312,7 @@ export class FloatingProjectsView {
 
       cssObject.position.copy(basePos);
       this.cssScene.add(cssObject);
+      cameraMountEl.appendChild(slotEl);
 
       this.items.push({
         spec,
@@ -290,8 +323,8 @@ export class FloatingProjectsView {
       });
     }
 
-    const onDesktopBackdropClick = (e: MouseEvent) => {
-      if (!this.visible || this.layoutMode !== 'desktop') return;
+    const onBackdropClick = (e: MouseEvent) => {
+      if (!this.visible) return;
       const target = e.target as Node | null;
       if (target && this.items.some((item) => item.contentEl.contains(target))) {
         return;
@@ -299,20 +332,82 @@ export class FloatingProjectsView {
       this.onClose();
     };
 
-    const onMobileBackdropClick = (e: MouseEvent) => {
-      if (!this.visible || this.layoutMode !== 'mobile') return;
-      const target = e.target as Node | null;
-      if (target && this.items.some((item) => item.contentEl.contains(target))) {
-        return;
-      }
-      this.onClose();
+    const onPointerMove = (e: PointerEvent) => {
+      if (this.disposed || e.pointerType === 'touch') return;
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      this.targetPointerX = THREE.MathUtils.clamp((e.clientX / vw) * 2 - 1, -1, 1);
+      this.targetPointerY = THREE.MathUtils.clamp((e.clientY / vh) * 2 - 1, -1, 1);
+    };
+    const onPointerLeave = () => {
+      this.targetPointerX = 0;
+      this.targetPointerY = 0;
     };
 
-    this.desktopLayerEl.addEventListener('click', onDesktopBackdropClick);
-    this.mobileLayerEl.addEventListener('click', onMobileBackdropClick);
+    const onKeyDownTrap = (e: KeyboardEvent) => {
+      if (this.disposed || !this.visible || e.key !== 'Tab') return;
+      const ordered = this.interactiveEls;
+      if (ordered.length === 0) return;
+
+      const active = document.activeElement;
+      const first = ordered[0];
+      const last = ordered[ordered.length - 1];
+      const inside = active instanceof Node && this.desktopLayerEl.contains(active);
+
+      if (active === this.desktopLayerEl || !inside) {
+        if (e.shiftKey) {
+          e.preventDefault();
+          this.pendingInitialFocusCardId = null;
+          this.focusElement(last);
+        } else if (this.pendingInitialFocusCardId) {
+          const target = this.cardById.get(this.pendingInitialFocusCardId) ?? first;
+          this.pendingInitialFocusCardId = null;
+          e.preventDefault();
+          this.focusElement(target);
+        } else if (active !== this.desktopLayerEl) {
+          e.preventDefault();
+          this.focusElement(first);
+        }
+        return;
+      }
+
+      this.pendingInitialFocusCardId = null;
+      if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        this.focusElement(first);
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        this.focusElement(last);
+      }
+    };
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (this.disposed || !this.visible) return;
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (this.layoutMode === 'mobile' && this.mobileStackEl.contains(target)) {
+        try {
+          target.scrollIntoView({
+            block: 'nearest',
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+          });
+        } catch {
+          // Ignore unsupported scrollIntoView options
+        }
+      }
+    };
+
+    this.desktopLayerEl.addEventListener('click', onBackdropClick);
+    window.addEventListener('keydown', onKeyDownTrap);
+    document.addEventListener('focusin', onFocusIn);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('mouseleave', onPointerLeave);
     this.cleanupListeners.push(() => {
-      this.desktopLayerEl.removeEventListener('click', onDesktopBackdropClick);
-      this.mobileLayerEl.removeEventListener('click', onMobileBackdropClick);
+      this.desktopLayerEl.removeEventListener('click', onBackdropClick);
+      window.removeEventListener('keydown', onKeyDownTrap);
+      document.removeEventListener('focusin', onFocusIn);
+      window.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('mouseleave', onPointerLeave);
     });
 
     this.syncBarcodeClock(true);
@@ -388,10 +483,12 @@ export class FloatingProjectsView {
     cardEl.rel = 'noopener noreferrer';
     cardEl.dataset.projectCard = 'jsbarcode';
     cardEl.setAttribute('aria-label', 'JsBarcode — Open GitHub repository in new tab');
+    cardEl.setAttribute('aria-describedby', 'project-desc-jsbarcode');
 
     const header = this.createCardHeader('JsBarcode', 'JS · LIBRARY', 'project-badge--mint');
 
     const desc = document.createElement('p');
+    desc.id = 'project-desc-jsbarcode';
     desc.className = 'project-card-desc';
     desc.textContent = 'Barcode generator for browsers & Node.js.';
 
@@ -438,6 +535,7 @@ export class FloatingProjectsView {
     footerLabel: string;
     url: string;
   }): HTMLAnchorElement {
+    const descId = `project-desc-${opts.id}`;
     const cardEl = document.createElement('a');
     cardEl.id = opts.domId;
     cardEl.className = 'project-card';
@@ -446,10 +544,12 @@ export class FloatingProjectsView {
     cardEl.rel = 'noopener noreferrer';
     cardEl.dataset.projectCard = opts.id;
     cardEl.setAttribute('aria-label', `${opts.title} — Open GitHub repository in new tab`);
+    cardEl.setAttribute('aria-describedby', descId);
 
     const header = this.createCardHeader(opts.title, opts.badge, opts.badgeClass);
 
     const desc = document.createElement('p');
+    desc.id = descId;
     desc.className = 'project-card-desc';
     desc.textContent = opts.description;
 
@@ -482,6 +582,11 @@ export class FloatingProjectsView {
       'aria-label',
       'Home Assistant — Open SVT Play integration on GitHub in new tab'
     );
+    cardEl.setAttribute('aria-describedby', 'project-desc-home-assistant');
+
+    // Register card before its inline child links so interactiveEls matches DOM Tab order
+    this.cardById.set('home-assistant', cardEl);
+    this.interactiveEls.push(cardEl);
 
     const header = this.createCardHeader(
       'Home Assistant',
@@ -490,6 +595,7 @@ export class FloatingProjectsView {
     );
 
     const desc = document.createElement('p');
+    desc.id = 'project-desc-home-assistant';
     desc.className = 'project-card-desc';
     desc.textContent =
       'Custom media player integrations for streaming Swedish TV directly in Home Assistant.';
@@ -538,9 +644,6 @@ export class FloatingProjectsView {
       cardEl.removeEventListener('pointerenter', onCardEnter);
     });
 
-    this.cardById.set('home-assistant', cardEl);
-    this.interactiveEls.push(cardEl);
-
     return cardEl;
   }
 
@@ -555,7 +658,10 @@ export class FloatingProjectsView {
     pill.target = '_blank';
     pill.rel = 'noopener noreferrer';
     pill.dataset.projectLink = linkKey;
-    pill.setAttribute('aria-label', `${label} Home Assistant integration on GitHub`);
+    pill.setAttribute(
+      'aria-label',
+      `${label} Home Assistant integration on GitHub (opens in new tab)`
+    );
     pill.textContent = `${label} `;
 
     const arrow = document.createElement('span');
@@ -590,15 +696,26 @@ export class FloatingProjectsView {
     this.deterministic = enabled;
     if (enabled) {
       this.deterministicElapsed = 0;
+      this.resetPointerOffset();
     }
     this.syncBarcodeClock(true);
+    this.updateTransform();
+  }
+
+  public resetPointerOffset(): void {
+    this.targetPointerX = 0;
+    this.targetPointerY = 0;
+    this.pointerX = 0;
+    this.pointerY = 0;
   }
 
   public resetClock(): void {
     if (this.disposed) return;
     this.deterministicElapsed = 0;
+    this.resetPointerOffset();
     this.clearFocusedProject();
     this.syncBarcodeClock(true);
+    this.updateTransform();
   }
 
   private clearFocusedProject(): void {
@@ -618,6 +735,14 @@ export class FloatingProjectsView {
     this.focusTimerSeconds = 1.2;
   }
 
+  private focusElement(el: HTMLElement): void {
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      el.focus();
+    }
+  }
+
   public setVisible(
     nextVisible: boolean,
     immediate = false,
@@ -628,24 +753,28 @@ export class FloatingProjectsView {
     this.visible = nextVisible;
 
     if (nextVisible) {
+      this.closeDelaySeconds = 0;
       if (!wasVisible && this.deterministic) {
         this.deterministicElapsed = 0;
-      }
-      if (!wasVisible && !immediate && !prefersReducedMotion() && this.revealProgress < 0.01) {
-        this.openDelaySeconds = OPEN_REVEAL_DELAY_SECONDS;
       }
       this.syncBarcodeClock(true);
       if (focusProjectId) {
         this.applyFocusedProject(focusProjectId);
+        this.pendingInitialFocusCardId = focusProjectId;
       } else if (!wasVisible) {
         this.clearFocusedProject();
+        this.pendingInitialFocusCardId = null;
       }
       if (!wasVisible && this.layoutMode === 'mobile') {
         this.mobileLayerEl.scrollTop = 0;
       }
     } else {
-      this.openDelaySeconds = 0;
+      this.closeDelaySeconds =
+        wasVisible && !immediate && !prefersReducedMotion()
+          ? CLOSE_HOLD_SECONDS
+          : 0;
       this.clearFocusedProject();
+      this.pendingInitialFocusCardId = null;
       const activeEl = document.activeElement;
       if (
         activeEl instanceof HTMLElement &&
@@ -656,12 +785,19 @@ export class FloatingProjectsView {
     }
 
     if (immediate || prefersReducedMotion()) {
-      this.openDelaySeconds = 0;
+      this.closeDelaySeconds = 0;
       this.revealProgress = nextVisible ? 1 : 0;
+      if (!nextVisible) {
+        this.resetPointerOffset();
+      }
     }
 
     this.syncVisibilityDom();
     this.updateTransform();
+
+    if (nextVisible && (!wasVisible || focusProjectId)) {
+      this.focusElement(this.desktopLayerEl);
+    }
   }
 
   private syncBarcodeClock(force = false): void {
@@ -678,11 +814,37 @@ export class FloatingProjectsView {
     });
   }
 
+  private getMobileWorldPerPx(): number {
+    const dist = this.anchorPos.distanceTo(this.cameraPos);
+    const visibleWorldHeight =
+      2 * dist * Math.tan(THREE.MathUtils.degToRad(PROJECTS_VIEW_PRESET.fov * 0.5));
+    return visibleWorldHeight / Math.max(1, this.viewportHeight);
+  }
+
+  private applyMobileCss3dMetrics(): void {
+    const worldPerPx = this.getMobileWorldPerPx();
+    const mobileHeightPx = Math.max(1, this.viewportHeight - MOBILE_TOP_INSET_PX);
+    this.mobileLayerEl.style.width = `${this.viewportWidth}px`;
+    this.mobileLayerEl.style.height = `${mobileHeightPx}px`;
+    this.mobileCssObject.scale.setScalar(worldPerPx);
+  }
+
   private applyLayout(viewportWidth: number, viewportHeight: number, forceMount = false): void {
-    const aspect = viewportWidth / Math.max(1, viewportHeight);
+    this.viewportWidth = Math.max(1, viewportWidth);
+    this.viewportHeight = Math.max(1, viewportHeight);
+    const aspect = this.viewportWidth / this.viewportHeight;
     const nextMode: 'desktop' | 'mobile' = aspect < 0.85 ? 'mobile' : 'desktop';
 
-    if (!forceMount && nextMode === this.layoutMode) return;
+    if (nextMode === 'mobile') {
+      this.applyMobileCss3dMetrics();
+    }
+
+    if (!forceMount && nextMode === this.layoutMode) {
+      if (nextMode === 'mobile') {
+        this.updateTransform();
+      }
+      return;
+    }
     this.layoutMode = nextMode;
 
     if (nextMode === 'desktop') {
@@ -715,16 +877,21 @@ export class FloatingProjectsView {
     const desktopActive = isDesktop && active;
     const mobileActive = !isDesktop && active;
 
-    this.desktopLayerEl.style.display = isDesktop ? '' : 'none';
-    this.desktopLayerEl.style.pointerEvents = isDesktop && this.visible ? 'auto' : 'none';
-    this.desktopLayerEl.setAttribute('aria-hidden', String(!(isDesktop && this.visible)));
+    this.desktopLayerEl.style.display = '';
+    this.desktopLayerEl.style.pointerEvents = this.visible ? 'auto' : 'none';
+    this.desktopLayerEl.setAttribute('aria-hidden', String(!this.visible));
 
+    this.mobileCssObject.visible = mobileActive;
     this.mobileLayerEl.hidden = !mobileActive;
+    this.mobileLayerEl.style.display = mobileActive ? '' : 'none';
+    this.mobileLayerEl.style.visibility = mobileActive ? 'visible' : 'hidden';
     this.mobileLayerEl.style.pointerEvents = !isDesktop && this.visible ? 'auto' : 'none';
     this.mobileLayerEl.style.opacity = mobileActive ? this.revealProgress.toFixed(3) : '0';
     this.mobileLayerEl.setAttribute('aria-hidden', String(!(!isDesktop && this.visible)));
 
     for (const item of this.items) {
+      item.cssObject.visible = desktopActive;
+      item.slotEl.style.display = desktopActive ? '' : 'none';
       item.slotEl.style.visibility = desktopActive ? 'visible' : 'hidden';
       item.slotEl.style.pointerEvents = isDesktop && this.visible ? 'auto' : 'none';
       item.slotEl.style.opacity = desktopActive ? this.revealProgress.toFixed(3) : '0';
@@ -746,8 +913,10 @@ export class FloatingProjectsView {
 
   public setSize(width: number, height: number): void {
     if (this.disposed) return;
-    this.css3dRenderer.setSize(width, height);
-    this.applyLayout(width, height);
+    this.viewportWidth = Math.max(1, width);
+    this.viewportHeight = Math.max(1, height);
+    this.css3dRenderer.setSize(this.viewportWidth, this.viewportHeight);
+    this.applyLayout(this.viewportWidth, this.viewportHeight);
   }
 
   public update(dtSeconds: number, elapsedSeconds: number): void {
@@ -771,21 +940,32 @@ export class FloatingProjectsView {
 
     const target = this.visible ? 1 : 0;
     if (prefersReducedMotion()) {
-      this.openDelaySeconds = 0;
+      this.closeDelaySeconds = 0;
       this.revealProgress = target;
+      this.pointerX = 0;
+      this.pointerY = 0;
     } else if (dtSeconds > 0) {
+      const pointerGoalX = this.visible ? this.targetPointerX : 0;
+      const pointerGoalY = this.visible ? this.targetPointerY : 0;
+      const alpha = 1 - Math.exp(-dtSeconds * POINTER_DAMP_SPEED);
+      this.pointerX += (pointerGoalX - this.pointerX) * alpha;
+      this.pointerY += (pointerGoalY - this.pointerY) * alpha;
+
       if (this.visible) {
-        let rampDt = dtSeconds;
-        if (this.openDelaySeconds > 0) {
-          const consumed = Math.min(this.openDelaySeconds, rampDt);
-          this.openDelaySeconds -= consumed;
-          rampDt -= consumed;
-        }
-        if (rampDt > 0 && this.revealProgress < 1) {
-          this.revealProgress = Math.min(1, this.revealProgress + rampDt * OPEN_REVEAL_SPEED);
+        this.closeDelaySeconds = 0;
+        if (this.revealProgress < 1) {
+          this.revealProgress = Math.min(1, this.revealProgress + dtSeconds * OPEN_REVEAL_SPEED);
         }
       } else if (this.revealProgress > 0) {
-        this.revealProgress = Math.max(0, this.revealProgress - dtSeconds * CLOSE_REVEAL_SPEED);
+        let fadeDt = dtSeconds;
+        if (this.closeDelaySeconds > 0) {
+          const consumed = Math.min(this.closeDelaySeconds, fadeDt);
+          this.closeDelaySeconds -= consumed;
+          fadeDt -= consumed;
+        }
+        if (fadeDt > 0) {
+          this.revealProgress = Math.max(0, this.revealProgress - fadeDt * CLOSE_REVEAL_SPEED);
+        }
       }
     }
 
@@ -794,11 +974,40 @@ export class FloatingProjectsView {
   }
 
   private updateTransform(): void {
-    if (this.layoutMode !== 'desktop') return;
-
     const reduced = prefersReducedMotion();
     const loopOmega = (2 * Math.PI) / 3.0;
-    const riseOffset = reduced ? 0 : (1 - this.revealProgress) * -0.1;
+
+    if (this.layoutMode === 'mobile') {
+      const worldPerPx = this.getMobileWorldPerPx();
+      const topInsetShiftM = -(MOBILE_TOP_INSET_PX * 0.5) * worldPerPx;
+      const bobY = reduced ? 0 : Math.sin(this.elapsedSeconds * loopOmega) * MOBILE_BOB_AMP;
+
+      this.mobileCssObject.position
+        .copy(this.anchorPos)
+        .addScaledVector(this.upVec, topInsetShiftM + bobY);
+
+      const yawDeg =
+        MOBILE_BASE_YAW_DEG +
+        (reduced ? 0 : Math.sin(this.elapsedSeconds * loopOmega * 0.5) * 0.2);
+      const pitchDeg =
+        MOBILE_BASE_PITCH_DEG +
+        (reduced ? 0 : Math.cos(this.elapsedSeconds * loopOmega * 0.5) * 0.15);
+      const rollDeg =
+        MOBILE_BASE_ROLL_DEG +
+        (reduced ? 0 : Math.sin(this.elapsedSeconds * loopOmega) * 0.1);
+
+      this.tiltEuler.set(
+        THREE.MathUtils.degToRad(pitchDeg),
+        THREE.MathUtils.degToRad(yawDeg),
+        THREE.MathUtils.degToRad(rollDeg),
+        'YXZ'
+      );
+      this.tiltQuat.setFromEuler(this.tiltEuler);
+      this.mobileCssObject.quaternion.copy(this.baseQuat).multiply(this.tiltQuat);
+      return;
+    }
+
+    const riseOffset = 0;
 
     for (const item of this.items) {
       const { spec, cssObject, basePos } = item;
@@ -806,23 +1015,33 @@ export class FloatingProjectsView {
         ? 0
         : Math.sin(this.elapsedSeconds * loopOmega + spec.bobPhase) * spec.bobAmp;
 
-      cssObject.position.copy(basePos).addScaledVector(this.upVec, bobY + riseOffset);
+      const depthFactor = spec.isCard ? 1.0 + spec.offset[2] * 8.0 : 0.75;
+      const parallaxX = reduced ? 0 : -this.pointerX * POINTER_SHIFT_X_M * depthFactor;
+      const parallaxY = reduced ? 0 : this.pointerY * POINTER_SHIFT_Y_M * depthFactor;
+
+      cssObject.position
+        .copy(basePos)
+        .addScaledVector(this.rightVec, parallaxX)
+        .addScaledVector(this.upVec, bobY + riseOffset + parallaxY);
 
       const dynamicSway = !reduced && spec.isCard;
+      const pointerTiltScale = reduced ? 0 : spec.isCard ? 1.0 : 0.5;
       const yawDeg =
         spec.tiltDeg[0] +
         (dynamicSway
-          ? Math.sin(this.elapsedSeconds * loopOmega * 0.5 + spec.bobPhase) * 0.35
-          : 0);
+          ? Math.sin(this.elapsedSeconds * loopOmega * 0.5 + spec.bobPhase) * 0.18
+          : 0) +
+        this.pointerX * POINTER_YAW_DEG * pointerTiltScale;
       const pitchDeg =
         spec.tiltDeg[1] +
         (dynamicSway
-          ? Math.cos(this.elapsedSeconds * loopOmega * 0.5 + spec.bobPhase) * 0.25
-          : 0);
+          ? Math.cos(this.elapsedSeconds * loopOmega * 0.5 + spec.bobPhase) * 0.14
+          : 0) +
+        this.pointerY * POINTER_PITCH_DEG * pointerTiltScale;
       const rollDeg =
         spec.tiltDeg[2] +
         (dynamicSway
-          ? Math.sin(this.elapsedSeconds * loopOmega + spec.bobPhase) * 0.2
+          ? Math.sin(this.elapsedSeconds * loopOmega + spec.bobPhase) * 0.1
           : 0);
 
       this.tiltEuler.set(
@@ -837,7 +1056,7 @@ export class FloatingProjectsView {
   }
 
   public render(camera: THREE.Camera): void {
-    if (this.disposed || this.layoutMode !== 'desktop') return;
+    if (this.disposed) return;
     if (!this.visible && this.revealProgress <= 0.01) return;
     this.css3dRenderer.render(this.cssScene, camera);
   }

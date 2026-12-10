@@ -111,7 +111,7 @@
   - `TERMINAL` <-> `PROJECTS_VIEW` (triggered by `projects`, `cat`/`open projects`, or `cat`/`open projects/*.md`; exits via `Esc`, `CLOSE · ESC`, or backdrop click)
   - `TERMINAL` <-> `ORBIT` (triggered by `look`/`orbit`; exits via `Esc` or raycast click on CRT monitor/keyboard)
   - `CV_VIEW` / `PROJECTS_VIEW` <-> `ORBIT` / `CV_VIEW` / `PROJECTS_VIEW` (mutually exclusive overlays dismiss cleanly before transitioning)
-  - Any mode -> `SECRETS_TRAP` (triggered by `cat`/`open /tmp/secrets.txt`; plays `9.4s` `DARKENING -> EYES_WARNING -> MOUTH_SWALLOW -> BLACKOUT` sequence then auto-reboots via `INTRO -> TERMINAL`, or aborts cleanly to `TERMINAL` on `Esc`)
+  - Any mode -> `SECRETS_TRAP` (triggered by `cat`/`open /tmp/secrets.txt`; plays `8.75s` `DARKENING -> EYES_WARNING -> MOUTH_SWALLOW -> BLACKOUT` sequence then auto-reboots via `INTRO -> TERMINAL`, or aborts cleanly to `TERMINAL` on `Esc`)
   - Any mode -> `INTRO` (triggered by `reboot` command or `window.__ONESHOT__.reset()`)
 
 ---

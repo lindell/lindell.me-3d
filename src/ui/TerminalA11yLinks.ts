@@ -14,6 +14,7 @@ export interface TerminalA11yLinksOptions {
 export class TerminalA11yLinks {
   private readonly root: HTMLDivElement;
   private readonly opts: TerminalA11yLinksOptions;
+  private items: VisibleTerminalItem[] = [];
   private buttons: HTMLButtonElement[] = [];
   private disposed = false;
 
@@ -25,7 +26,14 @@ export class TerminalA11yLinks {
     this.root.setAttribute('aria-label', 'Interactive terminal items');
     this.root.setAttribute('aria-hidden', 'true');
     this.root.hidden = true;
-    opts.container.appendChild(this.root);
+    const terminalInput = opts.container.querySelector('#terminal-input');
+    if (terminalInput) {
+      opts.container.insertBefore(this.root, terminalInput);
+    } else if (opts.container.firstChild) {
+      opts.container.insertBefore(this.root, opts.container.firstChild);
+    } else {
+      opts.container.appendChild(this.root);
+    }
   }
 
   public sync(items: readonly VisibleTerminalItem[], enabled: boolean): void {
@@ -40,6 +48,7 @@ export class TerminalA11yLinks {
     this.root.hidden = !enabled || items.length === 0;
     this.root.setAttribute('aria-hidden', String(this.root.hidden));
     this.root.textContent = '';
+    this.items = [];
     this.buttons = [];
 
     if (!enabled || items.length === 0) {
@@ -57,6 +66,7 @@ export class TerminalA11yLinks {
       btn.className = 'terminal-a11y-item';
       btn.dataset.terminalItemId = item.id;
       btn.dataset.terminalItemText = item.text;
+      btn.dataset.terminalLineId = String(item.lineId);
       btn.textContent = item.label;
 
       btn.addEventListener('focus', () => {
@@ -81,6 +91,7 @@ export class TerminalA11yLinks {
       });
 
       this.root.appendChild(btn);
+      this.items.push(item);
       this.buttons.push(btn);
 
       if (prevFocusedId && item.id === prevFocusedId) {
@@ -99,11 +110,7 @@ export class TerminalA11yLinks {
     }
   }
 
-  public focusEdge(last: boolean): boolean {
-    if (this.disposed || this.root.hidden || this.buttons.length === 0) {
-      return false;
-    }
-    const target = last ? this.buttons[this.buttons.length - 1] : this.buttons[0];
+  private focusButton(target: HTMLButtonElement | undefined): boolean {
     if (!target) return false;
     try {
       target.focus({ preventScroll: true });
@@ -113,9 +120,43 @@ export class TerminalA11yLinks {
     return document.activeElement === target;
   }
 
+  public focusFromCommand(
+    reverse: boolean,
+    anchorLineId: number | null,
+    isScrolledBack: boolean
+  ): boolean {
+    if (this.disposed || this.root.hidden || this.buttons.length === 0) {
+      return false;
+    }
+
+    if (reverse) {
+      return this.focusButton(this.buttons[this.buttons.length - 1]);
+    }
+
+    if (anchorLineId === null) {
+      return this.focusButton(this.buttons[0]);
+    }
+
+    const firstAfterAnchor = this.items.findIndex((item) => item.lineId > anchorLineId);
+    if (firstAfterAnchor >= 0) {
+      return this.focusButton(this.buttons[firstAfterAnchor]);
+    }
+
+    if (isScrolledBack) {
+      return this.focusButton(this.buttons[0]);
+    }
+
+    return false;
+  }
+
+  public focusEdge(last: boolean): boolean {
+    return this.focusFromCommand(last, null, false);
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.items = [];
     this.buttons = [];
     if (this.root.parentElement) {
       this.root.parentElement.removeChild(this.root);

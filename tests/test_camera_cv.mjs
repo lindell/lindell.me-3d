@@ -92,6 +92,12 @@ try {
     `Terminal resting Z should be ~1.52 (got ${boot.atEnd.metrics.cameraPosition[2]})`
   );
 
+  // Verify CV iframe is lazy-loaded (no src fetched before opening CV)
+  const preOpenIframeSrc = await browser.evaluate(
+    () => document.getElementById('cv-iframe')?.getAttribute('src') ?? null
+  );
+  assert.equal(preOpenIframeSrc, null, 'CV iframe src must remain unset until CV view is opened');
+
   // 2. Type `cv` + Enter -> 90-deg left floating CV view
   await browser.click(640, 360);
   await typeText(browser, 'cv');
@@ -223,15 +229,15 @@ try {
   await browser.evaluate(() => {
     window.__ONESHOT__.setView('orbit');
   });
-  // Project CRT screen center [0, 0.88, 0.09] in orbit view -> (~821, ~394)
-  await browser.mouseMove(821, 394);
+  // Project CRT screen center [0, 0.88, 0.09] in orbit view -> (~640, ~334)
+  await browser.mouseMove(640, 334);
   const hoverCursor = await browser.evaluate(() => {
     const canvas = document.querySelector('#app canvas');
     return canvas ? getComputedStyle(canvas).cursor : '';
   });
   assert.equal(hoverCursor, 'pointer', 'Hovering CRT monitor in ORBIT mode should show pointer cursor');
 
-  await browser.click(821, 394);
+  await browser.click(640, 334);
   await browser.evaluate(() => {
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.8);

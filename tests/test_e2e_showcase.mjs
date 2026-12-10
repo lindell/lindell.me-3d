@@ -239,7 +239,7 @@ try {
   );
 
   await browser.evaluate(() => window.__ONESHOT__.setView('orbit'));
-  await browser.click(821, 394);
+  await browser.click(640, 334);
   await browser.evaluate(() => {
     window.__ONESHOT__.setDeterministic(true);
     window.__ONESHOT__.step(0.8);
