@@ -8,7 +8,7 @@
 ## Assets (Phase 3)
 | Asset ID | Mode | Type | Hero | Wave 1 | Wave 2 | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `johan_avatar` | `create` | `blender_3d` | Yes | 0 | 0 | `pending` |
+| `johan_avatar` | `create` | `blender_3d` | Yes | 3 | 1 | `passed` |
 
 ## Implementation Steps (Phase 4)
 | Step ID | Title | Gate | Wave 1 | Wave 2 | Status |
