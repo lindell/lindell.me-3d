@@ -234,13 +234,13 @@ try {
     await browser.waitFrames(3);
   };
 
-  // Find the 3D MechanicalKeyboard on mobile viewport (lower half, x=195, scan y=520..650)
+  // Find the 3D MechanicalKeyboard on mobile viewport (lower shelf in resting pose, scan y=470..810)
   // First blur #terminal-input so we verify tapping the keyboard explicitly opens/focuses it
   await browser.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   });
   let kbPoint = null;
-  for (let y = 470; y <= 660; y += 10) {
+  for (let y = 470; y <= 810; y += 10) {
     await browser.mouseMove(140, y);
     const cursor = await browser.evaluate(() => {
       const canvas = document.querySelector('#app canvas');
@@ -311,7 +311,7 @@ try {
   // Reset mobile & find `about.txt` on the mobile CRT screen, then tap it -> executes WITHOUT keeping onscreen keyboard open!
   await browser.evaluate(() => window.__ONESHOT__.reset());
   let mobileAboutPt = null;
-  for (let y = 140; y <= 410; y += 4) {
+  for (let y = 140; y <= 480; y += 4) {
     const pt = await findViewportPointForItem(browser, y, 45, 165, 5);
     if (pt) {
       mobileAboutPt = pt;
@@ -448,6 +448,91 @@ try {
     'neofetch',
     'Round-trip touch scroll returning to start point must not click a terminal item'
   );
+
+  // 6. Mobile virtual keyboard framing shift (resting "see-over" pose <-> raised keyboard-active pose)
+  await browser.evaluate(() => {
+    window.__ONESHOT__.setDeterministic(true);
+    window.__ONESHOT__.reset();
+  });
+  const restPose = await browser.evaluate(() => ({
+    state: window.__ONESHOT__.getState(),
+    metrics: window.__ONESHOT__.getMetrics(),
+  }));
+  assert.equal(restPose.state.mobileVirtualKeyboardActive, false, 'Virtual keyboard should start inactive');
+  assert.ok(
+    restPose.metrics.cameraPosition[1] > 1.1 && restPose.metrics.cameraTarget[1] > 0.85,
+    `Mobile resting camera should look over the CRT (got pos=${JSON.stringify(restPose.metrics.cameraPosition)}, target=${JSON.stringify(restPose.metrics.cameraTarget)})`
+  );
+
+  // Simulate mobile virtual keyboard opening via visualViewport shrink while #terminal-input is focused
+  await browser.evaluate(() => {
+    const inp = document.getElementById('terminal-input');
+    if (inp instanceof HTMLElement) inp.focus();
+    Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 500 });
+    window.visualViewport.dispatchEvent(new Event('resize'));
+    for (let i = 0; i < 6; i++) window.__ONESHOT__.step(1 / 60);
+  });
+  const midKbPose = await browser.evaluate(() => ({
+    state: window.__ONESHOT__.getState(),
+    metrics: window.__ONESHOT__.getMetrics(),
+  }));
+  assert.equal(midKbPose.state.mobileVirtualKeyboardActive, true);
+  assert.ok(
+    midKbPose.metrics.cameraPosition[1] < restPose.metrics.cameraPosition[1] - 0.1 &&
+      midKbPose.metrics.cameraPosition[1] > 0.81,
+    `Camera should smoothly ease toward raised keyboard pose (got y=${midKbPose.metrics.cameraPosition[1]})`
+  );
+
+  await browser.evaluate(() => {
+    for (let i = 0; i < 50; i++) window.__ONESHOT__.step(1 / 60);
+  });
+  const raisedKbPose = await browser.evaluate(() => ({
+    state: window.__ONESHOT__.getState(),
+    metrics: window.__ONESHOT__.getMetrics(),
+  }));
+  assert.ok(
+    Math.abs(raisedKbPose.metrics.cameraPosition[1] - 0.8) < 0.01 &&
+      Math.abs(raisedKbPose.metrics.cameraTarget[1] - 0.52) < 0.01,
+    `Keyboard-active mobile pose must settle at posY=0.80, targetY=0.52 (got pos=${JSON.stringify(raisedKbPose.metrics.cameraPosition)}, target=${JSON.stringify(raisedKbPose.metrics.cameraTarget)})`
+  );
+
+  // Simulate OS virtual keyboard dismissal (visualViewport returns to 844 even while input remains focused)
+  await browser.evaluate(() => {
+    Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 844 });
+    window.visualViewport.dispatchEvent(new Event('resize'));
+    for (let i = 0; i < 60; i++) window.__ONESHOT__.step(1 / 60);
+  });
+  const returnedRestPose = await browser.evaluate(() => ({
+    state: window.__ONESHOT__.getState(),
+    metrics: window.__ONESHOT__.getMetrics(),
+  }));
+  assert.equal(returnedRestPose.state.mobileVirtualKeyboardActive, false);
+  assert.ok(
+    Math.abs(returnedRestPose.metrics.cameraPosition[1] - restPose.metrics.cameraPosition[1]) < 0.01 &&
+      Math.abs(returnedRestPose.metrics.cameraTarget[1] - restPose.metrics.cameraTarget[1]) < 0.01,
+    `Dismissing mobile virtual keyboard must return cleanly to resting pose (got pos=${JSON.stringify(returnedRestPose.metrics.cameraPosition)})`
+  );
+
+  // Reduced motion snaps immediately on virtual keyboard open/close
+  await browser.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  await browser.evaluate(() => {
+    Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 500 });
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  const reducedKbPose = await browser.evaluate(() => window.__ONESHOT__.getMetrics());
+  assert.ok(
+    Math.abs(reducedKbPose.cameraPosition[1] - 0.8) < 0.005,
+    `Reduced motion must snap immediately to keyboard-active pose (got y=${reducedKbPose.cameraPosition[1]})`
+  );
+  await browser.evaluate(() => {
+    Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 844 });
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await browser.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+  });
 
   const diag = await browser.getDiagnostics();
   assert.equal(diag.consoleErrors.length, 0, `Unexpected consoleErrors: ${JSON.stringify(diag.consoleErrors)}`);

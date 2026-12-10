@@ -66,6 +66,7 @@ export interface SceneStateSnapshot {
   lastCommand: string;
   terminalScrollOffset: number;
   orbitDragPeek: number;
+  mobileVirtualKeyboardActive: boolean;
   secretsTrapPhase: SecretsTrapPhase;
   secretsTrapTime: number;
   [key: string]: unknown;
@@ -215,6 +216,7 @@ export class VaporwaveScene {
             this.raycastController?.resetCursor();
           }
         }
+        this.inputController?.syncVirtualKeyboardState();
         this.stateChangeListener?.();
       },
     });
@@ -398,6 +400,11 @@ export class VaporwaveScene {
           return;
         }
         this.enterOrbitMode();
+      },
+      onVirtualKeyboardActiveChange: (active) => {
+        this.cameraRig.setMobileKeyboardActive(active);
+        this.render();
+        this.stateChangeListener?.();
       },
     });
 
@@ -1167,8 +1174,10 @@ export class VaporwaveScene {
     }
     this.floatingCvView.setVisible(false, true);
     this.floatingProjectsView.setVisible(false, true);
+    this.inputController.blur();
     this.raycastController.resetCursor();
     this.touchOrbitGesture.reset();
+    this.cameraRig.setMobileKeyboardActive(false, true);
     this.cameraRig.snapToView('terminal');
     this.cameraRig.setSecretsTrapActive(true);
     void this.ensureSecretsGuardianLoaded();
@@ -1540,6 +1549,7 @@ export class VaporwaveScene {
     this.floatingProjectsView.resetClock();
     this.raycastController.resetCursor();
     this.touchOrbitGesture.reset();
+    this.cameraRig.setMobileKeyboardActive(this.inputController.isVirtualKeyboardActive(), true);
     this.cameraRig.snapToView('terminal');
     this.updateAmbient(0);
     this.render();
@@ -1564,6 +1574,7 @@ export class VaporwaveScene {
       lastCommand: this.lastCommand,
       terminalScrollOffset: this.terminalRenderer.getScrollOffset(),
       orbitDragPeek: Number(this.cameraRig.getOrbitDragPeek().toFixed(4)),
+      mobileVirtualKeyboardActive: this.cameraRig.isMobileKeyboardActive(),
       secretsTrapPhase: this.secretsTrap.getPhase(),
       secretsTrapTime: Number(this.secretsTrap.getTime().toFixed(4)),
     };

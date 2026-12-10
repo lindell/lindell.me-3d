@@ -52,11 +52,19 @@ export const CAMERA_PRESETS: Record<CameraPresetName, CameraPreset> = {
 const MOBILE_TERMINAL_FOV = 42;
 const CRT_FRONT_PLASTIC_Z = 0.13;
 // CRT ScreenSurface ends at |x| = 0.310 (z = 0.085); outer plastic casing ends at |x| = 0.420 (z = 0.122..0.130).
-// Framing |x| = 0.370 at z = 0.130 keeps the CRT screen full-width & raised into the upper half of portrait
-// mobile viewports (clear above the mobile soft keyboard) while keyboard + speaker sit side-by-side below.
+// Framing |x| = 0.370 at z = 0.130 keeps the CRT screen full-width on portrait mobile viewports.
+// When the mobile virtual keyboard is active, raise the workstation into the upper half of the viewport
+// (clear above the soft keyboard). When inactive, shift the camera higher so the workstation sits lower
+// and the user can see over the monitor toward the hills, horizon, and vaporwave sun while keeping the
+// keyboard and speaker comfortably inside the bottom edge across portrait aspect ratios.
 const MOBILE_TARGET_HALF_WIDTH = 0.37;
-const MOBILE_TERMINAL_POS_Y = 0.80;
-const MOBILE_TERMINAL_TARGET_Y = 0.52;
+const MOBILE_TERMINAL_KB_POS_Y = 0.80;
+const MOBILE_TERMINAL_KB_TARGET_Y = 0.52;
+const MOBILE_TERMINAL_REST_PITCH_DROP_Y = 0.26;
+const MOBILE_TERMINAL_REST_MAX_POS_Y = 1.20;
+const MOBILE_TERMINAL_REST_SHELF_FRONT_Z = 0.36;
+const MOBILE_TERMINAL_REST_SHELF_MARGIN_Y = 0.23;
+const MOBILE_KEYBOARD_BLEND_SPEED = 12.0;
 const MOBILE_ORBIT_PRESET: CameraPreset = {
   pos: [0.0, 1.55, 5.45],
   target: [0.0, 0.72, 0.0],
@@ -137,6 +145,8 @@ export class CameraRig {
   private dragPeek = 0;
   private targetDragPeekYawSign = 0;
   private dragPeekYawSign = 0;
+  private targetMobileKeyboardActive = false;
+  private mobileKeyboardBlend = 0;
   private disposed = false;
 
   private readonly onPointerMoveBound: (e: PointerEvent) => void;
@@ -372,15 +382,69 @@ export class CameraRig {
     return this.transition !== null;
   }
 
+  public isMobileKeyboardActive(): boolean {
+    return this.targetMobileKeyboardActive;
+  }
+
+  public setMobileKeyboardActive(active: boolean, immediate = false): void {
+    if (this.disposed) return;
+    const changed = this.targetMobileKeyboardActive !== active;
+    this.targetMobileKeyboardActive = active;
+    const targetBlend = active ? 1 : 0;
+
+    if (immediate || prefersReducedMotion()) {
+      this.mobileKeyboardBlend = targetBlend;
+      if (
+        !this.customCameraActive &&
+        !this.transition &&
+        this.mode === 'TERMINAL' &&
+        this.camera.aspect < 0.85
+      ) {
+        const preset = this.getPresetForViewport('terminal');
+        this.camera.fov = preset.fov;
+        this.basePosition.set(preset.pos[0], preset.pos[1], preset.pos[2]);
+        this.baseTarget.set(preset.target[0], preset.target[1], preset.target[2]);
+        this.applyTiltedPose('TERMINAL');
+      }
+      return;
+    }
+
+    if (changed && this.mode === 'TERMINAL' && this.camera.aspect < 0.85) {
+      // Smooth damping in update() will glide basePosition/baseTarget to the new framing.
+      this.targetTiltX = 0;
+      this.targetTiltY = 0;
+    }
+  }
+
   public getPresetForViewport(viewName: CameraPresetName): CameraPreset {
     if (viewName === 'terminal' && this.camera.aspect < 0.85) {
       const safeAspect = THREE.MathUtils.clamp(this.camera.aspect || 0.462, 0.3, 0.85);
-      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(MOBILE_TERMINAL_FOV * 0.5));
+      const halfFovRad = THREE.MathUtils.degToRad(MOBILE_TERMINAL_FOV * 0.5);
+      const tanHalfFov = Math.tan(halfFovRad);
       const distFromPlastic = MOBILE_TARGET_HALF_WIDTH / (tanHalfFov * safeAspect);
       const camZ = Math.max(CAMERA_PRESETS.terminal.pos[2], CRT_FRONT_PLASTIC_Z + distFromPlastic);
+
+      const pitchRad = Math.atan2(MOBILE_TERMINAL_REST_PITCH_DROP_Y, camZ);
+      const bottomRayTan = Math.tan(halfFovRad + pitchRad);
+      const shelfDist = Math.max(0.4, camZ - MOBILE_TERMINAL_REST_SHELF_FRONT_Z);
+      const maxSafePosY = MOBILE_TERMINAL_REST_SHELF_MARGIN_Y + shelfDist * bottomRayTan;
+      const restPosY = THREE.MathUtils.clamp(
+        maxSafePosY,
+        MOBILE_TERMINAL_KB_POS_Y,
+        MOBILE_TERMINAL_REST_MAX_POS_Y
+      );
+      const restTargetY = Math.max(
+        MOBILE_TERMINAL_KB_TARGET_Y,
+        restPosY - MOBILE_TERMINAL_REST_PITCH_DROP_Y
+      );
+
+      const kbBlend = THREE.MathUtils.clamp(this.mobileKeyboardBlend, 0, 1);
+      const posY = THREE.MathUtils.lerp(restPosY, MOBILE_TERMINAL_KB_POS_Y, kbBlend);
+      const targetY = THREE.MathUtils.lerp(restTargetY, MOBILE_TERMINAL_KB_TARGET_Y, kbBlend);
+
       return {
-        pos: [0.0, MOBILE_TERMINAL_POS_Y, camZ],
-        target: [0.0, MOBILE_TERMINAL_TARGET_Y, 0.0],
+        pos: [0.0, posY, camZ],
+        target: [0.0, targetY, 0.0],
         fov: MOBILE_TERMINAL_FOV,
       };
     }
@@ -412,6 +476,7 @@ export class CameraRig {
     this.dragPeek = 0;
     this.targetDragPeekYawSign = 0;
     this.dragPeekYawSign = 0;
+    this.mobileKeyboardBlend = this.targetMobileKeyboardActive ? 1 : 0;
 
     const preset = this.getPresetForViewport(viewName);
     this.camera.fov = preset.fov;
@@ -590,6 +655,17 @@ export class CameraRig {
 
     const dt = Math.max(0, dtSeconds);
 
+    const targetKbBlend = this.targetMobileKeyboardActive ? 1 : 0;
+    if (prefersReducedMotion()) {
+      this.mobileKeyboardBlend = targetKbBlend;
+    } else if (dt > 0 && Math.abs(this.mobileKeyboardBlend - targetKbBlend) > 1e-4) {
+      const kbAlpha = 1 - Math.exp(-dt * MOBILE_KEYBOARD_BLEND_SPEED);
+      this.mobileKeyboardBlend += (targetKbBlend - this.mobileKeyboardBlend) * kbAlpha;
+      if (Math.abs(this.mobileKeyboardBlend - targetKbBlend) < 1e-3) {
+        this.mobileKeyboardBlend = targetKbBlend;
+      }
+    }
+
     if (this.transition) {
       const tr = this.transition;
       tr.elapsed += dt;
@@ -654,6 +730,11 @@ export class CameraRig {
       !this.customCameraActive &&
       (this.mode === 'TERMINAL' || this.mode === 'CV_VIEW' || this.mode === 'PROJECTS_VIEW')
     ) {
+      if (this.mode === 'TERMINAL' && this.camera.aspect < 0.85) {
+        const preset = this.getPresetForViewport('terminal');
+        this.basePosition.set(preset.pos[0], preset.pos[1], preset.pos[2]);
+        this.baseTarget.set(preset.target[0], preset.target[1], preset.target[2]);
+      }
       if (prefersReducedMotion()) {
         this.tiltX = 0;
         this.tiltY = 0;

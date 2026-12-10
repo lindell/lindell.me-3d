@@ -18,9 +18,19 @@ export interface InputControllerOptions {
   isTouchGestureClaimed?: () => boolean;
   isPointerOverScreen?: (clientX: number, clientY: number) => boolean;
   onWheelZoomOut?: () => void;
+  onVirtualKeyboardActiveChange?: (active: boolean) => void;
+}
+
+interface VirtualKeyboardApi {
+  show?: () => void;
+  hide?: () => void;
+  boundingRect?: DOMRectReadOnly;
+  addEventListener?: (type: string, listener: EventListenerOrEventListenerObject) => void;
+  removeEventListener?: (type: string, listener: EventListenerOrEventListenerObject) => void;
 }
 
 const MOBILE_SENTINEL = '\u200B';
+const VIRTUAL_KEYBOARD_MIN_INSET_PX = 120;
 const WHEEL_ZOOM_OUT_THRESHOLD_PX = 24;
 const WHEEL_ZOOM_RESET_MS = 250;
 const WHEEL_SCROLLBACK_BOTTOM_COOLDOWN_MS = 350;
@@ -84,6 +94,8 @@ export class InputController {
   private wheelZoomAccumPx = 0;
   private lastWheelZoomEventMs = -Infinity;
   private lastTerminalScrollDownMs = -Infinity;
+  private virtualKeyboardActive = false;
+  private suppressVkSync = false;
   private disposed = false;
 
   private readonly onWheelBound: (e: WheelEvent) => void;
@@ -94,6 +106,7 @@ export class InputController {
   private readonly onInputKeyDownBound: (e: KeyboardEvent) => void;
   private readonly onBeforeInputBound: (e: Event) => void;
   private readonly onInputEventBound: () => void;
+  private readonly onVirtualKeyboardSignalBound: () => void;
 
   constructor(opts: InputControllerOptions) {
     this.opts = opts;
@@ -371,15 +384,72 @@ export class InputController {
       }
     };
 
+    this.onVirtualKeyboardSignalBound = () => {
+      if (this.suppressVkSync) return;
+      this.syncVirtualKeyboardState();
+    };
+
     this.opts.canvasEl.addEventListener('wheel', this.onWheelBound, { passive: false });
     this.opts.canvasEl.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
     this.opts.canvasEl.addEventListener('touchmove', this.onTouchMoveBound, { passive: false });
     this.opts.canvasEl.addEventListener('touchend', this.onTouchEndBound, { passive: true });
     this.opts.canvasEl.addEventListener('touchcancel', this.onTouchEndBound, { passive: true });
     window.addEventListener('keydown', this.onWindowKeyDownBound);
+    window.addEventListener('resize', this.onVirtualKeyboardSignalBound);
+    window.visualViewport?.addEventListener('resize', this.onVirtualKeyboardSignalBound);
+    window.visualViewport?.addEventListener('scroll', this.onVirtualKeyboardSignalBound);
+    this.getVirtualKeyboardApi()?.addEventListener?.(
+      'geometrychange',
+      this.onVirtualKeyboardSignalBound
+    );
     this.inputEl.addEventListener('keydown', this.onInputKeyDownBound);
     this.inputEl.addEventListener('beforeinput', this.onBeforeInputBound);
     this.inputEl.addEventListener('input', this.onInputEventBound);
+    this.inputEl.addEventListener('focus', this.onVirtualKeyboardSignalBound);
+    this.inputEl.addEventListener('blur', this.onVirtualKeyboardSignalBound);
+  }
+
+  private getVirtualKeyboardApi(): VirtualKeyboardApi | undefined {
+    return (navigator as Navigator & { virtualKeyboard?: VirtualKeyboardApi }).virtualKeyboard;
+  }
+
+  private computeVirtualKeyboardActive(): boolean {
+    if (this.disposed || !this.opts.isTerminalActive()) {
+      return false;
+    }
+
+    const vkHeight = this.getVirtualKeyboardApi()?.boundingRect?.height ?? 0;
+    if (vkHeight > 0) {
+      return true;
+    }
+
+    if (document.activeElement !== this.inputEl) {
+      return false;
+    }
+
+    const vv = window.visualViewport;
+    if (vv && vv.scale <= 1.05) {
+      const layoutHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+      const insetPx = layoutHeight - vv.height;
+      const minInsetPx = Math.max(VIRTUAL_KEYBOARD_MIN_INSET_PX, layoutHeight * 0.16);
+      if (insetPx >= minInsetPx) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public isVirtualKeyboardActive(): boolean {
+    return this.virtualKeyboardActive;
+  }
+
+  public syncVirtualKeyboardState(): void {
+    const next = this.computeVirtualKeyboardActive();
+    if (next !== this.virtualKeyboardActive) {
+      this.virtualKeyboardActive = next;
+      this.opts.onVirtualKeyboardActiveChange?.(next);
+    }
   }
 
   private findTrackedTouch(touches: TouchList): Touch | null {
@@ -496,6 +566,7 @@ export class InputController {
     if (document.activeElement === this.inputEl) {
       this.inputEl.blur();
     }
+    this.syncVirtualKeyboardState();
   }
 
   /**
@@ -506,22 +577,27 @@ export class InputController {
   public openOnscreenKeyboard(useMobileSentinel = false): void {
     if (this.disposed) return;
     this.mobileSentinelActive = useMobileSentinel;
-    if (document.activeElement === this.inputEl) {
-      this.inputEl.blur();
-    }
+    this.suppressVkSync = true;
     try {
-      this.inputEl.focus({ preventScroll: true });
-    } catch {
-      this.inputEl.focus();
+      if (document.activeElement === this.inputEl) {
+        this.inputEl.blur();
+      }
+      try {
+        this.inputEl.focus({ preventScroll: true });
+      } catch {
+        this.inputEl.focus();
+      }
+    } finally {
+      this.suppressVkSync = false;
     }
     this.syncInputSentinel();
-    const vk = (navigator as Navigator & { virtualKeyboard?: { show?: () => void } })
-      .virtualKeyboard;
+    const vk = this.getVirtualKeyboardApi();
     try {
       vk?.show?.();
     } catch {
       // Ignore unsupported VirtualKeyboard API
     }
+    this.syncVirtualKeyboardState();
   }
 
   public getHistory(): readonly string[] {
@@ -550,6 +626,7 @@ export class InputController {
     this.mobileSentinelActive = false;
     this.handledKeydownAction = null;
     this.inputEl.value = '';
+    this.syncVirtualKeyboardState();
     this.opts.onBufferChange(this.buffer, this.cursorPos);
   }
 
@@ -831,9 +908,18 @@ export class InputController {
     this.opts.canvasEl.removeEventListener('touchend', this.onTouchEndBound);
     this.opts.canvasEl.removeEventListener('touchcancel', this.onTouchEndBound);
     window.removeEventListener('keydown', this.onWindowKeyDownBound);
+    window.removeEventListener('resize', this.onVirtualKeyboardSignalBound);
+    window.visualViewport?.removeEventListener('resize', this.onVirtualKeyboardSignalBound);
+    window.visualViewport?.removeEventListener('scroll', this.onVirtualKeyboardSignalBound);
+    this.getVirtualKeyboardApi()?.removeEventListener?.(
+      'geometrychange',
+      this.onVirtualKeyboardSignalBound
+    );
     this.inputEl.removeEventListener('keydown', this.onInputKeyDownBound);
     this.inputEl.removeEventListener('beforeinput', this.onBeforeInputBound);
     this.inputEl.removeEventListener('input', this.onInputEventBound);
+    this.inputEl.removeEventListener('focus', this.onVirtualKeyboardSignalBound);
+    this.inputEl.removeEventListener('blur', this.onVirtualKeyboardSignalBound);
     if (this.inputEl.parentElement) {
       this.inputEl.parentElement.removeChild(this.inputEl);
     }
