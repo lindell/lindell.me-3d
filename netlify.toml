@@ -1,0 +1,101 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Preserve existing GitHub Pages project URLs previously served under lindell.me/<repo>
+# (requires removing the lindell.me custom domain from lindell/lindell.github.io to avoid a redirect loop)
+
+[[redirects]]
+  from = "/JsBarcode"
+  to = "https://lindell.github.io/JsBarcode/"
+  status = 301
+
+[[redirects]]
+  from = "/JsBarcode/*"
+  to = "https://lindell.github.io/JsBarcode/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/multi-gitter"
+  to = "https://lindell.github.io/multi-gitter/"
+  status = 301
+
+[[redirects]]
+  from = "/multi-gitter/*"
+  to = "https://lindell.github.io/multi-gitter/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/animateInto"
+  to = "https://lindell.github.io/animateInto/"
+  status = 301
+
+[[redirects]]
+  from = "/animateInto/*"
+  to = "https://lindell.github.io/animateInto/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/audio-context-demos"
+  to = "https://lindell.github.io/audio-context-demos/"
+  status = 301
+
+[[redirects]]
+  from = "/audio-context-demos/*"
+  to = "https://lindell.github.io/audio-context-demos/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/DISCO"
+  to = "https://lindell.github.io/DISCO/"
+  status = 301
+
+[[redirects]]
+  from = "/DISCO/*"
+  to = "https://lindell.github.io/DISCO/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/github-release-cli"
+  to = "https://lindell.github.io/github-release-cli/"
+  status = 301
+
+[[redirects]]
+  from = "/github-release-cli/*"
+  to = "https://lindell.github.io/github-release-cli/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/HearstoneSolitaire"
+  to = "https://lindell.github.io/HearstoneSolitaire/"
+  status = 301
+
+[[redirects]]
+  from = "/HearstoneSolitaire/*"
+  to = "https://lindell.github.io/HearstoneSolitaire/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/ObamaTrumpLogo"
+  to = "https://lindell.github.io/ObamaTrumpLogo/"
+  status = 301
+
+[[redirects]]
+  from = "/ObamaTrumpLogo/*"
+  to = "https://lindell.github.io/ObamaTrumpLogo/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/simulated-audio-problems"
+  to = "https://lindell.github.io/simulated-audio-problems/"
+  status = 301
+
+[[redirects]]
+  from = "/simulated-audio-problems/*"
+  to = "https://lindell.github.io/simulated-audio-problems/:splat"
+  status = 301
