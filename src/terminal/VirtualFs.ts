@@ -1,4 +1,10 @@
-import { FileAction, HOME_DIR, PORTFOLIO_DIRS, PORTFOLIO_FILES } from './PortfolioContent';
+import {
+  FileAction,
+  HOME_DIR,
+  PORTFOLIO_DIRS,
+  PORTFOLIO_FILES,
+  SeedFileSpec,
+} from './PortfolioContent';
 
 export interface FsDirNode {
   type: 'dir';
@@ -14,6 +20,7 @@ export interface FsFileNode {
   modifiedAt: number;
   action?: FileAction;
   openAction?: FileAction;
+  sideEffectAction?: SeedFileSpec['sideEffectAction'];
 }
 
 export type FsNode = FsDirNode | FsFileNode;
@@ -58,7 +65,13 @@ export class VirtualFs {
     }
 
     for (const file of PORTFOLIO_FILES) {
-      this.seedFile(file.path, file.content, file.action, file.openAction);
+      this.seedFile(
+        file.path,
+        file.content,
+        file.action,
+        file.openAction,
+        file.sideEffectAction
+      );
     }
   }
 
@@ -87,7 +100,8 @@ export class VirtualFs {
     absPath: string,
     content: string,
     action?: FileAction,
-    openAction?: FileAction
+    openAction?: FileAction,
+    sideEffectAction?: SeedFileSpec['sideEffectAction']
   ): void {
     const { parentPath, baseName } = this.splitParent(absPath);
     const parent = this.ensureDir(parentPath);
@@ -98,6 +112,7 @@ export class VirtualFs {
       modifiedAt: DEFAULT_TIMESTAMP,
       action,
       openAction,
+      sideEffectAction,
     });
   }
 

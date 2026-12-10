@@ -13,6 +13,8 @@ export interface SeedFileSpec {
   action?: FileAction;
   /** Triggered only by `open` / `xdg-open` (`cat` prints content directly). */
   openAction?: FileAction;
+  /** Non-suppressing side effect emitted when viewed/opened unless piped or `--raw`. */
+  sideEffectAction?: { type: 'character_peek'; source: 'about' | 'whoami' | 'greeting' };
 }
 
 export const HOME_DIR = '/home/johan';
@@ -29,6 +31,7 @@ export const PORTFOLIO_DIRS: readonly string[] = [
 export const PORTFOLIO_FILES: readonly SeedFileSpec[] = [
   {
     path: `${HOME_DIR}/about.txt`,
+    sideEffectAction: { type: 'character_peek', source: 'about' },
     content: [
       'JOHAN LINDELL',
       'Software Engineer @ Google',

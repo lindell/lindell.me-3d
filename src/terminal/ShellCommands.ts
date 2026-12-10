@@ -31,6 +31,7 @@ export type ShellEvent =
   | { type: 'crt'; preset?: string }
   | { type: 'dev_write'; device: string; value: string }
   | { type: 'cam'; action: 'start' | 'stop'; filter?: CamFilterMode }
+  | { type: 'character_peek'; source: 'about' | 'whoami' | 'greeting' }
   | { type: 'reboot' }
   | { type: 'clear' }
   | { type: 'secrets_trap' };
@@ -76,6 +77,8 @@ export const BUILTIN_COMMANDS: readonly string[] = [
   'rm',
   'clear',
   'whoami',
+  'hi',
+  'hello',
   'uname',
   'history',
   'help',
@@ -207,6 +210,16 @@ const MAN_PAGES: Record<string, { summary: string; usage: string; details: strin
     summary: 'print effective user name',
     usage: 'whoami',
     details: ['Prints johan.'],
+  },
+  hi: {
+    summary: 'say hello to Johan',
+    usage: 'hi',
+    details: ['Prints greeting and triggers wave.', 'Alias: hello'],
+  },
+  hello: {
+    summary: 'alias for hi',
+    usage: 'hello',
+    details: ['Prints greeting and triggers wave.'],
   },
   uname: {
     summary: 'print system information',
@@ -361,6 +374,8 @@ const DIRECT_RUN_HELP_COMMANDS = new Set([
   'cv',
   'projects',
   'whoami',
+  'hi',
+  'hello',
   'uname',
   'history',
   'clear',
@@ -667,6 +682,10 @@ function runCat(
       continue;
     }
 
+    if (!isStreamedOut && !rawMode && file.sideEffectAction) {
+      ctx.emitEvent(file.sideEffectAction);
+    }
+
     const fileLines = file.content.split('\n');
     for (const l of fileLines) {
       out.push(linkifyTextLine(l, 'text'));
@@ -676,7 +695,11 @@ function runCat(
   return { lines: out, hadError, cleared: false };
 }
 
-function runOpen(args: string[], ctx: ShellExecutionContext): StageRunOutput {
+function runOpen(
+  args: string[],
+  isStreamedOut: boolean,
+  ctx: ShellExecutionContext
+): StageRunOutput {
   if (args.length === 0) {
     return {
       lines: [line('Usage: open <file|dir>', 'error')],
@@ -717,12 +740,16 @@ function runOpen(args: string[], ctx: ShellExecutionContext): StageRunOutput {
   }
 
   const chosenAction = node.action ?? node.openAction;
-  if (chosenAction) {
+  if (!isStreamedOut && chosenAction) {
     return {
       lines: triggerFileAction(chosenAction, ctx),
       hadError: false,
       cleared: false,
     };
+  }
+
+  if (!isStreamedOut && node.sideEffectAction) {
+    ctx.emitEvent(node.sideEffectAction);
   }
 
   return {
@@ -1036,7 +1063,7 @@ function runStage(
 
     case 'open':
     case 'xdg-open':
-      return runOpen(args, ctx);
+      return runOpen(args, isStreamedOut, ctx);
 
     case 'cv':
       return {
@@ -1124,7 +1151,17 @@ function runStage(
       return { lines: [], hadError: false, cleared: true };
 
     case 'whoami':
+      if (!isStreamedOut) {
+        ctx.emitEvent({ type: 'character_peek', source: 'whoami' });
+      }
       return { lines: [line('johan', 'text')], hadError: false, cleared: false };
+
+    case 'hi':
+    case 'hello':
+      if (!isStreamedOut) {
+        ctx.emitEvent({ type: 'character_peek', source: 'greeting' });
+      }
+      return { lines: [line("Hi! I'm Johan.", 'header')], hadError: false, cleared: false };
 
     case 'uname': {
       if (args.includes('-a')) {
@@ -1151,7 +1188,7 @@ function runStage(
           line('LINDELL.ME OS // COMMANDS', 'header'),
           makeHelpCommandLine('Files:  ', ['ls', 'cd', 'pwd', 'cat', 'tree', 'find']),
           makeHelpCommandLine('        ', ['grep', 'echo', 'mkdir', 'touch', 'rm']),
-          makeHelpCommandLine('Info:   ', ['cv', 'projects', 'whoami', 'uname']),
+          makeHelpCommandLine('Info:   ', ['cv', 'projects', 'whoami', 'uname', 'hi']),
           makeHelpCommandLine('        ', ['open', 'man', 'history', 'clear']),
           ctx.cameraAvailable
             ? [

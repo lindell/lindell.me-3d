@@ -44,6 +44,11 @@ import { VaporwaveAudio } from '../audio/VaporwaveAudio';
 import { SecretsTrapController, SecretsTrapPhase } from './SecretsTrapController';
 import { SpeakerDialController, SpeakerLedState } from './SpeakerDialController';
 import {
+  CharacterPeekController,
+  CharacterPeekPhase,
+  CharacterPeekScreenBounds,
+} from './CharacterPeekController';
+import {
   isWorldDevicePath,
   WorldDevicesController,
   WorldDevicesSnapshot,
@@ -76,6 +81,11 @@ export interface SceneStateSnapshot {
   mobileVirtualKeyboardActive: boolean;
   secretsTrapPhase: SecretsTrapPhase;
   secretsTrapTime: number;
+  characterAvatarLoaded: boolean;
+  characterPeekPhase: CharacterPeekPhase;
+  characterPeekVisible: boolean;
+  characterPeekProgress: number;
+  characterPeekScreenBounds: CharacterPeekScreenBounds | null;
   dev: WorldDevicesSnapshot;
   cameraAvailable: boolean;
   camActive: boolean;
@@ -148,6 +158,9 @@ export class VaporwaveScene {
   private readonly loadedAssetNames: string[] = [];
   private secretsGuardianLoaded = false;
   private secretsGuardianLoadPromise: Promise<void> | null = null;
+  private readonly characterPeek = new CharacterPeekController();
+  private characterAvatarLoaded = false;
+  private characterAvatarLoadPromise: Promise<void> | null = null;
   private readonly crtHitTargets: THREE.Object3D[] = [];
   private readonly keyboardHitTargets: THREE.Object3D[] = [];
   private readonly speakerHitTargets: THREE.Object3D[] = [];
@@ -212,6 +225,7 @@ export class VaporwaveScene {
     this.scene.fog = new THREE.Fog('#F78FBD', 43, 86);
 
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.05, 200);
+    this.characterPeek.setViewportAspect(width / height);
 
     this.cameraRig = new CameraRig({
       camera: this.camera,
@@ -893,6 +907,76 @@ export class VaporwaveScene {
     return promise;
   }
 
+  private ensureCharacterAvatarLoaded(): Promise<void> {
+    if (this.characterAvatarLoaded || this.disposed) {
+      return Promise.resolve();
+    }
+    if (this.characterAvatarLoadPromise) {
+      return this.characterAvatarLoadPromise;
+    }
+
+    const url = `${import.meta.env.BASE_URL}assets/models/johan_avatar.glb`;
+    const promise = this.gltfLoader
+      .loadAsync(url)
+      .then((gltf) => {
+        if (this.disposed) {
+          this.disposeObjectTree(gltf.scene);
+          return;
+        }
+        gltf.scene.name = 'JohanAvatar';
+        this.scene.add(gltf.scene);
+        this.loadedModels.push(gltf.scene);
+        if (!this.loadedAssetNames.includes('johan_avatar')) {
+          this.loadedAssetNames.push('johan_avatar');
+        }
+        this.characterPeek.bindModel(gltf.scene);
+        this.characterPeek.setViewportAspect(this.camera.aspect);
+        this.characterAvatarLoaded = true;
+
+        const mode = this.cameraRig.getMode();
+        const canPeek =
+          (mode === 'TERMINAL' || mode === 'ORBIT') &&
+          !this.secretsTrap.isActive() &&
+          this.characterPeek.getPhase() === 'LOADING';
+
+        if (canPeek) {
+          this.characterPeek.trigger();
+          this.render();
+        } else {
+          this.characterPeek.cancel();
+        }
+        this.stateChangeListener?.();
+      })
+      .catch((err) => {
+        this.characterAvatarLoadPromise = null;
+        if (!this.disposed && this.characterPeek.getPhase() === 'LOADING') {
+          this.characterPeek.cancel();
+          this.stateChangeListener?.();
+        }
+        console.warn('[VaporwaveScene] Failed to lazy-load johan_avatar.glb:', err);
+      });
+
+    this.characterAvatarLoadPromise = promise;
+    return promise;
+  }
+
+  private triggerCharacterPeek(): void {
+    if (this.disposed || this.secretsTrap.isActive()) return;
+    const mode = this.cameraRig.getMode();
+    if (mode !== 'TERMINAL' && mode !== 'ORBIT') return;
+
+    if (this.characterAvatarLoaded) {
+      this.characterPeek.trigger();
+      this.render();
+      this.stateChangeListener?.();
+      return;
+    }
+
+    this.characterPeek.setLoading();
+    this.stateChangeListener?.();
+    void this.ensureCharacterAvatarLoaded();
+  }
+
   private getPromptPrefix(): string {
     return `johan@lindell:${this.virtualFs.getDisplayCwd()}$ `;
   }
@@ -1223,6 +1307,7 @@ export class VaporwaveScene {
   }
 
   public openCvView(): void {
+    this.characterPeek.cancel();
     this.stopCameraFeed(false);
     if (this.floatingProjectsView.isVisible()) {
       this.floatingProjectsView.setVisible(false, false);
@@ -1245,6 +1330,7 @@ export class VaporwaveScene {
 
   public openProjectsView(projectId?: ProjectCardId): void {
     if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') return;
+    this.characterPeek.cancel();
     this.stopCameraFeed(false);
     if (this.floatingCvView.isVisible()) {
       this.floatingCvView.setVisible(false, false);
@@ -1326,6 +1412,7 @@ export class VaporwaveScene {
   }
 
   public startRebootSwoop(): void {
+    this.characterPeek.cancel();
     this.stopCameraFeed(false);
     this.floatingCvView.setVisible(false, true);
     this.floatingProjectsView.setVisible(false, true);
@@ -1339,6 +1426,7 @@ export class VaporwaveScene {
 
   public startSecretsTrap(): void {
     if (this.secretsTrap.isActive() || this.cameraRig.getMode() === 'SECRETS_TRAP') return;
+    this.characterPeek.cancel();
     this.stopCameraFeed(false);
     if (document.activeElement instanceof HTMLElement && document.activeElement.tagName === 'BUTTON') {
       document.activeElement.blur();
@@ -1452,6 +1540,9 @@ export class VaporwaveScene {
         return;
       }
       this.startSecretsTrap();
+    } else if (event.type === 'character_peek') {
+      this.triggerCharacterPeek();
+      return;
     } else if (event.type === 'open_url') {
       this.triggerExternalOpen(event.url);
     }
@@ -1625,6 +1716,7 @@ export class VaporwaveScene {
         this.paletteController.update(clampedDt);
         this.floatingCvView.update(clampedDt, this.elapsedSeconds);
         this.floatingProjectsView.update(clampedDt, this.elapsedSeconds);
+        this.characterPeek.update(clampedDt);
         this.updateAmbient(this.elapsedSeconds);
         this.render();
       }
@@ -1664,6 +1756,7 @@ export class VaporwaveScene {
     this.paletteController.update(dt);
     this.floatingCvView.update(dt, this.elapsedSeconds);
     this.floatingProjectsView.update(dt, this.elapsedSeconds);
+    this.characterPeek.update(dt);
     this.updateAmbient(this.elapsedSeconds);
     this.render();
   }
@@ -1680,6 +1773,9 @@ export class VaporwaveScene {
   }
 
   public applyCameraPreset(viewName: CameraPresetName): void {
+    if (viewName !== 'terminal' && viewName !== 'orbit') {
+      this.characterPeek.cancel();
+    }
     if (viewName !== 'cv_view') {
       this.floatingCvView.setVisible(false, true);
     }
@@ -1734,6 +1830,7 @@ export class VaporwaveScene {
 
   public reset(): void {
     this.stopCameraFeed(false);
+    this.characterPeek.reset();
     this.secretsTrap.reset(this.pixelPass);
     this.audio.stopOminousSequence();
     this.audioEnabled = this.audio.setEnabled(false, true);
@@ -1771,6 +1868,8 @@ export class VaporwaveScene {
   }
 
   public getState(): SceneStateSnapshot {
+    const width = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.container.clientHeight || window.innerHeight);
     return {
       mode: this.cameraRig.getMode(),
       palette: this.palette,
@@ -1790,6 +1889,11 @@ export class VaporwaveScene {
       mobileVirtualKeyboardActive: this.cameraRig.isMobileKeyboardActive(),
       secretsTrapPhase: this.secretsTrap.getPhase(),
       secretsTrapTime: Number(this.secretsTrap.getTime().toFixed(4)),
+      characterAvatarLoaded: this.characterAvatarLoaded,
+      characterPeekPhase: this.characterPeek.getPhase(),
+      characterPeekVisible: this.characterPeek.isVisible(),
+      characterPeekProgress: Number(this.characterPeek.getProgress().toFixed(4)),
+      characterPeekScreenBounds: this.characterPeek.getScreenBounds(this.camera, width, height),
       dev: this.worldDevices.getSnapshot(),
       cameraAvailable: this.cameraFeed.isAvailable(),
       camActive: this.cameraFeed.isActive(),
@@ -1801,6 +1905,20 @@ export class VaporwaveScene {
     const res = this.pixelPass.getResolution();
     const info = this.renderer.info;
     const target = this.cameraRig.getTarget();
+    const activeAnimations = [
+      'power_led_pulse',
+      'palm_sway',
+      'monolith_hover',
+      'terrain_checker_wave',
+      'cursor_blink',
+      'camera_rig_swoop',
+      'cv_levitation',
+      'projects_levitation',
+      'speaker_dial_turn',
+    ];
+    if (this.characterPeek.isActive()) {
+      activeAnimations.push('character_peek_wave');
+    }
     return {
       fps: Math.round(this.fpsEstimate),
       drawCalls: info.render.calls,
@@ -1821,17 +1939,7 @@ export class VaporwaveScene {
         Number(target.z.toFixed(4)),
       ],
       loadedAssets: [...this.loadedAssetNames],
-      activeAnimations: [
-        'power_led_pulse',
-        'palm_sway',
-        'monolith_hover',
-        'terrain_checker_wave',
-        'cursor_blink',
-        'camera_rig_swoop',
-        'cv_levitation',
-        'projects_levitation',
-        'speaker_dial_turn',
-      ],
+      activeAnimations,
     };
   }
 
@@ -1869,6 +1977,7 @@ export class VaporwaveScene {
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
 
     this.camera.aspect = width / height;
+    this.characterPeek.setViewportAspect(width / height);
     this.applySpeakerPlacement();
     this.cameraRig.handleResize();
     this.secretsTrap.setAspect(width / height);
@@ -1902,6 +2011,7 @@ export class VaporwaveScene {
     this.speakerDial?.dispose();
     this.speakerDial = null;
     this.speakerRoot = null;
+    this.characterPeek.dispose();
 
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
