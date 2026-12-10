@@ -49,11 +49,14 @@ export const CAMERA_PRESETS: Record<CameraPresetName, CameraPreset> = {
   },
 };
 
-export const MOBILE_TERMINAL_PRESET: CameraPreset = {
-  pos: [0.09, 1.12, 3.24],
-  target: [0.09, 0.72, 0.0],
-  fov: 46,
-};
+const MOBILE_TERMINAL_FOV = 42;
+const CRT_FRONT_PLASTIC_Z = 0.13;
+// CRT ScreenSurface ends at |x| = 0.310 (z = 0.085); outer plastic casing ends at |x| = 0.420 (z = 0.122..0.130).
+// Framing |x| = 0.370 at z = 0.130 keeps the CRT screen full-width & legible on portrait mobile while the
+// 3D retro speaker repositions onto the top-right of the CRT casing.
+const MOBILE_TARGET_HALF_WIDTH = 0.37;
+const MOBILE_TERMINAL_POS_Y = 0.95;
+const MOBILE_TERMINAL_TARGET_Y = 0.75;
 
 const TILT_DAMP_SPEED = 5.5;
 const TERMINAL_TILT_YAW_DEG = 3.2;
@@ -267,7 +270,15 @@ export class CameraRig {
 
   public getPresetForViewport(viewName: CameraPresetName): CameraPreset {
     if (viewName === 'terminal' && this.camera.aspect < 0.85) {
-      return MOBILE_TERMINAL_PRESET;
+      const safeAspect = THREE.MathUtils.clamp(this.camera.aspect || 0.462, 0.3, 0.85);
+      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(MOBILE_TERMINAL_FOV * 0.5));
+      const distFromPlastic = MOBILE_TARGET_HALF_WIDTH / (tanHalfFov * safeAspect);
+      const camZ = Math.max(CAMERA_PRESETS.terminal.pos[2], CRT_FRONT_PLASTIC_Z + distFromPlastic);
+      return {
+        pos: [0.0, MOBILE_TERMINAL_POS_Y, camZ],
+        target: [0.0, MOBILE_TERMINAL_TARGET_Y, 0.0],
+        fov: MOBILE_TERMINAL_FOV,
+      };
     }
     return CAMERA_PRESETS[viewName];
   }

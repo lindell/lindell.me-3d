@@ -129,10 +129,10 @@ try {
   const mobileSpeakerPt = projectWorldToViewport(
     mobileCam.cameraPosition,
     mobileCam.cameraTarget,
-    46,
+    42,
     390,
     844,
-    [0.540, 0.555, 0.090]
+    [0.245, 1.305, 0.075]
   );
 
   await browser.send('Input.dispatchTouchEvent', {

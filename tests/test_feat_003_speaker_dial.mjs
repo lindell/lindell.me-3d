@@ -57,22 +57,26 @@ function projectWorldToViewport(camPos, camTarget, fovDeg, width, height, worldP
   };
 }
 
-function speakerLocalToWorld(lx, ly, lz) {
-  const scale = 0.94;
-  const yaw = -0.14;
+function speakerLocalToWorld(lx, ly, lz, mobile = false) {
+  const scale = mobile ? 0.86 : 0.94;
+  const yaw = mobile ? -0.08 : -0.14;
+  const originX = mobile ? 0.245 : 0.540;
+  const originY = mobile ? 1.180 : 0.420;
+  const originZ = mobile ? 0.015 : 0.035;
   const sx = lx * scale;
   const sy = ly * scale;
   const sz = lz * scale;
   const cosY = Math.cos(yaw);
   const sinY = Math.sin(yaw);
   return [
-    0.540 + sx * cosY + sz * sinY,
-    0.420 + sy,
-    0.035 - sx * sinY + sz * cosY,
+    originX + sx * cosY + sz * sinY,
+    originY + sy,
+    originZ - sx * sinY + sz * cosY,
   ];
 }
 
 const SPEAKER_CENTER_WORLD = [0.540, 0.555, 0.090];
+const MOBILE_SPEAKER_CENTER_WORLD = [0.245, 1.305, 0.075];
 
 const server = await startStaticServer(distDir);
 const browser = await launchBrowser({
@@ -454,6 +458,10 @@ try {
   });
 
   const mobileSnap = await browser.evaluate(() => window.__ONESHOT__.getMetrics());
+  assert.ok(
+    mobileSnap.cameraPosition[2] < 2.5,
+    `Mobile terminal camera must stay zoomed in on CRT (z < 2.5), got z=${mobileSnap.cameraPosition[2]}`
+  );
   const localCorners = [
     [-0.078, 0.0, -0.075],
     [0.078, 0.0, -0.075],
@@ -469,11 +477,11 @@ try {
   let minY = Infinity;
   let maxY = -Infinity;
   for (const [lx, ly, lz] of localCorners) {
-    const worldPt = speakerLocalToWorld(lx, ly, lz);
+    const worldPt = speakerLocalToWorld(lx, ly, lz, true);
     const p = projectWorldToViewport(
       mobileSnap.cameraPosition,
       mobileSnap.cameraTarget,
-      46,
+      42,
       390,
       844,
       worldPt
@@ -495,10 +503,10 @@ try {
   const mobileSpeakerPt = projectWorldToViewport(
     mobileSnap.cameraPosition,
     mobileSnap.cameraTarget,
-    46,
+    42,
     390,
     844,
-    SPEAKER_CENTER_WORLD
+    MOBILE_SPEAKER_CENTER_WORLD
   );
 
   // Blur #terminal-input and tap 3D speaker via real CDP touch event

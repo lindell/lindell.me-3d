@@ -37,16 +37,17 @@
       0.05
     ],
     "loadedAssets": [
-      "vaporwave_palm",
       "retro_workstation",
-      "floating_monolith",
+      "vaporwave_palm",
       "retro_speaker",
+      "floating_monolith",
       "secrets_guardian"
     ],
     "activeAnimations": [
       "power_led_pulse",
       "palm_sway",
       "monolith_hover",
+      "terrain_checker_wave",
       "cursor_blink",
       "camera_rig_swoop",
       "cv_levitation",
@@ -66,7 +67,7 @@
     "speakerDialTransitioning": false,
     "cvVisible": false,
     "projectsVisible": false,
-    "barcodeClockText": "22:10:45",
+    "barcodeClockText": "08:04:24",
     "lastCommand": "ls",
     "secretsTrapPhase": "IDLE",
     "secretsTrapTime": 0

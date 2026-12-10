@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createSkySunDome, SkySunController } from './SkySunShader';
-import { createVaporwaveTerrain, getTerrainHeight, TerrainController } from './TerrainShader';
+import {
+  createVaporwaveTerrain,
+  getTerrainHeight,
+  getTerrainWaveHeight,
+  TerrainController,
+} from './TerrainShader';
 import { CrtPreset, PixelCrtPass } from './PixelCrtPass';
 import {
   CAMERA_PRESETS,
@@ -127,6 +132,7 @@ export class VaporwaveScene {
   private readonly speakerHitTargets: THREE.Object3D[] = [];
   private screenHitTarget: THREE.Mesh | null = null;
   private speakerDial: SpeakerDialController | null = null;
+  private speakerRoot: THREE.Object3D | null = null;
 
   private screenMaterial: THREE.MeshBasicMaterial | null = null;
   private powerLedMaterial: THREE.MeshStandardMaterial | null = null;
@@ -641,12 +647,11 @@ export class VaporwaveScene {
     this.scene.add(workstation);
     this.loadedModels.push(workstation);
 
-    // 1b. Retro Desktop Speaker on right side of lavender pedestal
+    // 1b. Retro Desktop Speaker (pedestal right on desktop; flush atop CRT top-right on portrait mobile)
     const speakerRoot = speakerGltf.scene;
     speakerRoot.name = 'RetroSpeaker';
-    speakerRoot.position.set(0.540, 0.420, 0.035);
-    speakerRoot.rotation.y = -0.14;
-    speakerRoot.scale.setScalar(0.94);
+    this.speakerRoot = speakerRoot;
+    this.applySpeakerPlacement();
     this.speakerDial = new SpeakerDialController(speakerRoot);
     this.speakerHitTargets.push(...this.speakerDial.getHitTargets());
     screenOccluders.push(...this.speakerDial.getOccluderMeshes());
@@ -1177,6 +1182,7 @@ export class VaporwaveScene {
     }
 
     this.skySun.update(reduced ? 0 : elapsed);
+    this.terrain.update(reduced ? 0 : elapsed, reduced ? 0 : 1);
     this.terminalRenderer.update(elapsed);
     this.speakerDial?.update(dt, reduced ? 0 : elapsed);
 
@@ -1195,7 +1201,11 @@ export class VaporwaveScene {
       );
     }
     for (let i = 0; i < this.palmRoots.length; i++) {
-      this.palmRoots[i].rotation.z = reduced ? 0 : Math.sin(animTime * loopOmega + i * 0.9) * 0.055;
+      const palm = this.palmRoots[i];
+      palm.rotation.z = reduced ? 0 : Math.sin(animTime * loopOmega + i * 0.9) * 0.055;
+      palm.position.y =
+        getTerrainHeight(palm.position.x, palm.position.z) +
+        (reduced ? 0 : getTerrainWaveHeight(palm.position.x, palm.position.z, animTime));
     }
     for (const entry of this.monolithEntries) {
       entry.root.position.y = reduced
@@ -1413,6 +1423,7 @@ export class VaporwaveScene {
         'power_led_pulse',
         'palm_sway',
         'monolith_hover',
+        'terrain_checker_wave',
         'cursor_blink',
         'camera_rig_swoop',
         'cv_levitation',
@@ -1422,12 +1433,30 @@ export class VaporwaveScene {
     };
   }
 
+  private applySpeakerPlacement(): void {
+    if (!this.speakerRoot) return;
+    if (this.camera.aspect < 0.85) {
+      // Portrait mobile: seat speaker flush on the flat top-right of the CRT cabinet (y = 1.180)
+      // so the terminal camera stays zoomed in full-width on the CRT screen.
+      this.speakerRoot.position.set(0.245, 1.180, 0.015);
+      this.speakerRoot.rotation.y = -0.08;
+      this.speakerRoot.scale.setScalar(0.86);
+    } else {
+      // Desktop / landscape: sit on the right side of the lavender pedestal upper deck.
+      this.speakerRoot.position.set(0.540, 0.420, 0.035);
+      this.speakerRoot.rotation.y = -0.14;
+      this.speakerRoot.scale.setScalar(0.94);
+    }
+    this.speakerRoot.updateMatrixWorld(true);
+  }
+
   private onResize(): void {
     if (this.disposed) return;
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
 
     this.camera.aspect = width / height;
+    this.applySpeakerPlacement();
     this.cameraRig.handleResize();
     this.secretsTrap.setAspect(width / height);
     if (this.secretsTrap.isActive()) {
@@ -1459,6 +1488,7 @@ export class VaporwaveScene {
 
     this.speakerDial?.dispose();
     this.speakerDial = null;
+    this.speakerRoot = null;
 
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
