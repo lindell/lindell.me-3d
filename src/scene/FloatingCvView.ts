@@ -5,11 +5,16 @@ import { prefersReducedMotion } from './motionPreference';
 
 export const LIVE_CV_URL = 'https://cv.lindell.me';
 
+const BOB_AMP_M = 0.008;
+const SWAY_YAW_DEG = 0.06;
+const SWAY_PITCH_DEG = 0.04;
+const SWAY_ROLL_DEG = 0.03;
+
 const POINTER_DAMP_SPEED = 6.5;
-const POINTER_SHIFT_X_M = 0.026;
-const POINTER_SHIFT_Y_M = 0.02;
-const POINTER_YAW_DEG = 1.6;
-const POINTER_PITCH_DEG = 1.2;
+const POINTER_SHIFT_X_M = 0.012;
+const POINTER_SHIFT_Y_M = 0.009;
+const POINTER_YAW_DEG = 0.45;
+const POINTER_PITCH_DEG = 0.35;
 
 export interface FloatingCvViewOptions {
   width: number;
@@ -363,7 +368,7 @@ export class FloatingCvView {
   private updateTransform(): void {
     const reduced = prefersReducedMotion();
     const loopOmega = (2 * Math.PI) / 3.0;
-    const bobY = reduced ? 0 : Math.sin(this.elapsedSeconds * loopOmega) * 0.025;
+    const bobY = reduced ? 0 : Math.sin(this.elapsedSeconds * loopOmega) * BOB_AMP_M;
     const riseOffset = reduced ? 0 : (1 - this.revealProgress) * -0.1;
     const parallaxX = reduced ? 0 : -this.pointerX * POINTER_SHIFT_X_M;
     const parallaxY = reduced ? 0 : this.pointerY * POINTER_SHIFT_Y_M;
@@ -373,17 +378,17 @@ export class FloatingCvView {
       .addScaledVector(this.rightVec, parallaxX)
       .addScaledVector(this.upVec, bobY + riseOffset + parallaxY);
 
-    // Subtle floating perspective tilt matching concepts/cv_floating_view.png + gentle breathing & mouse parallax
+    // Subtle floating perspective tilt matching concepts/cv_floating_view.png + very gentle breathing & mouse parallax
     const yawTilt = THREE.MathUtils.degToRad(
-      (reduced ? 2.2 : 2.2 + Math.sin(this.elapsedSeconds * loopOmega * 0.5) * 0.4) +
+      (reduced ? 2.2 : 2.2 + Math.sin(this.elapsedSeconds * loopOmega * 0.5) * SWAY_YAW_DEG) +
         (reduced ? 0 : this.pointerX * POINTER_YAW_DEG)
     );
     const pitchTilt = THREE.MathUtils.degToRad(
-      (reduced ? -0.45 : -0.45 + Math.cos(this.elapsedSeconds * loopOmega * 0.5) * 0.3) +
+      (reduced ? -0.45 : -0.45 + Math.cos(this.elapsedSeconds * loopOmega * 0.5) * SWAY_PITCH_DEG) +
         (reduced ? 0 : this.pointerY * POINTER_PITCH_DEG)
     );
     const rollTilt = THREE.MathUtils.degToRad(
-      reduced ? 0.35 : 0.35 + Math.sin(this.elapsedSeconds * loopOmega) * 0.25
+      reduced ? 0.35 : 0.35 + Math.sin(this.elapsedSeconds * loopOmega) * SWAY_ROLL_DEG
     );
 
     this.tiltEuler.set(pitchTilt, yawTilt, rollTilt, 'YXZ');
